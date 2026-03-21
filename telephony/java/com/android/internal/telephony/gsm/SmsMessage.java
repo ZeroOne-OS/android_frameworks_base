@@ -26,10 +26,13 @@ import static com.android.internal.telephony.SmsConstants.MAX_USER_DATA_SEPTETS;
 import static com.android.internal.telephony.SmsConstants.MessageClass;
 
 import android.annotation.Nullable;
+import android.app.ActivityThread;
 import android.compat.annotation.UnsupportedAppUsage;
+import android.content.Context;
 import android.content.res.Resources;
 import android.os.Build;
 import android.telephony.NetworkSecurityEvent;
+import android.provider.Settings;
 import android.telephony.PhoneNumberUtils;
 import android.text.TextUtils;
 
@@ -1454,6 +1457,17 @@ public class SmsMessage extends SmsMessageBase {
         parseUserData(p, hasUserDataHeader);
     }
 
+    private static boolean isFlashSmsDisabled() {
+        final Context context = ActivityThread.currentApplication();
+        try {
+            return context != null && Settings.System.getInt(context.getContentResolver(),
+                    Settings.System.DISABLE_FLASH_SMS, 0) != 0;
+        } catch (RuntimeException e) {
+            Rlog.e(LOG_TAG, "Cannot read whether flash messages are disabled", e);
+            return false;
+        }
+    }
+
     /**
      * Parses the User Data of an SMS.
      *
@@ -1688,7 +1702,8 @@ public class SmsMessage extends SmsMessageBase {
         } else {
             switch (mDataCodingScheme & 0x3) {
             case 0:
-                messageClass = MessageClass.CLASS_0;
+                // Class 1 is kept as a normal message instead of popping up once
+                messageClass = isFlashSmsDisabled() ? MessageClass.CLASS_1 : MessageClass.CLASS_0;
                 break;
             case 1:
                 messageClass = MessageClass.CLASS_1;
