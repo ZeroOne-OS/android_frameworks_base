@@ -39,6 +39,7 @@ import com.android.internal.dynamicanimation.animation.SpringAnimation
 import com.android.internal.dynamicanimation.animation.SpringForce
 import com.android.systemui.Flags
 import com.android.systemui.res.R
+import com.android.systemui.screenshot.ZeroOneScreenshotOptions
 import com.android.systemui.screenshot.scroll.ScrollCaptureController
 import com.android.systemui.screenshot.ui.viewmodel.ScreenshotViewModel
 import kotlin.math.abs
@@ -83,7 +84,7 @@ class ScreenshotAnimationController(
 
         val previewAnimator = getPreviewAnimator(bounds)
 
-        if (showFlash) {
+        if (showFlash && ZeroOneScreenshotOptions.flash(view.context)) {
             val flashInAnimator =
                 ObjectAnimator.ofFloat(flashView, "alpha", 0f, 1f).apply {
                     duration = FLASH_IN_DURATION_MS
