@@ -34,8 +34,10 @@ import android.graphics.Rect;
 import android.graphics.Region;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.RemoteException;
 import android.os.Trace;
+import android.os.UserHandle;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Display;
@@ -124,7 +126,8 @@ public class NotificationShadeWindowControllerImpl
     private final ShadeWindowLogger mLogger;
     private final LayoutParams mShadeWindowLayoutParams;
     private final LayoutParams mLpChanged;
-    private final long mLockScreenDisplayTimeout;
+    private final long mDefaultLockScreenDisplayTimeout;
+    private long mLockScreenDisplayTimeout;
     private final boolean mAllowUserActivityOnKeyguard;
     private final float mKeyguardPreferredRefreshRate; // takes precedence over max
     private final float mKeyguardMaxRefreshRate;
@@ -215,8 +218,9 @@ public class NotificationShadeWindowControllerImpl
         mCommunalSceneInteractor = communalSceneInteractor;
         mSceneInteractor = sceneInteractor;
         mLastKeyguardRotationAllowed = mKeyguardStateController.isKeyguardScreenRotationAllowed();
-        mLockScreenDisplayTimeout =
+        mDefaultLockScreenDisplayTimeout =
                 context.getResources().getInteger(R.integer.config_lockScreenDisplayTimeout);
+        mLockScreenDisplayTimeout = mDefaultLockScreenDisplayTimeout;
         mAllowUserActivityOnKeyguard = Flags.allowUserActivityOnKeyguard();
         mShadeInteractorLazy = shadeInteractorLazy;
         ((SysuiStatusBarStateController) statusBarStateController)
@@ -364,7 +368,7 @@ public class NotificationShadeWindowControllerImpl
         }
 
         mLpChanged.copyFrom(mLp);
-        SettingsObserver observer = new SettingsObserver(new Handler());
+        SettingsObserver observer = new SettingsObserver(new Handler(Looper.getMainLooper()));
         observer.observe(mContext);
         onThemeChanged();
 
@@ -646,6 +650,13 @@ public class NotificationShadeWindowControllerImpl
         }
     }
 
+    /** Kept in a field: it is needed for every change of the state of the shade. */
+    private void readLockScreenDisplayTimeout() {
+        final int chosen = Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.LOCKSCREEN_DISPLAY_TIMEOUT, 0, UserHandle.USER_CURRENT);
+        mLockScreenDisplayTimeout = chosen > 0 ? chosen : mDefaultLockScreenDisplayTimeout;
+    }
+
     private void applyUserActivityTimeout(NotificationShadeWindowState state) {
         final Boolean communalVisible = state.isCommunalVisibleAndNotOccluded();
         final Boolean keyguardShowing = state.isKeyguardShowingAndNotOccluded();
@@ -655,7 +666,10 @@ public class NotificationShadeWindowControllerImpl
                 && !state.qsExpanded) {
             // Use communal timeout only if communal is visible and bouncer is not showing;
             // otherwise, default to the standard lockscreen display timeout.
-            if (state.bouncerShowing || !communalVisible) {
+            if (state.bouncerShowing) {
+                // A short time is for a glance, not for typing a password
+                timeout = Math.max(mLockScreenDisplayTimeout, mDefaultLockScreenDisplayTimeout);
+            } else if (!communalVisible) {
                 timeout = mLockScreenDisplayTimeout;
             } else { // communalVisible
                 timeout = CommunalInteractor.AWAKE_INTERVAL_MS;
@@ -1184,6 +1198,7 @@ public class NotificationShadeWindowControllerImpl
 
                 @Override
                 public void onUserChanged(int newUser, Context userContext) {
+                    readLockScreenDisplayTimeout();
                     setIsSwitchingUsers(false);
                 }
 
@@ -1208,6 +1223,10 @@ public class NotificationShadeWindowControllerImpl
             context.getContentResolver().registerContentObserver(
                     LineageSettings.System.getUriFor(LineageSettings.System.LOCKSCREEN_ROTATION),
                     false, this);
+            context.getContentResolver().registerContentObserver(
+                    Settings.System.getUriFor(Settings.System.LOCKSCREEN_DISPLAY_TIMEOUT),
+                    false, this, UserHandle.USER_ALL);
+            readLockScreenDisplayTimeout();
         }
 
         public void unobserve(Context context) {
@@ -1216,6 +1235,7 @@ public class NotificationShadeWindowControllerImpl
 
         @Override
         public void onChange(boolean selfChange) {
+            readLockScreenDisplayTimeout();
             // update the state
             apply(mCurrentState);
         }
