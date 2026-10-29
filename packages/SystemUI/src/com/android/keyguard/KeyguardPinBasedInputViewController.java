@@ -152,6 +152,7 @@ public abstract class KeyguardPinBasedInputViewController<T extends KeyguardPinB
     @Override
     protected void onViewAttached() {
         super.onViewAttached();
+        updatePinScrambling();
 
         boolean showAnimations = !mLockPatternUtils
                 .isPinEnhancedPrivacyEnabled(mSelectedUserInteractor.getSelectedUserId());
@@ -239,6 +240,19 @@ public abstract class KeyguardPinBasedInputViewController<T extends KeyguardPinB
         }
     }
 
+
+    @Override
+    public void startAppearAnimation() {
+        super.startAppearAnimation();
+        updatePinScrambling();
+    }
+
+    private void updatePinScrambling() {
+        mView.updatePinScrambling(isPinScrambled(mSelectedUserInteractor.getSelectedUserId()));
+    }
+
+    /** Whether the digits of this pad are shown in a random order. */
+    protected abstract boolean isPinScrambled(int userId);
 
     @Override
     protected void onViewDetached() {
