@@ -13622,7 +13622,7 @@ public class BatteryStatsImpl extends BatteryStats {
             // Not yet working.
             return -1;
         }
-        if (mBatteryTimeToFullSeconds >= 0) {
+        if (mBatteryTimeToFullSeconds >= 0 && mBatteryTimeToFullSeconds <= 24 * 60 * 60) {
             return mBatteryTimeToFullSeconds * (1000 * 1000); // s to us
         }
         // Else use algorithmic approach
