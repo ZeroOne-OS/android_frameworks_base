@@ -48,6 +48,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
 import com.android.systemui.biometrics.UdfpsFpIconDrawable
+import com.android.systemui.biometrics.UdfpsGlowRingDrawable
 import com.android.systemui.biometrics.UdfpsIconDrawable
 import com.android.systemui.common.ui.view.TouchHandlingView
 import com.android.systemui.doze.DozeTriggers.SCREEN_OFF_FINGERPRINT_RING
@@ -89,6 +90,11 @@ constructor(
     private var ambientRingPulseAnimator: ObjectAnimator? = null
 
     private val fingerprintDrawable: UdfpsIconDrawable = UdfpsFpIconDrawable(context)
+    private val glowRingDrawable: UdfpsGlowRingDrawable =
+        UdfpsGlowRingDrawable(context).apply { onShownChanged = { updateGlowRingClipping() } }
+
+    private var glowRingClipLifted = false
+    private var parentClipOverridden = false
 
     private val packageInstalled = com.android.internal.util.zeroone.zeroUtils.isPackageInstalled(
         context, "org.derpfest.udfps.icons"
@@ -128,6 +134,30 @@ constructor(
             UserHandle.USER_CURRENT
         )
         rebuildIconDrawable()
+        updateGlowRingClipping()
+    }
+
+    override fun hasOverlappingRendering(): Boolean =
+        !glowRingClipLifted && super.hasOverlappingRendering()
+
+    private fun updateGlowRingClipping() {
+        glowRingClipLifted = glowRingDrawable.isVisible
+        clipChildren = !glowRingClipLifted
+        if (!glowRingClipLifted) {
+            restoreParentClipping()
+            return
+        }
+        val p = parent as? ViewGroup ?: return
+        if (p.clipChildren) {
+            p.clipChildren = false
+            parentClipOverridden = true
+        }
+    }
+
+    private fun restoreParentClipping() {
+        if (!parentClipOverridden) return
+        (parent as? ViewGroup)?.clipChildren = true
+        parentClipOverridden = false
     }
 
     private fun rebuildIconDrawable() {
@@ -152,7 +182,7 @@ constructor(
     private fun updateForegroundIconPadding() {
         val icon = animatedIconDrawable.current
         // The ring outlines the full UDFPS sensor bounds instead of the inset fingerprint glyph.
-        val fillsSensorBounds = icon is UdfpsIconDrawable ||
+        val fillsSensorBounds = icon is UdfpsIconDrawable || icon is UdfpsGlowRingDrawable ||
             (ambientRingDrawable != null && icon === ambientRingDrawable)
         val padding = if (fillsSensorBounds) 0 else foregroundIconPadding
         iconView.setPadding(padding, padding, padding, padding)
@@ -241,6 +271,7 @@ constructor(
     }
 
     override fun onDetachedFromWindow() {
+        restoreParentClipping()
         super.onDetachedFromWindow()
         stopAmbientRingMotion()
         context.contentResolver.unregisterContentObserver(udfpsIconObserver)
@@ -300,6 +331,7 @@ constructor(
         )
         // FINGERPRINT
         if (customUdfpsIcon) {
+            glowRingDrawable.setVisible(false, false)
             fingerprintDrawable.setBounds(0, 0, bgView.width, bgView.height)
             animatedIconDrawable.addState(
                 getIconState(IconType.FINGERPRINT, false),
@@ -309,7 +341,7 @@ constructor(
         } else {
             animatedIconDrawable.addState(
                 getIconState(IconType.FINGERPRINT, false),
-                context.getDrawable(R.drawable.ic_fingerprint)!!,
+                glowRingDrawable,
                 R.id.locked_fp
             )
         }
