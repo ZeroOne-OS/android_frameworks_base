@@ -7941,6 +7941,14 @@ public final class Settings {
         };
 
         /**
+         * Whether system dialogs and toasts should use background blur.
+         *   0 = disabled
+         *   1 = enabled (default)
+         * @hide
+         */
+        public static final String DIALOG_BLUR_ENABLED = "dialog_blur_enabled";
+
+        /**
          * These are all public system settings
          *
          * @hide
