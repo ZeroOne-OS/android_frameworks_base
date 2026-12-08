@@ -7659,6 +7659,12 @@ public final class Settings {
                 "qs_layout_rows_landscape_classic";
 
         /**
+         * Always use dark status bar icons on the lock screen. Default is 0 (disabled).
+         * @hide
+         */
+        public static final String LOCKSCREEN_DARK_STATUS_BAR = "lockscreen_dark_status_bar";
+
+        /**
          * Number of rows in quick quick settings when using classic circular tiles.
          * @hide
          */

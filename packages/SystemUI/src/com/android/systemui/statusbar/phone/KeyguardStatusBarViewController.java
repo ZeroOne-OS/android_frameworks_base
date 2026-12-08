@@ -526,6 +526,11 @@ public class KeyguardStatusBarViewController extends ViewController<KeyguardStat
                 false,
                 mAccentColorSettingObserver,
                 UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.LOCKSCREEN_DARK_STATUS_BAR),
+                false,
+                mAccentColorSettingObserver,
+                UserHandle.USER_ALL);
         updateUserSwitcher();
         onThemeChanged();
         if (!Flags.glanceableHubV2()) {
