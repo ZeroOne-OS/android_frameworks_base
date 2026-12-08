@@ -24,4 +24,7 @@
 
     <!-- Charging info current divider, if needed -->
     <integer name="config_currentInfoDivider" translatable="false">1000</integer>
+
+    <!-- Label voice over NR as Vo5G. Set to false for VoNR lettering. -->
+    <bool name="config_useVo5gIcon">true</bool>
 </resources>

@@ -55,6 +55,7 @@
     <string name="status_bar_ims_style_dedicated">Dedicated icons (VoLTE / VoNR / VoWiFi)</string>
     <string name="status_bar_volte_icon_title">VoLTE</string>
     <string name="status_bar_vonr_icon_title">VoNR</string>
+    <string name="status_bar_vo5g" translatable="false">Vo5G</string>
     <string name="status_bar_vowifi_icon_title">VoWiFi</string>
 
     <string-array name="status_bar_ims_indicator_style_entries">

@@ -185,6 +185,10 @@ public class StatusBarTuner extends SettingsBasePreferenceFragment {
         Preference vonr = findPreference("vonr");
         if (vonr != null) {
             vonr.setVisible(dedicated);
+            if (getResources().getBoolean(R.bool.config_useVo5gIcon)) {
+                vonr.setTitle(R.string.status_bar_vo5g);
+                applyThemedPreferenceIcon(vonr, R.drawable.ic_statusbar_vo5g_tuner);
+            }
         }
         Preference vowifi = findPreference("vowifi");
         if (vowifi != null) {
