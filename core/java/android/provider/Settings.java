@@ -7840,6 +7840,31 @@ public final class Settings {
         public static final int STATUSBAR_NOTIFICATION_ICON_MODE_APP_ICONS = 4;
 
         /**
+         * Override max volume for {@link android.media.AudioSystem#STREAM_RING}.
+         * @hide
+         */
+        public static final String MAX_RING_VOLUME = "max_ring_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem#STREAM_RING}.
+         * @hide
+         */
+        public static final String DEFAULT_MAX_RING_VOLUME = "default_max_ring_volume";
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem#STREAM_NOTIFICATION}.
+         * @hide
+         */
+        public static final String MAX_NOTIFICATION_VOLUME = "max_notification_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem#STREAM_NOTIFICATION}.
+         * @hide
+         */
+        public static final String DEFAULT_MAX_NOTIFICATION_VOLUME =
+                "default_max_notification_volume";
+
+        /**
          * Per-app refresh rate config
          * @hide
          */
@@ -8437,6 +8462,54 @@ public final class Settings {
                     context.getOpPackageName(), false);
         }
     }
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_VOICE_CALL}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        public static final String MAX_CALL_VOLUME = "max_call_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_VOICE_CALL}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        public static final String DEFAULT_MAX_CALL_VOLUME = "default_max_call_volume";
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_MUSIC}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        public static final String MAX_MUSIC_VOLUME = "max_music_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_MUSIC}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        public static final String DEFAULT_MAX_MUSIC_VOLUME = "default_max_music_volume";
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_ALARM}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        public static final String MAX_ALARM_VOLUME = "max_alarm_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_ALARM}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        public static final String DEFAULT_MAX_ALARM_VOLUME = "default_max_alarm_volume";
 
     /**
      * Secure system settings, containing system preferences that applications
