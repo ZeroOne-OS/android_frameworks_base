@@ -34,6 +34,7 @@ import android.os.SystemClock;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.Slog;
 import android.view.HapticFeedbackConstants;
@@ -334,7 +335,9 @@ public class CentralSurfacesCommandQueueCallbacks implements CommandQueue.Callba
         } else if (KeyEvent.KEYCODE_SYSTEM_NAVIGATION_DOWN == key.getKeyCode()) {
             mMetricsLogger.action(MetricsEvent.ACTION_SYSTEM_NAVIGATION_KEY_DOWN);
             if (mPanelExpansionInteractor.isFullyCollapsed()) {
-                if (mVibrateOnOpening) {
+                if (Settings.System.getIntForUser(mContext.getContentResolver(),
+                        Settings.System.QS_FLING_HAPTIC, mVibrateOnOpening ? 1 : 0,
+                        mUserTracker.getUserId()) != 0) {
                     vibrateOnNavigationKeyDown();
                 }
                 mShadeController.animateExpandShade();

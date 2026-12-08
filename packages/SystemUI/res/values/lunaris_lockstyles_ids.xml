@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 Lunaris-AOSP
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- View ids the Lunaris lock screen clocks look up or constrain against.
+     Lunaris defines them in ids.xml and in its legacy keyguard layouts
+     (keyguard_clock_switch, keyguard_weather, keyguard_clock_widgets). -->
+<resources>
+    <item type="id" name="clock_ls" />
+    <item type="id" name="dynamic_clock_ls" />
+    <item type="id" name="default_weather_image" />
+    <item type="id" name="default_weather_text" />
+    <item type="id" name="keyguard_app_widget_anchor" />
+    <item type="id" name="keyguard_app_widgets" />
+    <item type="id" name="keyguard_info_widgets" />
+    <item type="id" name="keyguard_weather" />
+    <item type="id" name="keyguard_widget_content_bottom" />
+    <item type="id" name="keyguard_widgets" />
+    <item type="id" name="left_aligned_notification_icon_container" />
+    <item type="id" name="lockscreen_clock_view" />
+    <item type="id" name="original_alpha" />
+    <item type="id" name="original_text_color" />
+    <item type="id" name="original_typeface" />
+</resources>

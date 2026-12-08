@@ -42,6 +42,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.animation.Interpolators
 import com.android.settingslib.Utils
 import com.android.systemui.clock.ClockModernization
+import com.android.systemui.zeroone.batterybar.BatteryBarController
 import com.android.systemui.zeroone.logo.LogoImage
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryColors
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDisplaySingleton
@@ -134,6 +135,7 @@ constructor(
         val rightClock: Clock? = view.findViewById(R.id.clock_right)
         val notificationIconsArea = view.requireViewById<View>(R.id.notification_icon_area)
         val leftLogo: LogoImage = view.requireViewById(R.id.statusbar_logo)
+        val batteryBar: BatteryBarController = view.requireViewById(R.id.battery_bar)
 
         val leftPaddingInit = leftClock.capturePadding()
         val centerPaddingInit = centerClock?.capturePadding()
@@ -145,6 +147,7 @@ constructor(
         centerClock?.hideInitially(state = View.GONE)
         rightClock?.hideInitially(state = View.GONE)
         leftLogo.hideInitially()
+        batteryBar.hideInitially()
         notificationIconsArea.hideInitially()
 
         view.repeatWhenAttached {
@@ -471,6 +474,12 @@ constructor(
                 launch {
                     viewModel.isNotificationIconContainerVisible.collect {
                         lyricController.updateNotificationIconsVisibility(it)
+                    }
+                }
+
+                launch {
+                    viewModel.isNotificationIconContainerVisible.collect {
+                        batteryBar.adjustVisibility(it)
                     }
                 }
 

@@ -37,7 +37,6 @@ import android.util.ArraySet;
 import android.util.Log;
 import android.util.LongSparseArray;
 import android.view.ViewRootImpl;
-import android.view.ViewTreeObserver;
 
 import java.util.ArrayList;
 
@@ -75,6 +74,11 @@ public final class BackgroundBlurDrawable extends Drawable {
     private float mCornerRadiusBRX;
     private float mCornerRadiusBRY;
     private int mAlpha = 255;
+    private boolean mUseDrawableAlphaForTint;
+    private int mOriginalColor = Color.TRANSPARENT;
+    private boolean mTintOverridden;
+    private int mOverrideTint;
+    private boolean mApplyRenderNodeAlpha;
 
     // Do not update from UiThread. This holds the latest position for this drawable. It is used
     // by the Aggregator from RenderThread to get the final position of the blur region sent to SF
@@ -116,15 +120,81 @@ public final class BackgroundBlurDrawable extends Drawable {
             return;
         }
 
-        canvas.drawPath(mRectPath, mPaint);
+        if (mUseDrawableAlphaForTint) {
+            final int tintAlpha = mPaint.getAlpha();
+            mPaint.setAlpha(Math.round(tintAlpha * getAlpha() / 255f));
+            try {
+                canvas.drawPath(mRectPath, mPaint);
+            } finally {
+                mPaint.setAlpha(tintAlpha);
+            }
+        } else {
+            canvas.drawPath(mRectPath, mPaint);
+        }
         canvas.drawRenderNode(mRenderNode);
     }
 
     /**
      * Color that will be alpha blended on top of the blur.
      */
+    public int getColor() {
+        return mPaint.getColor();
+    }
+
+    public int getOriginalColor() {
+        return mOriginalColor;
+    }
+
+    public int getBlurRadius() {
+        return mBlurRadius;
+    }
+
+    /**
+     * Whether blur regions can follow the animated alpha of ancestor RenderNodes.
+     *
+     * Lunaris implements this in hwui (RenderNode.PositionUpdateListener reports the
+     * accumulated alpha, see Lunaris e156f24b). That native part is not ported to this
+     * tree, so this returns false and callers (ax_blur) keep using the drawable alpha.
+     */
+    public static boolean supportsRenderNodeAlpha() {
+        return false;
+    }
+
+    /**
+     * Include the animated alpha of ancestor RenderNodes when compositing this blur region.
+     * Kept for API compatibility with ax_blur; it has no effect while
+     * {@link #supportsRenderNodeAlpha()} returns false.
+     */
+    public void setApplyRenderNodeAlpha(boolean apply) {
+        mApplyRenderNodeAlpha = apply;
+    }
+
     public void setColor(@ColorInt int color) {
+        mOriginalColor = color;
+        updateColor();
+    }
+
+    public void setTintOverride(boolean enabled, @ColorInt int color) {
+        mTintOverridden = enabled;
+        mOverrideTint = color;
+        updateColor();
+    }
+
+    private void updateColor() {
+        final int color = mTintOverridden ? mOverrideTint : mOriginalColor;
+        if (mPaint.getColor() == color) return;
         mPaint.setColor(color);
+        invalidateSelf();
+    }
+
+    public boolean isUsingDrawableAlphaForTint() {
+        return mUseDrawableAlphaForTint;
+    }
+
+    public void setUseDrawableAlphaForTint(boolean useDrawableAlpha) {
+        if (mUseDrawableAlphaForTint == useDrawableAlpha) return;
+        mUseDrawableAlphaForTint = useDrawableAlpha;
+        invalidateSelf();
     }
 
     @Override
@@ -237,10 +307,10 @@ public final class BackgroundBlurDrawable extends Drawable {
         mTmpRadii[1] = mCornerRadiusTLY;
         mTmpRadii[2] = mCornerRadiusTRX;
         mTmpRadii[3] = mCornerRadiusTRY;
-        mTmpRadii[4] = mCornerRadiusBLX;
-        mTmpRadii[5] = mCornerRadiusBLY;
-        mTmpRadii[6] = mCornerRadiusBRX;
-        mTmpRadii[7] = mCornerRadiusBRY;
+        mTmpRadii[4] = mCornerRadiusBRX;
+        mTmpRadii[5] = mCornerRadiusBRY;
+        mTmpRadii[6] = mCornerRadiusBLX;
+        mTmpRadii[7] = mCornerRadiusBLY;
         mRectPath.reset();
         if (getAlpha() == 0 || !isVisible()) {
             return;
@@ -292,7 +362,6 @@ public final class BackgroundBlurDrawable extends Drawable {
         private final ViewRootImpl mViewRoot;
         private BlurRegion[] mTmpBlurRegionsForFrame = new BlurRegion[0];
         private boolean mHasUiUpdates;
-        private ViewTreeObserver.OnPreDrawListener mOnPreDrawListener;
 
         public Aggregator(ViewRootImpl viewRoot) {
             mViewRoot = viewRoot;
@@ -336,41 +405,27 @@ public final class BackgroundBlurDrawable extends Drawable {
                 }
             }
 
-            if (mOnPreDrawListener == null && mViewRoot.getView() != null
-                    && hasRegions()) {
-                registerPreDrawListener();
-
-                if (mHasUiUpdates) {
-                    mViewRoot.getView().invalidate();
-                }
+            if (mHasUiUpdates && mViewRoot.getView() != null) {
+                mViewRoot.getView().invalidate();
             }
         }
 
-        private void registerPreDrawListener() {
-            mOnPreDrawListener = () -> {
-                final boolean hasUiUpdates = hasUpdates();
+        @UiThread
+        public void onFrameDraw() {
+            final boolean hasUiUpdates = hasUpdates();
 
-                if (hasUiUpdates || hasRegions()) {
-                    final BlurRegion[] blurRegionsForNextFrame = getBlurRegionsCopyForRT();
+            if (hasUiUpdates || hasRegions()) {
+                final BlurRegion[] blurRegionsForNextFrame = getBlurRegionsCopyForRT();
 
-                    mViewRoot.registerRtFrameCallback(frame -> {
-                        synchronized (mRtLock) {
-                            mLastFrameNumber = frame;
-                            mLastFrameBlurRegions = blurRegionsForNextFrame;
-                            handleDispatchBlurTransactionLocked(
-                                    frame, blurRegionsForNextFrame, hasUiUpdates);
-                        }
-                    });
-                }
-                if (!hasRegions() && mViewRoot.getView() != null) {
-                    mViewRoot.getView().getViewTreeObserver()
-                            .removeOnPreDrawListener(mOnPreDrawListener);
-                    mOnPreDrawListener = null;
-                }
-                return true;
-            };
-
-            mViewRoot.getView().getViewTreeObserver().addOnPreDrawListener(mOnPreDrawListener);
+                mViewRoot.registerRtFrameCallback(frame -> {
+                    synchronized (mRtLock) {
+                        mLastFrameNumber = frame;
+                        mLastFrameBlurRegions = blurRegionsForNextFrame;
+                        handleDispatchBlurTransactionLocked(
+                                frame, blurRegionsForNextFrame, hasUiUpdates);
+                    }
+                });
+            }
         }
 
         // Called from a thread pool

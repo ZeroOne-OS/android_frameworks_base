@@ -17,6 +17,12 @@
 package com.android.systemui.keyguard.ui.composable.elements
 
 import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
+import android.view.LayoutInflater
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,13 +32,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ElementContentScope
+import com.android.systemui.clocks.ClockStyle
+import com.android.systemui.clocks.isCustomClockEnabled
 import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
@@ -78,6 +91,14 @@ constructor(
             val clockXPadding = dimensionResource(clocksR.dimen.small_clock_horizontal_padding)
             val smartspaceXPadding = dimensionResource(R.dimen.smartspace_padding_horizontal)
             val clockTopPadding = dimensionResource(R.dimen.keyguard_clock_top_margin)
+
+            if (rememberCustomClockEnabled()) {
+                Column(modifier = Modifier.padding(top = clockTopPadding)) {
+                    CustomClockStyle(Modifier.fillMaxWidth())
+                    LockscreenElement(Smartspace.Cards)
+                }
+                return
+            }
 
             Column {
                 Row(
@@ -130,6 +151,18 @@ constructor(
                 keyguardClockViewModel.clockEventController.largeClockBounds
                     .collectAsStateWithLifecycle()
 
+            if (rememberCustomClockEnabled()) {
+                Column(
+                    modifier =
+                        Modifier.fillMaxSize()
+                            .padding(top = dimensionResource(R.dimen.keyguard_clock_top_margin))
+                ) {
+                    CustomClockStyle(Modifier.fillMaxWidth())
+                    LockscreenElement(Smartspace.Cards)
+                }
+                return
+            }
+
             Column(
                 horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.Top,
@@ -179,5 +212,51 @@ constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Lunaris custom clock styles (LockStyles app). The legacy keyguard draws them through
+     * KeyguardClockStyleSection; with the scene container the lock screen is built from these
+     * elements, so the clock region hosts the same [ClockStyle] view in place of the stock clock.
+     */
+    @Composable
+    private fun rememberCustomClockEnabled(): Boolean {
+        var enabled by remember { mutableStateOf(isCustomClockEnabled(context)) }
+        DisposableEffect(Unit) {
+            val observer =
+                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        enabled = isCustomClockEnabled(context)
+                    }
+                }
+            context.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(ClockStyle.CLOCK_STYLE_KEY),
+                false,
+                observer,
+                UserHandle.USER_ALL,
+            )
+            enabled = isCustomClockEnabled(context)
+            onDispose { context.contentResolver.unregisterContentObserver(observer) }
+        }
+        return enabled
+    }
+
+    @Composable
+    private fun CustomClockStyle(modifier: Modifier = Modifier) {
+        AndroidView(
+            factory = { viewContext ->
+                (LayoutInflater.from(viewContext).inflate(R.layout.keyguard_clock_style, null)
+                        as ClockStyle)
+                    .apply {
+                        id = R.id.clock_ls
+                        clipChildren = false
+                        clipToPadding = false
+                        // Small/large switching follows the lock screen's own clock regions.
+                        setClockSwitchingAllowed(false)
+                    }
+            },
+            update = { it.onTimeChanged() },
+            modifier = modifier,
+        )
     }
 }

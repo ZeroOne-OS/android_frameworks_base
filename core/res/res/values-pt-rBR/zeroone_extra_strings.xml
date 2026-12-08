@@ -10,4 +10,40 @@
     <!-- Button that copies the url to the log of a crashed application -->
     <string name="aerr_copy">Copiar URL do log de erro</string>
     <string name="url_copy_success">URL copiado com sucesso</string>
+
+    <!-- ATHENA: traduções pt-BR de strings ZeroOne/ATHENA -->
+    <string name="url_copy_failed">Falha ao enviar o log; o log bruto da falha foi copiado para a área de transferência</string>
+    <string name="gesture_locked_warning">Deslize novamente para desbloquear os gestos</string>
+    <string name="pocket_lock_message_long_press">Mantenha o botão liga/desliga pressionado para desbloquear</string>
+    <string name="pocket_view_title">O modo bolso está ativado</string>
+    <string name="pocket_view_title_cancel">Desobstrua a parte superior destacada do dispositivo ou mantenha o botão liga/desliga pressionado para forçar a saída do modo bolso</string>
+    <string name="app_lock_use_credential_button">Usar PIN ou padrão do Bloqueio de apps</string>
+    <string name="app_lock_credential_enter_pin">Digite o PIN do Bloqueio de apps</string>
+    <string name="app_lock_credential_enter_pattern">Desenhe o padrão do Bloqueio de apps</string>
+    <string name="app_lock_credential_choose_new_pin">Escolha o novo PIN do Bloqueio de apps</string>
+    <string name="app_lock_credential_choose_new_pattern">Desenhe o novo padrão do Bloqueio de apps</string>
+    <string name="app_lock_credential_confirm_new_pin">Digite o novo PIN novamente</string>
+    <string name="app_lock_credential_confirm_new_pattern">Desenhe o novo padrão novamente</string>
+    <string name="app_lock_credential_wrong">Credencial incorreta. Tente novamente</string>
+    <string name="app_lock_credential_mismatch">Não correspondem. Tente novamente</string>
+    <string name="app_lock_credential_too_short">Deve conter pelo menos 4 dígitos ou pontos</string>
+    <string name="app_lock_credential_lockout">Muitas tentativas. Tente novamente em <xliff:g id="seconds" example="30">%1$d</xliff:g> segundos</string>
+    <string name="app_lock_credential_continue">Continuar</string>
+    <string name="app_lock_credential_set_done">Credencial do Bloqueio de apps definida</string>
+    <string name="app_lock_credential_cleared">Credencial do Bloqueio de apps removida</string>
+    <string name="gamespace_new_game_added"><xliff:g id="name" example="MyApp">%s</xliff:g> adicionado ao Pentas</string>
+    <!-- ATHENA: array novo do Android 17 ainda sem tradução do AOSP (velocidade do cursor) -->
+    <string-array name="accessibility_text_cursor_blink_labels">
+        <item>150%</item>
+        <item>140%</item>
+        <item>130%</item>
+        <item>120%</item>
+        <item>110%</item>
+        <item>100% (padrão)</item>
+        <item>90%</item>
+        <item>80%</item>
+        <item>70%</item>
+        <item>60%</item>
+        <item>50%</item>
+    </string-array>
 </resources>

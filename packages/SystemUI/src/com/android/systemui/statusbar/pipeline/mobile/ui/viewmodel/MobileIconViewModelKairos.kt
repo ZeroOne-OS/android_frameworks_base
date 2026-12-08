@@ -35,6 +35,7 @@ import com.android.systemui.statusbar.pipeline.mobile.NewSatelliteIcon
 import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIconInteractorKairos
 import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconModel
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.MobileContentDescription
+import com.android.systemui.statusbar.pipeline.mobile.util.MobileNetworkTypeIconUtils
 import com.android.systemui.statusbar.pipeline.shared.ConnectivityConstants
 import com.android.systemui.statusbar.pipeline.shared.data.model.DataActivityModel
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
@@ -295,18 +296,34 @@ private class CellularIconViewModelKairos(
             }
 
     override val networkTypeIcon: KairosState<Icon.Resource?> =
-        combine(iconInteractor.networkTypeIconGroup, showNetworkTypeIcon) {
+        combine(
+            iconInteractor.networkTypeIconGroup,
+            showNetworkTypeIcon,
+            iconInteractor.shouldShowFivegForFourgIcon,
+        ) {
             networkTypeIconGroup,
-            shouldShow ->
+            shouldShow,
+            shouldShowFivegForFourgIcon ->
+            val fivegIconGroup =
+                if (shouldShowFivegForFourgIcon) {
+                    MobileNetworkTypeIconUtils.get5gIconGroup(
+                        networkTypeIconGroup.contentDescription
+                    )
+                } else {
+                    null
+                }
             val desc =
                 if (networkTypeIconGroup.contentDescription != 0) {
-                    ContentDescription.Resource(networkTypeIconGroup.contentDescription)
+                    ContentDescription.Resource(
+                        fivegIconGroup?.dataContentDescription
+                            ?: networkTypeIconGroup.contentDescription
+                    )
                 } else {
                     null
                 }
             val icon =
                 if (networkTypeIconGroup.iconId != 0) {
-                    Icon.Resource(networkTypeIconGroup.iconId, desc)
+                    Icon.Resource(fivegIconGroup?.dataType ?: networkTypeIconGroup.iconId, desc)
                 } else {
                     null
                 }

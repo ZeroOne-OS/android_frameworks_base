@@ -156,6 +156,9 @@ interface MobileIconInteractor {
     val isVoWifiForceHidden: Flow<Boolean>
 
     val shouldShowFourgIcon: StateFlow<Boolean>
+
+    /** Whether to display a 5G icon for 4G/LTE connections. */
+    val shouldShowFivegForFourgIcon: StateFlow<Boolean>
 }
 
 /** Interactor for a single mobile connection. This connection _should_ have one subscription ID */
@@ -237,6 +240,26 @@ class MobileIconInteractorImpl(
                 started = SharingStarted.WhileSubscribed(),
                 true
             )
+
+    private val SHOW_FIVEG_FOR_FOURG_ICON: String =
+        "system:" + Settings.System.SHOW_FIVEG_FOR_FOURG_ICON
+
+    override val shouldShowFivegForFourgIcon: StateFlow<Boolean> =
+        conflatedCallbackFlow {
+                val callback =
+                    object : TunerService.Tunable {
+                        override fun onTuningChanged(key: String, newValue: String?) {
+                            if (key == SHOW_FIVEG_FOR_FOURG_ICON) {
+                                trySend(TunerService.parseIntegerSwitch(newValue, false))
+                            }
+                        }
+                    }
+                Dependency.get(TunerService::class.java)
+                    .addTunable(callback, SHOW_FIVEG_FOR_FOURG_ICON)
+
+                awaitClose { Dependency.get(TunerService::class.java).removeTunable(callback) }
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     // True if there exists _any_ icon override for this carrierId. Note that overrides can include
     // any or none of the icon groups defined in MobileMappings, so we still need to check on a

@@ -184,6 +184,8 @@ constructor(
                 latest(false) { carrierNetworkChangeActive }
             override val shouldShowFourgIcon: State<Boolean> =
                 latest(false) { shouldShowFourgIcon }
+            override val shouldShowFivegForFourgIcon: State<Boolean> =
+                latest(false) { shouldShowFivegForFourgIcon }
         }
 
     private fun trackedCommonViewModel(subId: Int) =

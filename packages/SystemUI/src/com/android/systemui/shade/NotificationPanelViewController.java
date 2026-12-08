@@ -2981,8 +2981,14 @@ public final class NotificationPanelViewController implements
      *                         instead being opened programmatically (such as by the open panel
      *                         gesture), we always play haptic.
      */
+    private boolean isVibrateOnOpeningEnabled() {
+        return Settings.System.getIntForUser(mView.getContext().getContentResolver(),
+                Settings.System.QS_FLING_HAPTIC, mVibrateOnOpening ? 1 : 0,
+                UserHandle.USER_CURRENT) != 0;
+    }
+
     private void maybeVibrateOnOpening(boolean openingWithTouch) {
-        if (mVibrateOnOpening && mBarState != KEYGUARD && mBarState != SHADE_LOCKED) {
+        if (isVibrateOnOpeningEnabled() && mBarState != KEYGUARD && mBarState != SHADE_LOCKED) {
             if (!openingWithTouch || !mHasVibratedOnOpen) {
                 performHapticFeedback(HapticFeedbackConstants.GESTURE_START);
                 mHasVibratedOnOpen = true;

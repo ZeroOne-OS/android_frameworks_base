@@ -34,11 +34,13 @@ import android.graphics.Point;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Debug;
+import android.os.RemoteCallbackList;
 import android.os.RemoteException;
 import android.os.Trace;
 import android.util.MathUtils;
 import android.util.Slog;
 import android.util.SparseArray;
+import android.view.IWallpaperZoomListener;
 import android.view.SurfaceControl;
 import android.view.WindowManager;
 import android.window.ScreenCaptureInternal;
@@ -73,6 +75,11 @@ class WallpaperController {
 
     private float mLastWallpaperZoomOut = 0;
 
+    private final RemoteCallbackList<IWallpaperZoomListener> mWallpaperZoomListeners =
+            new RemoteCallbackList<>();
+    private float mLockWallpaperZoomScale = 1f;
+    private final Rect mLockWallpaperZoomBounds = new Rect();
+
     // Whether COMMAND_FREEZE was dispatched.
     private boolean mLastFrozen = false;
 
@@ -94,6 +101,8 @@ class WallpaperController {
     private int mWallpaperDrawState = WALLPAPER_DRAW_NORMAL;
 
     private final FindWallpaperTargetResult mFindResults = new FindWallpaperTargetResult();
+
+    private boolean mLastKeyguardLockedOrAodShowing;
 
     // This is for WallpaperCropper, which has cropping logic for the default display only.
     // This is lazily initialization by getOrCreateDefaultDisplayInfo. DO NOT use this member
@@ -375,14 +384,23 @@ class WallpaperController {
             rawChanged = true;
         }
 
-        if (Float.compare(wallpaperWin.mWallpaperZoomOut, mLastWallpaperZoomOut) != 0) {
-            wallpaperWin.mWallpaperZoomOut = mLastWallpaperZoomOut;
+        // Keep caller requests so they can be restored when wallpaper zoom is enabled again.
+        final boolean zoomEnabled = mService.mWallpaperZoomEnabled
+                && (mService.mLockscreenWallpaperZoomEnabled || !token.canShowWhenLocked()
+                        || !mDisplayContent.isKeyguardLockedOrAodShowing());
+        final float zoomOut = zoomEnabled ? mLastWallpaperZoomOut : 1f;
+        if (Float.compare(wallpaperWin.mWallpaperZoomOut, zoomOut) != 0) {
+            wallpaperWin.mWallpaperZoomOut = zoomOut;
             rawChanged = true;
         }
-        zoom = wallpaperWin.mShouldScaleWallpaper
+        zoom = wallpaperWin.mShouldScaleWallpaper && zoomEnabled
                 ? zoomOutToScale(wallpaperWin.mWallpaperZoomOut) : 1f;
         final float totalZoom = zoom * cropZoom;
         boolean changed = wallpaperWin.setWallpaperOffset(offsetX, offsetY, totalZoom);
+
+        if (token.canShowWhenLocked()) {
+            updateLockWallpaperZoom(zoom, lastWallpaperBounds);
+        }
 
         if (rawChanged && (wallpaperWin.mAttrs.privateFlags &
                 WindowManager.LayoutParams.PRIVATE_FLAG_WANTS_OFFSET_NOTIFICATIONS) != 0) {
@@ -427,10 +445,52 @@ class WallpaperController {
         if (Float.compare(window.mWallpaperZoomOut, zoom) != 0) {
             window.mWallpaperZoomOut = zoom;
             computeLastWallpaperZoomOut();
-            for (int i = mWallpaperTokens.size() - 1; i >= 0; i--) {
-                final WallpaperWindowToken token = mWallpaperTokens.get(i);
-                token.updateWallpaperOffset();
+            updateWallpaperZoom();
+        }
+    }
+
+    void updateWallpaperZoom() {
+        for (int i = mWallpaperTokens.size() - 1; i >= 0; i--) {
+            final WallpaperWindowToken token = mWallpaperTokens.get(i);
+            token.updateWallpaperOffset();
+        }
+    }
+
+    void registerWallpaperZoomListener(IWallpaperZoomListener listener) {
+        updateWallpaperZoom();
+        if (mWallpaperZoomListeners.register(listener)) {
+            dispatchWallpaperZoom(listener);
+        }
+    }
+
+    void unregisterWallpaperZoomListener(IWallpaperZoomListener listener) {
+        mWallpaperZoomListeners.unregister(listener);
+    }
+
+    private void updateLockWallpaperZoom(float scale, Rect bounds) {
+        if (Float.compare(mLockWallpaperZoomScale, scale) == 0
+                && mLockWallpaperZoomBounds.equals(bounds)) {
+            return;
+        }
+        mLockWallpaperZoomScale = scale;
+        mLockWallpaperZoomBounds.set(bounds);
+        final int count = mWallpaperZoomListeners.beginBroadcast();
+        try {
+            for (int i = 0; i < count; i++) {
+                dispatchWallpaperZoom(mWallpaperZoomListeners.getBroadcastItem(i));
             }
+        } finally {
+            mWallpaperZoomListeners.finishBroadcast();
+        }
+    }
+
+    private void dispatchWallpaperZoom(IWallpaperZoomListener listener) {
+        final Rect bounds = mLockWallpaperZoomBounds.isEmpty()
+                ? mDisplayContent.getBounds() : mLockWallpaperZoomBounds;
+        try {
+            listener.onWallpaperZoomChanged(mLockWallpaperZoomScale,
+                    bounds.exactCenterX(), bounds.exactCenterY());
+        } catch (RemoteException e) {
         }
     }
 
@@ -637,6 +697,14 @@ class WallpaperController {
                 Flags.aodTransition()
                         ? mDisplayContent.isKeyguardLockedOrAodShowing()
                         : mDisplayContent.isKeyguardLocked());
+
+        final boolean keyguardLockedOrAodShowing = mDisplayContent.isKeyguardLockedOrAodShowing();
+        if (mLastKeyguardLockedOrAodShowing != keyguardLockedOrAodShowing) {
+            mLastKeyguardLockedOrAodShowing = keyguardLockedOrAodShowing;
+            if (!mService.mLockscreenWallpaperZoomEnabled) {
+                updateWallpaperZoom();
+            }
+        }
 
         ProtoLog.v(WM_DEBUG_WALLPAPER,
                 "Wallpaper at display %d - visibility: %b, keyguardLocked: %b",

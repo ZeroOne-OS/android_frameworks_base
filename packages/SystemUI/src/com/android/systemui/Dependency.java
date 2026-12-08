@@ -33,10 +33,13 @@ import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dump.DumpManager;
 import com.android.systemui.flags.FeatureFlags;
 import com.android.systemui.fragments.FragmentService;
+import com.android.systemui.keyguard.WakefulnessLifecycle;
+import com.android.systemui.media.MediaSessionManager;
 import com.android.systemui.media.NotificationMediaManager;
 import com.android.systemui.model.SysUiState;
 import com.android.systemui.navigationbar.NavigationBarController;
 import com.android.systemui.navigationbar.NavigationModeController;
+import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.plugins.DarkIconDispatcher;
 import com.android.systemui.plugins.PluginManager;
 import com.android.systemui.plugins.VolumeDialogController;
@@ -160,6 +163,9 @@ public class Dependency {
     @Inject Lazy<StatusBarWindowControllerStore> mStatusBarWindowControllerStoreLazy;
     @Inject Lazy<SysUIStateDisplaysInteractor> mSysUIStateDisplaysInteractor;
     @Inject Lazy<LockscreenSmartspaceController> mLockscreenSmartspaceControllerLazy;
+    @Inject Lazy<WakefulnessLifecycle> mWakefulnessLifecycle;
+    @Inject Lazy<ActivityStarter> mActivityStarter;
+    @Inject Lazy<MediaSessionManager> mMediaSessionManager;
 
     @Inject
     public Dependency() {
@@ -212,6 +218,9 @@ public class Dependency {
                 StatusBarWindowControllerStore.class, mStatusBarWindowControllerStoreLazy::get);
         mProviders.put(LockscreenSmartspaceController.class,
                 mLockscreenSmartspaceControllerLazy::get);
+        mProviders.put(WakefulnessLifecycle.class, mWakefulnessLifecycle::get);
+        mProviders.put(ActivityStarter.class, mActivityStarter::get);
+        mProviders.put(MediaSessionManager.class, mMediaSessionManager::get);
 
         Dependency.setInstance(this);
     }

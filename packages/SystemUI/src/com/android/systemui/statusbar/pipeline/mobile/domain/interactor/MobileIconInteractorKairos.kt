@@ -151,6 +151,9 @@ interface MobileIconInteractorKairos {
 
     /** Whether to show the 4G icon instead of LTE. */
     val shouldShowFourgIcon: State<Boolean>
+
+    /** Whether to display a 5G icon for 4G/LTE connections. */
+    val shouldShowFivegForFourgIcon: State<Boolean>
 }
 
 /** Interactor for a single mobile connection. This connection _should_ have one subscription ID */
@@ -466,6 +469,27 @@ class MobileIconInteractorKairosImpl(
                         }
                     }
                 Dependency.get(TunerService::class.java).addTunable(callback, SHOW_FOURG_ICON)
+
+                awaitClose { Dependency.get(TunerService::class.java).removeTunable(callback) }
+            }
+            .toState(initialValue = false)
+    }
+
+    private val SHOW_FIVEG_FOR_FOURG_ICON: String =
+        "system:" + Settings.System.SHOW_FIVEG_FOR_FOURG_ICON
+
+    override val shouldShowFivegForFourgIcon: State<Boolean> = buildState {
+        callbackFlow {
+                val callback =
+                    object : TunerService.Tunable {
+                        override fun onTuningChanged(key: String, newValue: String?) {
+                            if (key == SHOW_FIVEG_FOR_FOURG_ICON) {
+                                trySend(TunerService.parseIntegerSwitch(newValue, false))
+                            }
+                        }
+                    }
+                Dependency.get(TunerService::class.java)
+                    .addTunable(callback, SHOW_FIVEG_FOR_FOURG_ICON)
 
                 awaitClose { Dependency.get(TunerService::class.java).removeTunable(callback) }
             }

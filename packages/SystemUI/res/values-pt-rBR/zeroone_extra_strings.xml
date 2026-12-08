@@ -51,10 +51,12 @@
     <string name="quick_settings_preferred_network_unsupported">Não suportado</string>
     <!-- Data disabled icon -->
     <string name="data_disabled_icon_title">Ícone de dados desativado</string>
+    <string name="status_bar_small_network_type_title">Ícone pequeno do tipo de rede</string>
     <!-- 5G toggle in Internet Dialog -->
     <string name="enable_fiveg">Ativar 5G</string>
     <!-- 4G icon -->
     <string name="show_fourg_icon_title">Ícone 4G</string>
+    <string name="show_fiveg_for_fourg_icon_title">Mostrar 5G no lugar de 4G</string>
     <!-- Data usage info in QS footer -->
     <string name="usage_data">usado hoje</string>
     <string name="usage_data_weekly">usado essa semana</string>
@@ -81,4 +83,227 @@
     <!-- Indication on the keyguard that is shown when the device is charging with a turbo power charger. Should match keyguard_plugged_in_turbo_charging [CHAR LIMIT=40] -->
     <string name="keyguard_indication_turbo_power_time"><xliff:g id="percentage">%2$s</xliff:g> • Carregamento Turbo (<xliff:g id="charging_time_left" example="4 hours and 2 minutes">%1$s</xliff:g> até concluir)</string>
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Carregamento Turbo</string>
+
+    <!-- ATHENA: traduções pt-BR de strings ZeroOne/ATHENA -->
+    <string name="notification_channel_reboot_suggestion">Sugestão de reinicialização</string>
+    <string name="notification_channel_reboot_suggestion_description">Notificações de sugestão de reinicialização</string>
+    <string name="reboot_suggestion_title">Lembrete de reinicialização</string>
+    <string name="reboot_suggestion_description">Seu dispositivo está ligado há mais de uma semana. É recomendável reiniciá-lo.</string>
+    <string name="reboot_suggestion_now">Reiniciar</string>
+    <string name="smartspace_content_desc">Visão geral</string>
+    <string name="smartspace_role_desc">Ver</string>
+    <string name="status_bar_ims_indicator_category_title">Indicadores de rede de voz</string>
+    <string name="status_bar_ims_indicator_style_title">Estilo do indicador</string>
+    <string name="status_bar_ims_style_integrated">Integrado (HD no sinal, VoWiFi no Wi‑Fi)</string>
+    <string name="status_bar_ims_style_dedicated">Ícones dedicados (VoLTE / VoNR / VoWiFi)</string>
+    <string name="status_bar_icon_packs_category_title">Pacotes de ícones</string>
+    <string name="status_bar_icon_packs_title">Pacotes de ícones do sistema</string>
+    <string name="status_bar_icon_packs_summary">Substitui os ícones do sistema no app Configurações, na IU do sistema e no launcher</string>
+    <string name="status_bar_icon_packs_action">Ver pacotes de ícones</string>
+    <string name="status_bar_network_icons_category_title">Ícones de rede</string>
+    <string name="custom_system_theme_title">Temas dos ícones de rede</string>
+    <string name="custom_system_theme_summary">Personalize a aparência dos ícones de rede</string>
+    <string name="status_bar_network_icon_themes_action">Ver ícones de rede</string>
+    <string name="status_bar_wifi_standard">Número do padrão Wi-Fi</string>
+    <string name="qs_data_switch_sim_desc">O SIM %d é o SIM preferencial para dados móveis</string>
+    <string name="qs_data_switch_sim_transient">Alternando…</string>
+    <string name="quick_settings_sound_silent">Silencioso</string>
+    <string name="mic_camera_privacy_indicator_title">Indicador de privacidade de microfone e câmera</string>
+    <string name="location_privacy_indicator_title">Indicador de privacidade de localização</string>
+    <string name="projection_privacy_indicator_title">Indicador de privacidade de projeção de mídia</string>
+    <string name="quick_settings_music_label">Música</string>
+    <string name="quick_settings_music_play">Tocar</string>
+    <string name="quick_settings_music_pause">Pausar</string>
+    <string name="quick_settings_music_loading">Carregando...</string>
+    <string name="quick_settings_music_no_player">Nenhum player conectado</string>
+    <string name="quick_settings_music_last_played">Última reprodução: %1$s</string>
+    <string name="qs_edit_media_player">Player de mídia</string>
+    <string name="qs_edit_brightness_visibility_title">Controle de brilho</string>
+    <string name="qs_edit_brightness_visibility_always">Sempre, inclusive no QS compacto</string>
+    <string name="qs_edit_brightness_visibility_always_short">Sempre</string>
+    <string name="qs_edit_brightness_visibility_expanded">Somente quando expandido</string>
+    <string name="qs_edit_brightness_visibility_expanded_short">Expandido</string>
+    <string name="qs_edit_brightness_visibility_hidden">Oculto</string>
+    <string name="qs_edit_brightness_visibility_show">Mostrar</string>
+    <string name="qs_edit_brightness_visibility_hide">Ocultar</string>
+    <string name="qs_edit_volume_visibility_title">Controle de volume</string>
+    <string name="quick_derpfest_label">Personalizações DerpFest</string>
+    <string name="quick_derpfest_toast">KKK, achou mesmo que o toque longo ia te levar a algum lugar!!!</string>
+    <string name="status_bar_bluetooth_battery_level">Nível de bateria do Bluetooth</string>
+    <string name="heads_up_snooze_message_one_minute"><xliff:g id="string">%s</xliff:g> - As notificações flutuantes foram adiadas por 1 minuto.</string>
+    <string name="heads_up_snooze_message"><xliff:g id="string">%1$s</xliff:g> - As notificações flutuantes foram adiadas por <xliff:g id="number">%2$d</xliff:g> minutos.</string>
+    <string name="screenrecord_keep_screen_awake_label">Manter a tela ligada</string>
+    <string name="status_bar_combined_notification_count">Mostrar contagem combinada de notificações</string>
+    <string name="refresh_rate_unknown">Desconhecida</string>
+    <string name="low_battery_notification_text_ebs">Ative a Economia de bateria extrema para aumentar a duração da bateria</string>
+    <string name="severe_battery_notification_title"><xliff:g id="percentage" example="5%">%s</xliff:g> de bateria restante</string>
+    <string name="severe_battery_notification_text">Ative a Economia de bateria extrema. Isso vai pausar todos os apps não essenciais</string>
+    <string name="severe_battery_notification_switch_text">Mudar para a Economia de bateria extrema?\n\nIsso vai pausar todos os apps não essenciais e as notificações deles</string>
+    <string name="severe_low_battery_dialog_switch_action_text">Mudar</string>
+    <string name="extreme_low_battery_notification_title">Bateria muito fraca</string>
+    <string name="extreme_low_battery_notification_text">O smartphone será desligado se não for carregado em breve</string>
+    <string name="saver_confirmation_dialog_title">Conheça a Economia de bateria</string>
+    <string name="saver_confirmation_dialog_subtitle">Selecione o modo que será usado</string>
+    <string name="saver_confirmation_dialog_title_standard_mode">Economia de bateria padrão</string>
+    <string name="saver_confirmation_dialog_summary_standard_mode">Limita efeitos visuais e atividade em segundo plano. Ativa o tema escuro, se ele ainda não estiver ativado.</string>
+    <string name="saver_confirmation_dialog_title_extreme_mode">Economia de bateria extrema</string>
+    <string name="saver_confirmation_dialog_summary_extreme_mode">Inclui todas as mudanças listadas acima. Também pausa apps não essenciais e as notificações deles.</string>
+    <string name="saver_confirmation_dialog_setup_action">Configurar</string>
+    <string name="app_volume">Volume por app</string>
+    <string name="app_volume_subtitle_idle">Ajuste o volume de cada app que está reproduzindo áudio</string>
+    <string name="app_volume_no_active_apps">Nenhuma reprodução de áudio ativa</string>
+    <string name="app_volume_percent"><xliff:g id="percent" example="50">%d</xliff:g> por cento</string>
+    <string name="vpn_tethering_label">Tethering de VPN</string>
+    <string name="vpn_tethering_changed_off">Tethering de VPN desativada.</string>
+    <string name="vpn_tethering_changed_on">Tethering de VPN ativada.</string>
+    <string name="ax_dynamic_bar_timer">Timer</string>
+    <string name="ax_dynamic_bar_stopwatch">Cronômetro</string>
+    <string name="ax_dynamic_bar_alarm">Alarme</string>
+    <string name="ax_dynamic_bar_flashlight">Lanterna</string>
+    <string name="ax_dynamic_bar_hotspot">Ponto de acesso</string>
+    <string name="ax_dynamic_bar_hotspot_active">Ponto de acesso ativo</string>
+    <string name="ax_dynamic_bar_vpn_active">VPN ativa</string>
+    <string name="ax_dynamic_bar_screen_recording">Gravação de tela</string>
+    <string name="ax_dynamic_bar_now_playing">Tocando agora</string>
+    <string name="ax_dynamic_bar_media_output">Saída de mídia</string>
+    <string name="ax_dynamic_bar_sound_mode">Modo de som</string>
+    <string name="ax_dynamic_bar_silent">Silencioso</string>
+    <string name="ax_dynamic_bar_charging">Carregando</string>
+    <string name="ax_dynamic_bar_wireless">Sem fio</string>
+    <string name="ax_dynamic_bar_saver">Economia</string>
+    <string name="ax_dynamic_bar_music">Música</string>
+    <string name="ax_dynamic_bar_copied">Copiado</string>
+    <string name="ax_dynamic_bar_copied_feedback">Copiado!</string>
+    <string name="ax_dynamic_bar_image_copied">Imagem copiada</string>
+    <string name="ax_dynamic_bar_copy_image">Copiar imagem</string>
+    <string name="ax_dynamic_bar_clipboard_image_desc">Imagem da área de transferência</string>
+    <string name="ax_dynamic_bar_image">Imagem</string>
+    <string name="ax_dynamic_bar_dismiss">Dispensar</string>
+    <string name="ax_dynamic_bar_open">Abrir</string>
+    <string name="ax_dynamic_bar_stop_recording">Parar gravação</string>
+    <string name="ax_dynamic_bar_reset">Redefinir</string>
+    <string name="ax_dynamic_bar_clear_all">Limpar tudo</string>
+    <string name="ax_dynamic_bar_show_more">Mostrar mais</string>
+    <string name="ax_dynamic_bar_show_less">Mostrar menos</string>
+    <string name="ax_dynamic_bar_play">Tocar</string>
+    <string name="ax_dynamic_bar_pause">Pausar</string>
+    <string name="ax_dynamic_bar_paused">Pausado</string>
+    <string name="ax_dynamic_bar_saved">Salvo</string>
+    <string name="ax_dynamic_bar_recording">Gravando</string>
+    <string name="ax_dynamic_bar_done">Concluído</string>
+    <string name="ax_dynamic_bar_ringing">Tocando</string>
+    <string name="ax_dynamic_bar_running">Em execução</string>
+    <string name="ax_dynamic_bar_on">ATIVO</string>
+    <string name="ax_dynamic_bar_recents">Recentes</string>
+    <string name="ax_dynamic_bar_unlocked">Desbloqueado</string>
+    <string name="ax_dynamic_bar_device_unlocked">Dispositivo desbloqueado</string>
+    <string name="ax_dynamic_bar_progress">Progresso</string>
+    <string name="ax_dynamic_bar_casting_to">Transmitindo para</string>
+    <string name="ax_dynamic_bar_camera_mic">Câmera e microfone</string>
+    <string name="ax_dynamic_bar_camera">Câmera</string>
+    <string name="ax_dynamic_bar_microphone">Microfone</string>
+    <string name="ax_dynamic_bar_camera_mic_short">Câmera e mic.</string>
+    <string name="ax_dynamic_bar_hotspot_devices"><xliff:g id="count" example="3">%d</xliff:g> dispositivos</string>
+    <string name="ax_dynamic_bar_wireless_charging">Carregamento sem fio</string>
+    <string name="ax_dynamic_bar_until_full">até carregar</string>
+    <string name="ax_dynamic_bar_battery_saver">Economia de bateria</string>
+    <string name="ax_dynamic_bar_incoming_call">Chamada recebida</string>
+    <string name="ax_dynamic_bar_connected">Conectado</string>
+    <string name="ax_dynamic_bar_disconnect">Desconectar</string>
+    <string name="ax_dynamic_bar_no_devices">Nenhum dispositivo</string>
+    <string name="ax_dynamic_bar_one_device_connected">1 dispositivo conectado</string>
+    <string name="ax_dynamic_bar_devices_connected"><xliff:g id="count" example="3">%d</xliff:g> dispositivos conectados</string>
+    <string name="ax_dynamic_bar_vpn_connected">VPN conectada</string>
+    <string name="ax_dynamic_bar_secured">Protegido</string>
+    <string name="ax_dynamic_bar_connecting">Conectando…</string>
+    <string name="ax_dynamic_bar_one_device">1 dispositivo</string>
+    <string name="ax_dynamic_bar_bluetooth_device">Dispositivo Bluetooth</string>
+    <string name="ax_dynamic_bar_left_earbud">Fone esquerdo</string>
+    <string name="ax_dynamic_bar_right_earbud">Fone direito</string>
+    <string name="ax_dynamic_bar_earbuds_case">Estojo</string>
+    <string name="ax_dynamic_bar_apps_count"><xliff:g id="count" example="2">%d</xliff:g> apps</string>
+    <string name="ax_dynamic_bar_just_now">Agora mesmo</string>
+    <string name="ax_dynamic_bar_mins_ago">Há <xliff:g id="count" example="5">%d</xliff:g> min</string>
+    <string name="ax_dynamic_bar_hours_ago">Há <xliff:g id="count" example="2">%d</xliff:g> h</string>
+    <string name="ax_dynamic_bar_days_ago">Há <xliff:g id="count" example="3">%d</xliff:g> d</string>
+    <string name="ax_dynamic_bar_weeks_ago">Há <xliff:g id="count" example="1">%d</xliff:g> sem</string>
+    <string name="ax_dynamic_bar_resume">Retomar</string>
+    <string name="ax_dynamic_bar_clipboard">Área de transferência</string>
+    <string name="ax_dynamic_bar_previous">Anterior</string>
+    <string name="ax_dynamic_bar_next">Próxima</string>
+    <string name="ax_dynamic_bar_shuffle">Aleatório</string>
+    <string name="ax_dynamic_bar_output">Saída</string>
+    <string name="ax_dynamic_bar_rec_short">Grav.</string>
+    <string name="ax_dynamic_bar_cast_short">Transm.</string>
+    <string name="ax_dynamic_bar_active">Ativo</string>
+    <string name="ax_dynamic_bar_biometric">Biometria</string>
+    <string name="ax_dynamic_bar_trust">Confiança</string>
+    <string name="ax_dynamic_bar_alignment">Alinhamento</string>
+    <string name="ax_dynamic_bar_cam_short">Câm.</string>
+    <string name="ax_dynamic_bar_mic_short">Mic.</string>
+    <string name="ax_dynamic_bar_recent_apps">Apps recentes</string>
+    <string name="ax_dynamic_bar_count_running"><xliff:g id="count" example="3">%d</xliff:g> em execução</string>
+    <string name="ax_dynamic_bar_sports_live">AO VIVO</string>
+    <string name="ax_dynamic_bar_sports_halftime">Intervalo</string>
+    <string name="ax_dynamic_bar_sports_upcoming">Em breve</string>
+    <string name="ax_dynamic_bar_call">Chamada</string>
+    <string name="ax_dynamic_bar_call_answer">Atender</string>
+    <string name="ax_dynamic_bar_call_decline">Recusar</string>
+    <string name="ax_dynamic_bar_call_end">Encerrar</string>
+    <string name="ax_dynamic_bar_call_speaker">Alto-falante</string>
+    <string name="ax_dynamic_bar_call_mute">Silenciar</string>
+    <string name="ax_dynamic_bar_call_more">Mais</string>
+    <string name="ax_dynamic_bar_call_calling">Chamando</string>
+    <string name="ax_dynamic_bar_kill_app">Forçar fechamento do app</string>
+    <string name="zeroone_qs_module_media">Mídia</string>
+    <string name="zeroone_qs_module_sliders">Controles deslizantes</string>
+    <string name="zeroone_qs_module_ringer">Modo de toque</string>
+    <string name="zeroone_qs_module_wide_tiles">Blocos largos</string>
+    <string name="zeroone_qs_module_connected_devices">Dispositivos conectados</string>
+    <string name="zeroone_status_bar_icon_style">Estilo dos ícones da barra de status</string>
+    <string name="zeroone_status_bar_default_style">Padrão do sistema</string>
+    <string name="zeroone_status_bar_clock_seconds">Mostrar segundos no relógio</string>
+    <string name="zeroone_status_bar_clock_date">Mostrar data ao lado do relógio</string>
+    <string name="zeroone_status_bar_bold_clock">Relógio em negrito</string>
+    <string name="zeroone_status_bar_network_speed">Mostrar velocidade da rede</string>
+    <string name="zeroone_status_bar_battery_style">Estilo do ícone da bateria</string>
+    <string name="zeroone_status_bar_battery_percent">Porcentagem da bateria</string>
+    <string name="dynamic_island_screen_record_short">GRAV</string>
+    <string name="dynamic_island_screen_record_active">A gravação está ativa</string>
+    <string name="dynamic_island_screen_record_countdown">Começa em %1$ss</string>
+    <string name="dynamic_island_alarm_title">Próximo alarme</string>
+    <string name="dynamic_island_alarm_in_minutes">em <xliff:g id="minutes" example="42">%1$d</xliff:g> min</string>
+    <string name="dynamic_island_alarm_in_hours">em <xliff:g id="hours" example="7">%1$d</xliff:g> h</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">em <xliff:g id="hours" example="7">%1$d</xliff:g> h <xliff:g id="minutes" example="5">%2$d</xliff:g> min</string>
+    <string name="dynamic_island_alarm_in_days">em <xliff:g id="days" example="2">%1$d</xliff:g> d</string>
+    <string name="dynamic_island_flashlight_enabled">Ativada</string>
+    <string name="dynamic_island_flashlight_short">ATIVA</string>
+    <string name="dynamic_island_open_action">Abrir</string>
+    <string name="dynamic_island_open_clock_action">Abrir relógio</string>
+    <string name="dynamic_island_stopwatch_title">Cronômetro</string>
+    <string name="dynamic_island_alarm_active_title">Alarme</string>
+    <string name="dynamic_island_action_snooze">Soneca</string>
+    <string name="dynamic_island_action_lap">Volta</string>
+    <string name="dynamic_island_action_stop">Parar</string>
+    <string name="dynamic_island_action_resume">Retomar</string>
+    <string name="zen_alarm_warning_indef">Você não ouvirá o próximo alarme <xliff:g id="when" example="at 7:00 AM">%1$s</xliff:g>, a menos que desative esta opção antes</string>
+    <string name="accessibility_status_bar_vowifi_dedicated">Chamada no Wi-Fi</string>
+    <plurals name="app_volume_subtitle_active">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> app reproduzindo áudio</item>
+        <item quantity="many"><xliff:g id="count" example="3">%d</xliff:g> apps reproduzindo áudio</item>
+        <item quantity="other"><xliff:g id="count" example="3">%d</xliff:g> apps reproduzindo áudio</item>
+    </plurals>
+    <string-array name="zeroone_status_bar_battery_styles">
+        <item>Padrão</item>
+        <item>Círculo</item>
+        <item>Somente texto</item>
+        <item>Círculo pontilhado</item>
+        <item>Com tema</item>
+        <item>Círculo preenchido</item>
+    </string-array>
+    <string-array name="zeroone_status_bar_battery_percent_modes">
+        <item>Oculta</item>
+        <item>Dentro do ícone</item>
+        <item>Ao lado do ícone</item>
+    </string-array>
 </resources>

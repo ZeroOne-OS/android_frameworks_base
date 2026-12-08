@@ -129,6 +129,7 @@ import android.util.SparseArray;
 import android.util.Xml;
 import android.util.proto.ProtoOutputStream;
 
+import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.content.MicrogUtils;
 import com.android.internal.pm.pkg.component.ParsedActivity;
@@ -595,18 +596,62 @@ public class ComputerEngine implements Computer {
         return SPOOF_INSTALL_USER;
     }
 
+    private boolean isCallerVending(int callingUid) {
+        if (callingUid < Process.FIRST_APPLICATION_UID) {
+            return false;
+        }
+        int uid = callingUid;
+        if (Process.isSdkSandboxUid(uid)) {
+            uid = Process.getAppUidForSdkSandboxUid(uid);
+        } else if (Process.isIsolated(uid)) {
+            uid = getIsolatedOwner(uid);
+        }
+        final Object obj = mSettings.getSettingBase(UserHandle.getAppId(uid));
+        if (obj instanceof PackageStateInternal) {
+            return VENDING_PACKAGE.equals(((PackageStateInternal) obj).getPackageName());
+        } else if (obj instanceof SharedUserSetting) {
+            final ArraySet<? extends PackageStateInternal> packageStates =
+                    ((SharedUserSetting) obj).getPackageStates();
+            if (packageStates != null) {
+                for (int i = 0; i < packageStates.size(); i++) {
+                    final PackageStateInternal ps = packageStates.valueAt(i);
+                    if (ps != null && VENDING_PACKAGE.equals(ps.getPackageName())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private final boolean isAppDetached(String packageName, int userId) {
+        return isAppDetached(Binder.getCallingUid(), packageName, userId);
+    }
+
+    private final boolean isAppDetached(int callingUid, String packageName, int userId) {
         if (!isSystemReady()) return false;
 
         if (packageName == null || TextUtils.isEmpty(packageName)) {
             return false;
         }
 
-        if (!AxSandboxService.get().isPackageSandboxed(packageName, userId)) {
+        final boolean isDetached = PlayStoreDetachPolicy.isPackageDetached(packageName);
+        final boolean isSandboxed = AxSandboxService.get().isPackageSandboxed(packageName, userId);
+        if (!isDetached && !isSandboxed) {
             return false;
         }
 
-        final int callingUid = Binder.getCallingUid();
+        if (callingUid < Process.FIRST_APPLICATION_UID) {
+            return false;
+        }
+
+        if (isCallerVending(callingUid)) {
+            return true;
+        }
+
+        if (!isSandboxed) {
+            return false;
+        }
 
         String callingPackage = null;
         int callingPid = Binder.getCallingPid();
@@ -619,13 +664,7 @@ public class ComputerEngine implements Computer {
             return false;
         }
 
-        boolean isFinsky = callingPackage.contains("com.android.vending");
-
-        if (isFinsky) return true;
-
-        if (packageName == null || TextUtils.isEmpty(packageName)) {
-            return false;
-        }
+        if (callingPackage.contains(VENDING_PACKAGE)) return true;
 
         if (callingPackage.contains(packageName)) return false;
 
@@ -758,7 +797,11 @@ public class ComputerEngine implements Computer {
                                 && shouldFilterApplication(
                                 getPackageStateInternal(ai.applicationInfo.packageName,
                                         Process.SYSTEM_UID), filterCallingUid, userId);
-                if (!blockInstantResolution && !blockNormalResolution) {
+                final boolean blockHiddenRomResolution = !isCallerInstantApp
+                        && AppsFilterBase.shouldHideFromUid(
+                                this, filterCallingUid, comp.getPackageName());
+                if (!blockInstantResolution && !blockNormalResolution
+                        && !blockHiddenRomResolution) {
                     final ResolveInfo ri = new ResolveInfo();
                     ri.activityInfo = ai;
                     int fixedUserId = AxDualAppsService.get() != null
@@ -999,8 +1042,10 @@ public class ComputerEngine implements Computer {
             final PackageStateInternal setting =
                     getPackageStateInternal(pkgName, Process.SYSTEM_UID);
 
-            if (setting != null && setting.getAndroidPackage() != null && (resolveForStart
-                    || !shouldFilterApplication(setting, filterCallingUid, userId))) {
+            if (setting != null && setting.getAndroidPackage() != null
+                    && ((resolveForStart && !AppsFilterBase.shouldHideFromUid(
+                                    this, filterCallingUid, pkgName))
+                            || !shouldFilterApplication(setting, filterCallingUid, userId))) {
                 final List<ResolveInfo> queryResult = mComponentResolver.queryActivities(this,
                         intent, resolvedType, flags, setting.getAndroidPackage().getActivities(),
                         userId);
@@ -1212,7 +1257,7 @@ public class ComputerEngine implements Computer {
             @PackageManager.ApplicationInfoFlagsBits long flags,
             int filterCallingUid, int userId) {
         if (!mUserManager.exists(userId)) return null;
-        if (isAppDetached(packageName, userId)) return null;
+        if (isAppDetached(filterCallingUid, packageName, userId)) return null;
         if (shouldHideFromCaller(filterCallingUid, packageName, userId)) return null;
         flags = updateFlagsForApplication(flags, userId);
 
@@ -1228,14 +1273,14 @@ public class ComputerEngine implements Computer {
     public PackageInfoList recreatePackageList(
             int callingUid, Context context, int userId, PackageInfoList list) {
         List<PackageInfo> appList = new ArrayList<>(list.getList());
-        appList.removeIf(info -> isAppDetached(info.packageName, userId));
+        appList.removeIf(info -> isAppDetached(callingUid, info.packageName, userId));
         return new PackageInfoList(appList);
     }
 
     public List<ApplicationInfo> recreateApplicationList(
             int callingUid, Context context, int userId, List<ApplicationInfo> list) {
         List<ApplicationInfo> appList = new ArrayList<>(list);
-        appList.removeIf(info -> isAppDetached(info.packageName, userId));
+        appList.removeIf(info -> isAppDetached(callingUid, info.packageName, userId));
         return appList;
     }
 
@@ -1286,6 +1331,23 @@ public class ComputerEngine implements Computer {
                     flags, filterCallingUid, userId);
         }
         return null;
+    }
+
+    @GuardedBy("mDefaultHomeCache")
+    private final SparseArray<String> mDefaultHomeCache = new SparseArray<>();
+
+    @Nullable
+    @Override
+    public final String getDefaultHome(@UserIdInt int userId) {
+        synchronized (mDefaultHomeCache) {
+            int index = mDefaultHomeCache.indexOfKey(userId);
+            if (index >= 0) {
+                return mDefaultHomeCache.valueAt(index);
+            }
+            String defaultHome = mDefaultAppProvider.getDefaultHome(userId);
+            mDefaultHomeCache.put(userId, defaultHome);
+            return defaultHome;
+        }
     }
 
     /**
@@ -1452,6 +1514,11 @@ public class ComputerEngine implements Computer {
             final ResolveInfo info = resolveInfos.get(i);
             if (info.activityInfo != null
                     && shouldHideFromCaller(filterCallingUid, info.activityInfo.packageName, userId)) {
+                resolveInfos.remove(i);
+                continue;
+            }
+            if (info.activityInfo != null && AppsFilterBase.shouldHideFromUid(
+                    this, filterCallingUid, info.activityInfo.packageName)) {
                 resolveInfos.remove(i);
                 continue;
             }
@@ -2836,7 +2903,7 @@ public class ComputerEngine implements Computer {
         final boolean callerIsInstantApp = instantAppPkgName != null;
         final boolean packageArchivedForUser = ps != null && PackageArchiver.isArchived(
                 ps.getUserStateOrDefault(userId));
-        if (ps != null && isAppDetached(ps.getPackageName(), userId)) {
+        if (ps != null && isAppDetached(callingUid, ps.getPackageName(), userId)) {
             return true;
         }
         // Don't treat hiddenUntilInstalled as an uninstalled state, phone app needs to access
@@ -5987,8 +6054,10 @@ public class ComputerEngine implements Computer {
     @Override
     public String[] getSharedUserPackagesForPackage(@NonNull String packageName,
             @UserIdInt int userId) {
+        final int callingUid = Binder.getCallingUid();
         final PackageStateInternal packageSetting = mSettings.getPackage(packageName);
-        if (packageSetting == null || mSettings.getSharedUserFromPackageName(packageName) == null) {
+        if (packageSetting == null || mSettings.getSharedUserFromPackageName(packageName) == null
+                || shouldFilterApplicationIncludingUninstalled(packageSetting, callingUid, userId)) {
             return EmptyArray.STRING;
         }
 
@@ -5999,7 +6068,8 @@ public class ComputerEngine implements Computer {
         int i = 0;
         for (int index = 0; index < numPackages; index++) {
             final PackageStateInternal ps = packages.valueAt(index);
-            if (ps.getUserStateOrDefault(userId).isInstalled()) {
+            if (ps.getUserStateOrDefault(userId).isInstalled()
+                    && !shouldFilterApplication(ps, callingUid, userId)) {
                 res[i++] = ps.getPackageName();
             }
         }

@@ -29,6 +29,7 @@ import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIc
 import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIconsInteractor
 import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconModel
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.MobileContentDescription
+import com.android.systemui.statusbar.pipeline.mobile.util.MobileNetworkTypeIconUtils
 import com.android.systemui.statusbar.pipeline.shared.ConnectivityConstants
 import com.android.systemui.statusbar.pipeline.shared.data.model.DataActivityModel
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
@@ -314,11 +315,21 @@ private class CellularIconViewModel(
                 iconInteractor.networkTypeIconGroup,
                 showNetworkTypeIcon,
                 iconInteractor.shouldShowFourgIcon,
-            ) { networkTypeIconGroup, shouldShow, shouldShowFourgIcon ->
+                iconInteractor.shouldShowFivegForFourgIcon,
+            ) { networkTypeIconGroup, shouldShow, shouldShowFourgIcon, shouldShowFivegForFourgIcon ->
+                val fivegIconGroup =
+                    if (shouldShowFivegForFourgIcon) {
+                        MobileNetworkTypeIconUtils.get5gIconGroup(
+                            networkTypeIconGroup.contentDescription
+                        )
+                    } else {
+                        null
+                    }
                 val desc =
                     if (networkTypeIconGroup.contentDescription != 0) {
                         var contDesc: Int = networkTypeIconGroup.contentDescription
                         if (shouldShowFourgIcon) contDesc = convertLteToFourg(contDesc)
+                        contDesc = fivegIconGroup?.dataContentDescription ?: contDesc
                         ContentDescription.Resource(contDesc)
                     }
                     else null
@@ -326,6 +337,7 @@ private class CellularIconViewModel(
                     if (networkTypeIconGroup.iconId != 0) {
                         var contIcon: Int = networkTypeIconGroup.iconId
                         if (shouldShowFourgIcon) contIcon = convertLteToFourg(contIcon)
+                        contIcon = fivegIconGroup?.dataType ?: contIcon
                         Icon.Resource(contIcon, desc)
                     }
                     else null

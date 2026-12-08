@@ -327,6 +327,7 @@
     <protected-broadcast android:name="android.media.RINGER_MODE_CHANGED" />
     <protected-broadcast android:name="android.media.VIBRATE_SETTING_CHANGED" />
     <protected-broadcast android:name="android.media.VOLUME_CHANGED_ACTION" />
+    <protected-broadcast android:name="android.media.MAX_CHANGED_ACTION" />
     <protected-broadcast android:name="android.media.MASTER_VOLUME_CHANGED_ACTION" />
     <protected-broadcast android:name="android.media.MASTER_MUTE_CHANGED_ACTION" />
     <protected-broadcast android:name="android.media.MASTER_MONO_CHANGED_ACTION" />
@@ -875,6 +876,10 @@
     <!-- Added in 26Q4 -->
     <protected-broadcast android:name="android.app.action.DYNAMIC_BUNDLE_MODIFIED" />
     <protected-broadcast android:name="android.app.action.BRIDGED_NOTIFICATION_PREFERENCES" />
+
+    <!-- GameSpace -->
+    <protected-broadcast android:name="io.chaldeaprjkt.gamespace.action.GAME_START" />
+    <protected-broadcast android:name="io.chaldeaprjkt.gamespace.action.GAME_STOP" />
 
     <!-- LineageOS additions -->
 
@@ -1523,6 +1528,12 @@
     -->
     <permission android:name="android.permission.LOCATION_BYPASS"
                 android:protectionLevel="signature|privileged"/>
+
+    <!-- Allows management of device optimization.
+       @hide
+    -->
+    <permission android:name="android.permission.MANAGE_DEVICE_OPTIMIZATION"
+                android:protectionLevel="signature|privileged" />
 
     <!-- ====================================================================== -->
     <!-- Permissions for accessing the call log                                 -->

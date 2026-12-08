@@ -28,6 +28,7 @@ import androidx.constraintlayout.widget.ConstraintSet
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.viewpager2.widget.ViewPager2
+import com.android.systemui.clocks.isCustomClockEnabled
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardClockInteractor
@@ -88,11 +89,14 @@ object KeyguardClockViewBinder {
                                     lastClock = currentClock
                                 }
 
-                                addClockViews(currentClock, keyguardRootView)
+                                val customClockEnabled =
+                                    isCustomClockEnabled(keyguardRootView.context)
+                                addClockViews(currentClock, keyguardRootView, customClockEnabled)
                                 updateBurnInLayer(
                                     keyguardRootView,
                                     viewModel,
                                     viewModel.clockSize.value,
+                                    customClockEnabled,
                                 )
                                 applyConstraints(clockSection, keyguardRootView, true)
                                 currentClock?.apply { eventListeners.fire { onChangeComplete() } }
@@ -105,7 +109,12 @@ object KeyguardClockViewBinder {
 
                     launch {
                         viewModel.clockSize.collect { clockSize ->
-                            updateBurnInLayer(keyguardRootView, viewModel, clockSize)
+                            updateBurnInLayer(
+                                keyguardRootView,
+                                viewModel,
+                                clockSize,
+                                isCustomClockEnabled(keyguardRootView.context),
+                            )
                             blueprintInteractor.refreshBlueprint(Type.ClockSize)
                         }
                     }
@@ -210,7 +219,10 @@ object KeyguardClockViewBinder {
         keyguardRootView: ConstraintLayout,
         viewModel: KeyguardClockViewModel,
         clockSize: ClockSize,
+        isCustomClockEnabled: Boolean = false,
     ) {
+        if (isCustomClockEnabled) return
+
         val burnInLayer = viewModel.burnInLayer
         val clockController = viewModel.currentClock.value
         // Large clocks won't be added to or removed from burn in layer
@@ -244,7 +256,11 @@ object KeyguardClockViewBinder {
     }
 
     @VisibleForTesting
-    fun addClockViews(clockController: ClockController?, rootView: ConstraintLayout) {
+    fun addClockViews(
+        clockController: ClockController?,
+        rootView: ConstraintLayout,
+        isCustomClockEnabled: Boolean = false,
+    ) {
         // We'll collect the same clock when exiting wallpaper picker without changing clock
         // so we need to remove clock views from parent before addView again
         clockController?.let { clock ->
@@ -252,13 +268,17 @@ object KeyguardClockViewBinder {
                 if (it.parent != null) {
                     (it.parent as ViewGroup).removeView(it)
                 }
-                rootView.addView(it).apply { it.visibility = INVISIBLE }
+                if (!isCustomClockEnabled) {
+                    rootView.addView(it).apply { it.visibility = INVISIBLE }
+                }
             }
             clock.largeClock.layout.views.forEach {
                 if (it.parent != null) {
                     (it.parent as ViewGroup).removeView(it)
                 }
-                rootView.addView(it).apply { it.visibility = INVISIBLE }
+                if (!isCustomClockEnabled) {
+                    rootView.addView(it).apply { it.visibility = INVISIBLE }
+                }
             }
         }
     }

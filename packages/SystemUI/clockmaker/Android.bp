@@ -1,0 +1,20 @@
+android_library {
+    name: "LunarisClockMaker",
+    srcs: ["src/**/*.kt", "src/**/*.java"],
+    manifest: "AndroidManifest.xml",
+    platform_apis: true,
+    static_libs: [
+        "LunarisClockFonts",
+        "axquicklook-client",
+        "androidx.compose.material3_material3",
+        "androidx.graphics_graphics-shapes",
+        "lottie",
+    ],
+}
+
+android_library {
+    name: "LunarisClockFonts",
+    manifest: "fonts/AndroidManifest.xml",
+    resource_dirs: ["fonts/res"],
+    sdk_version: "current",
+}

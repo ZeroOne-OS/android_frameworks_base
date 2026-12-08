@@ -156,6 +156,7 @@
 
     <!-- Data disabled icon -->
     <string name="data_disabled_icon_title">Data disabled icon</string>
+    <string name="status_bar_small_network_type_title">Small network type icon</string>
 
     <!-- Label for UI element which allows to use lens on screenshot [CHAR LIMIT=30] -->
     <string name="screenshot_lens_label">Lens</string>
@@ -165,6 +166,7 @@
 
     <!-- 4G icon -->
     <string name="show_fourg_icon_title">4G icon</string>
+    <string name="show_fiveg_for_fourg_icon_title">Show 5G instead of 4G</string>
 
     <!-- Heads up snooze toast -->
     <string name="heads_up_snooze_message_one_minute"><xliff:g id="string">%s</xliff:g> - Peeking notification are snoozing for 1 minute.</string>
@@ -337,6 +339,9 @@
     <string name="ax_dynamic_bar_sports_final">Final</string>
     <string name="ax_dynamic_bar_sports_halftime">Halftime</string>
     <string name="ax_dynamic_bar_sports_upcoming">Upcoming</string>
+
+    <!-- Screenshot -->
+    <string name="quick_settings_screenshot_label">Screenshot</string>
     <string name="ax_dynamic_bar_call">Call</string>
     <string name="ax_dynamic_bar_call_answer">Answer</string>
     <string name="ax_dynamic_bar_call_decline">Decline</string>

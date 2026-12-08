@@ -48,6 +48,7 @@ import com.android.systemui.Dependency;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIconsInteractor;
 import com.android.systemui.statusbar.pipeline.mobile.util.MobileMappingsProxy;
+import com.android.systemui.statusbar.pipeline.mobile.util.MobileNetworkTypeIconUtils;
 import com.android.systemui.tuner.TunerService;
 import com.android.systemui.util.CarrierConfigTracker;
 
@@ -82,8 +83,11 @@ public class MobileSignalController extends SignalController<MobileState, Mobile
             "system:" + Settings.System.DATA_DISABLED_ICON;
     private static final String SHOW_FOURG_ICON =
             "system:" + Settings.System.SHOW_FOURG_ICON;
+    private static final String SHOW_FIVEG_FOR_FOURG_ICON =
+            "system:" + Settings.System.SHOW_FIVEG_FOR_FOURG_ICON;
 
     private boolean mDataDisabledIcon;
+    private boolean mShowFivegForFourgIcon;
 
     private MobileIconGroup mDefaultIcons;
     private Config mConfig;
@@ -191,6 +195,10 @@ public class MobileSignalController extends SignalController<MobileState, Mobile
                 setConfiguration(mConfig);
                 notifyListeners();
                 break;
+            case SHOW_FIVEG_FOR_FOURG_ICON:
+                mShowFivegForFourgIcon = TunerService.parseIntegerSwitch(newValue, false);
+                notifyListeners();
+                break;
             default:
                 break;
         }
@@ -240,6 +248,7 @@ public class MobileSignalController extends SignalController<MobileState, Mobile
                 true, mObserver);
         mTunerService.addTunable(this, DATA_DISABLED_ICON);
         mTunerService.addTunable(this, SHOW_FOURG_ICON);
+        mTunerService.addTunable(this, SHOW_FIVEG_FOR_FOURG_ICON);
     }
 
     /**
@@ -299,6 +308,11 @@ public class MobileSignalController extends SignalController<MobileState, Mobile
             return;
         }
         MobileIconGroup icons = getIcons();
+        MobileIconGroup fivegIcons = mShowFivegForFourgIcon
+                ? MobileNetworkTypeIconUtils.get5gIconGroup(icons.dataContentDescription) : null;
+        if (fivegIcons != null) {
+            icons = fivegIcons;
+        }
 
         String contentDescription = getTextIfExists(getContentDescription()).toString();
         CharSequence dataContentDescriptionHtml = getTextIfExists(icons.dataContentDescription);
@@ -313,6 +327,9 @@ public class MobileSignalController extends SignalController<MobileState, Mobile
         }
 
         int iconId = mCurrentState.getNetworkTypeIcon(mContext);
+        if (fivegIcons != null && iconId != 0) {
+            iconId = fivegIcons.dataType;
+        }
         final QsInfo qsInfo = getQsInfo(contentDescription, iconId);
         final SbInfo sbInfo = getSbInfo(contentDescription, iconId);
 
@@ -328,7 +345,9 @@ public class MobileSignalController extends SignalController<MobileState, Mobile
                 qsInfo.description,
                 mSubscriptionInfo.getSubscriptionId(),
                 mCurrentState.roaming,
-                sbInfo.showTriangle);
+                sbInfo.showTriangle,
+                mCurrentState.isDefault,
+                mCurrentState.level);
         callback.setMobileDataIndicators(mobileDataIndicators);
     }
 

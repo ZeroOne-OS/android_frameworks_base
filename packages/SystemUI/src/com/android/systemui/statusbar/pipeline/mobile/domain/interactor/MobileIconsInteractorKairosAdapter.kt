@@ -289,6 +289,10 @@ constructor(
             override val shouldShowFourgIcon: StateFlow<Boolean> = latest { shouldShowFourgIcon }
                 .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
+            override val shouldShowFivegForFourgIcon: StateFlow<Boolean> =
+                latest { shouldShowFivegForFourgIcon }
+                    .stateIn(scope, SharingStarted.WhileSubscribed(), false)
+
             private fun <T> latest(block: MobileIconInteractor.() -> Flow<T>): Flow<T> =
                 interactorsBySubId.flatMapLatestConflated { it[subId]?.block() ?: emptyFlow() }
         }

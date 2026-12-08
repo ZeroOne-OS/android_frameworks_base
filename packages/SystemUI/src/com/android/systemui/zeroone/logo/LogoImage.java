@@ -19,9 +19,11 @@ package com.android.systemui.zeroone.logo;
 
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.database.ContentObserver;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Handler;
@@ -31,6 +33,7 @@ import android.util.AttributeSet;
 import android.view.View;
 import android.widget.ImageView;
 
+import com.android.settingslib.Utils;
 import com.android.systemui.Dependency;
 import com.android.systemui.plugins.DarkIconDispatcher;
 import com.android.systemui.plugins.DarkIconDispatcher.DarkReceiver;
@@ -48,6 +51,8 @@ public abstract class LogoImage extends ImageView implements DarkReceiver {
     public int mLogoPosition;
     private int mLogoStyle;
     private int mTintColor = Color.WHITE;
+    private int mLogoColor;
+    private int mLogoColorCustom;
     private boolean mHiddenForHeadsUp;
 
     private ContentObserver mSettingsObserver;
@@ -105,6 +110,12 @@ public abstract class LogoImage extends ImageView implements DarkReceiver {
                 false, mSettingsObserver, UserHandle.USER_ALL);
         mContext.getContentResolver().registerContentObserver(
                 Settings.System.getUriFor(Settings.System.STATUS_BAR_LOGO_STYLE),
+                false, mSettingsObserver, UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.STATUS_BAR_LOGO_COLOR),
+                false, mSettingsObserver, UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.STATUS_BAR_LOGO_COLOR_PICKER),
                 false, mSettingsObserver, UserHandle.USER_ALL);
         updateSettings();
 
@@ -266,7 +277,21 @@ public abstract class LogoImage extends ImageView implements DarkReceiver {
                 break;
         }
 
-        drawable.setTint(mTintColor);
+        if (mLogoColor == 1) {
+            // Accent color
+            clearColorFilter();
+            ColorStateList colorAccent = Utils.getColorAccent(mContext);
+            setImageTintList(colorAccent);
+        } else if (mLogoColor == 2) {
+            // Custom color
+            setImageTintList(null);
+            setColorFilter(mLogoColorCustom, PorterDuff.Mode.SRC_IN);
+        } else {
+            // Follow the status bar icon tint (default)
+            clearColorFilter();
+            setImageTintList(null);
+            drawable.setTint(mTintColor);
+        }
         setImageDrawable(drawable);
     }
 
@@ -277,6 +302,10 @@ public abstract class LogoImage extends ImageView implements DarkReceiver {
                 Settings.System.STATUS_BAR_LOGO_POSITION, 0, UserHandle.USER_CURRENT);
         mLogoStyle = Settings.System.getIntForUser(mContext.getContentResolver(),
                 Settings.System.STATUS_BAR_LOGO_STYLE, 0, UserHandle.USER_CURRENT);
+        mLogoColor = Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.STATUS_BAR_LOGO_COLOR, 0, UserHandle.USER_CURRENT);
+        mLogoColorCustom = Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.STATUS_BAR_LOGO_COLOR_PICKER, 0xff1a73e8, UserHandle.USER_CURRENT);
         updateLogoSpacing();
         if (!shouldShowLogo()) {
             setImageDrawable(null);

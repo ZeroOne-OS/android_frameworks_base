@@ -172,7 +172,13 @@ fun BuildScope.MobileIconInteractorKairosAdapter(
                     nameTag {
                         "MobileIconInteractorKairosAdapter(subId=$subscriptionId).shouldShowFourgIcon"
                     }
-                )
+                ),
+            shouldShowFivegForFourgIcon =
+                shouldShowFivegForFourgIcon.toStateFlow(
+                    nameTag {
+                        "MobileIconInteractorKairosAdapter(subId=$subscriptionId).shouldShowFivegForFourgIcon"
+                    }
+                ),
         )
     }
 
@@ -203,4 +209,5 @@ private class MobileIconInteractorKairosAdapter(
     override val isAllowedDuringAirplaneMode: StateFlow<Boolean>,
     override val carrierNetworkChangeActive: StateFlow<Boolean>,
     override val shouldShowFourgIcon: StateFlow<Boolean>,
+    override val shouldShowFivegForFourgIcon: StateFlow<Boolean>,
 ) : MobileIconInteractor

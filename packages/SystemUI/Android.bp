@@ -417,6 +417,7 @@ android_library {
     static_libs: [
         "SystemUISharedLib",
         "SystemUICustomizationLib",
+        "LunarisClockFonts",
         "SettingsLib",
         "WindowManager-Shell",
         "androidx.leanback_leanback",
@@ -489,6 +490,9 @@ android_library {
     static_libs: [
         "//frameworks/libs/systemui:compilelib",
         "com.android.systemui.bundle.phone_api",
+        "LunarisClockMaker",
+        "LunarisExtraInfoWidgets",
+        "ax_platform_hooks",
         "SystemUI-res",
         "WifiTrackerLib",
         "WindowManager-Shell",

@@ -5644,6 +5644,13 @@ public final class Settings {
         public static final String SCREEN_OFF_TIMEOUT = "screen_off_timeout";
 
         /**
+         * The amount of time in milliseconds before the lock screen display times out.
+         * If unset or non-positive, SystemUI uses the device's configured default.
+         * @hide
+         */
+        public static final String LOCKSCREEN_DISPLAY_TIMEOUT = "lockscreen_display_timeout";
+
+        /**
          * The screen backlight brightness between 1 (minimum) and 255 (maximum).
          *
          * Use {@link android.view.WindowManager.LayoutParams#screenBrightness} to set the screen
@@ -7049,6 +7056,11 @@ public final class Settings {
          */
         public static final String LOCKSCREEN_SHOW_CUSTOM_CARRIER_TEXT = "lockscreen_show_custom_carrier_text";
 
+        /** Automatically pause and resume media when the music stream is muted. @hide */
+        public static final String ADAPTIVE_PLAYBACK_ENABLED = "adaptive_playback_enabled";
+        /** Timeout in milliseconds for automatic media resume. @hide */
+        public static final String ADAPTIVE_PLAYBACK_TIMEOUT = "adaptive_playback_timeout";
+
         /**
          * Whether to play notification sound and vibration if screen is ON
          * 0 - never
@@ -7201,6 +7213,73 @@ public final class Settings {
         public static final String BLUETOOTH_BATTERY_LEVEL = "bluetooth_battery_level";
 
         /**
+         * Whether to show the battery bar
+         * 0 = hidden (default), 1 = shown
+         * @hide
+         */
+        public static final String STATUSBAR_BATTERY_BAR = "statusbar_battery_bar";
+
+        /**
+         * Battery bar color (ARGB int)
+         * @hide
+         */
+        public static final String STATUSBAR_BATTERY_BAR_COLOR = "statusbar_battery_bar_color";
+
+        /**
+         * Battery bar thickness in dp (default 2)
+         * @hide
+         */
+        public static final String STATUSBAR_BATTERY_BAR_THICKNESS =
+                "statusbar_battery_bar_thickness";
+
+        /**
+         * Battery bar style: 0 = regular, 1 = symmetric (center), 2 = reverse
+         * @hide
+         */
+        public static final String STATUSBAR_BATTERY_BAR_STYLE = "statusbar_battery_bar_style";
+
+        /**
+         * Whether to animate the battery bar while charging
+         * @hide
+         */
+        public static final String STATUSBAR_BATTERY_BAR_ANIMATE = "statusbar_battery_bar_animate";
+
+        /**
+         * Battery bar color while charging (ARGB int)
+         * @hide
+         */
+        public static final String STATUSBAR_BATTERY_BAR_CHARGING_COLOR =
+                "statusbar_battery_bar_charging_color";
+
+        /**
+         * Battery bar color when the battery is low (ARGB int)
+         * @hide
+         */
+        public static final String STATUSBAR_BATTERY_BAR_BATTERY_LOW_COLOR =
+                "statusbar_battery_bar_battery_low_color";
+
+        /**
+         * Whether to use the charging color while charging
+         * @hide
+         */
+        public static final String STATUSBAR_BATTERY_BAR_ENABLE_CHARGING_COLOR =
+                "statusbar_battery_bar_enable_charging_color";
+
+        /**
+         * Whether to blend the battery bar color with the battery level
+         * @hide
+         */
+        public static final String STATUSBAR_BATTERY_BAR_BLEND_COLOR =
+                "statusbar_battery_bar_blend_color";
+
+        /**
+         * Whether to reverse the blending of the battery bar color
+         * @hide
+         */
+        public static final String STATUSBAR_BATTERY_BAR_BLEND_COLOR_REVERSE =
+                "statusbar_battery_bar_blend_color_reverse";
+
+        /**
          * Whether to show power menu on LockScreen
          * @hide
          */
@@ -7237,6 +7316,18 @@ public final class Settings {
          * @hide
          */
         public static final String STATUS_BAR_LOGO_STYLE = "status_bar_logo_style";
+
+        /**
+         * Statusbar logo color: 0 = follow icon tint (default), 1 = accent, 2 = custom
+         * @hide
+         */
+        public static final String STATUS_BAR_LOGO_COLOR = "status_bar_logo_color";
+
+        /**
+         * Statusbar logo custom color (ARGB int), used when STATUS_BAR_LOGO_COLOR is 2
+         * @hide
+         */
+        public static final String STATUS_BAR_LOGO_COLOR_PICKER = "status_bar_logo_color_picker";
 
         /**
          * Whether to control brightness from status bar
@@ -7333,6 +7424,14 @@ public final class Settings {
         public static final String QS_SHOW_DATA_USAGE = "qs_show_data_usage";
 
         /**
+         * Whether to vibrate when opening Quick Settings or the notification shade.
+         * 0 = disabled, 1 = enabled. When unset, the device overlay
+         * (config_vibrateOnIconAnimation) decides.
+         * @hide
+         */
+        public static final String QS_FLING_HAPTIC = "qs_fling_haptic";
+
+        /**
          * @hide
          */
         public static final String UDFPS_ICON = "udfps_icon";
@@ -7391,10 +7490,22 @@ public final class Settings {
         public static final String DATA_DISABLED_ICON = "data_disabled_icon";
 
         /**
+         * Whether to draw a small mobile network type icon over the signal icon
+         * @hide
+         */
+        public static final String STATUS_BAR_SMALL_NETWORK_TYPE = "status_bar_small_network_type";
+
+        /**
          * Whether to display 4G icon instead LTE
          * @hide
          */
         public static final String SHOW_FOURG_ICON = "show_fourg_icon";
+
+        /**
+         * Whether to display a 5G icon for 4G/LTE connections.
+         * @hide
+         */
+        public static final String SHOW_FIVEG_FOR_FOURG_ICON = "show_fiveg_for_fourg_icon";
 
         /**
          * Hide Statusbar on LockScreen
@@ -7560,6 +7671,26 @@ public final class Settings {
         public static final String LOCKSCREEN_BATTERY_INFO = "lockscreen_battery_info";
 
         /**
+         * Custom always-on display brightness, 1-255. 0 or unset uses the device default.
+         * @hide
+         */
+        public static final String DOZE_BRIGHTNESS = "doze_brightness";
+
+        /**
+         * Custom ambient display (pulse) brightness, 1-255. 0 or unset uses
+         * config_screenBrightnessPulse, or the device default if that is not set.
+         * @hide
+         */
+        public static final String PULSE_BRIGHTNESS = "pulse_brightness";
+
+        /**
+         * Whether to apply the custom doze/pulse brightness as is instead of
+         * limiting it to the current screen brightness.
+         * @hide
+         */
+        public static final String DOZE_BRIGHTNESS_FORCE = "doze_brightness_force";
+
+        /**
          * @hide
          */
         public static final String TRANSIENT_TASK_MODE = "transient_task_mode";
@@ -7657,6 +7788,20 @@ public final class Settings {
          */
         public static final String QS_LAYOUT_ROWS_LANDSCAPE_CLASSIC =
                 "qs_layout_rows_landscape_classic";
+
+        /**
+         * Always use dark status bar icons on the lock screen. Default is 0 (disabled).
+         * @hide
+         */
+        public static final String LOCKSCREEN_DARK_STATUS_BAR = "lockscreen_dark_status_bar";
+
+        /**
+         * Whether to hide the lock/unlock icon on the lockscreen.
+         * The fingerprint (UDFPS) icon is never hidden.
+         * 0 = show (default), 1 = hide
+         * @hide
+         */
+        public static final String LOCKSCREEN_HIDE_LOCK_ICON = "lockscreen_hide_lock_icon";
 
         /**
          * Number of rows in quick quick settings when using classic circular tiles.
@@ -7840,6 +7985,31 @@ public final class Settings {
         public static final int STATUSBAR_NOTIFICATION_ICON_MODE_APP_ICONS = 4;
 
         /**
+         * Override max volume for {@link android.media.AudioSystem#STREAM_RING}.
+         * @hide
+         */
+        public static final String MAX_RING_VOLUME = "max_ring_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem#STREAM_RING}.
+         * @hide
+         */
+        public static final String DEFAULT_MAX_RING_VOLUME = "default_max_ring_volume";
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem#STREAM_NOTIFICATION}.
+         * @hide
+         */
+        public static final String MAX_NOTIFICATION_VOLUME = "max_notification_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem#STREAM_NOTIFICATION}.
+         * @hide
+         */
+        public static final String DEFAULT_MAX_NOTIFICATION_VOLUME =
+                "default_max_notification_volume";
+
+        /**
          * Per-app refresh rate config
          * @hide
          */
@@ -7909,6 +8079,22 @@ public final class Settings {
         public static final String BOUNCER_USER_SWITCHER_ENABLED = "bouncer_user_switcher_enabled";
 
         /**
+         * Whether wallpaper zoom effects are enabled. Defaults to 1 (enabled).
+         * @hide
+         */
+        @Readable
+        public static final String WALLPAPER_ZOOM_ENABLED = "wallpaper_zoom_enabled";
+
+        /**
+         * Whether lockscreen wallpaper zoom effects are enabled. Defaults to 1 (enabled).
+         * Also requires {@link #WALLPAPER_ZOOM_ENABLED} to be enabled.
+         * @hide
+         */
+        @Readable
+        public static final String LOCKSCREEN_WALLPAPER_ZOOM_ENABLED =
+                "lockscreen_wallpaper_zoom_enabled";
+
+        /**
          * IMPORTANT: If you add a new public settings you also have to add it to
          * PUBLIC_SETTINGS below. If the new setting is hidden you have to add
          * it to PRIVATE_SETTINGS below. Also add a validator that can validate
@@ -7929,6 +8115,11 @@ public final class Settings {
                 "statusbar_pinkbean_notification_icons";
 
         /**
+         * @hide
+         */
+        public static final String RECENTS_LOCKED_TASKS = "recents_locked_tasks";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
@@ -7939,6 +8130,14 @@ public final class Settings {
          */
         public static final String[] LEGACY_RESTORE_SETTINGS = {
         };
+
+        /**
+         * Whether system dialogs and toasts should use background blur.
+         *   0 = disabled
+         *   1 = enabled (default)
+         * @hide
+         */
+        public static final String DIALOG_BLUR_ENABLED = "dialog_blur_enabled";
 
         /**
          * These are all public system settings
@@ -8022,6 +8221,8 @@ public final class Settings {
             PRIVATE_SETTINGS.add(NOTIFICATIONS_USE_RING_VOLUME);
             PRIVATE_SETTINGS.add(VIBRATE_IN_SILENT);
             PRIVATE_SETTINGS.add(MEDIA_BUTTON_RECEIVER);
+            PRIVATE_SETTINGS.add(ADAPTIVE_PLAYBACK_ENABLED);
+            PRIVATE_SETTINGS.add(ADAPTIVE_PLAYBACK_TIMEOUT);
             PRIVATE_SETTINGS.add(HIDE_ROTATION_LOCK_TOGGLE_FOR_ACCESSIBILITY);
             PRIVATE_SETTINGS.add(DTMF_TONE_TYPE_WHEN_DIALING);
             PRIVATE_SETTINGS.add(HEARING_AID_COMPATIBILITY);
@@ -8437,6 +8638,54 @@ public final class Settings {
                     context.getOpPackageName(), false);
         }
     }
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_VOICE_CALL}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        public static final String MAX_CALL_VOLUME = "max_call_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_VOICE_CALL}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        public static final String DEFAULT_MAX_CALL_VOLUME = "default_max_call_volume";
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_MUSIC}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        public static final String MAX_MUSIC_VOLUME = "max_music_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_MUSIC}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        public static final String DEFAULT_MAX_MUSIC_VOLUME = "default_max_music_volume";
+
+        /**
+         * Override max volume for {@link android.media.AudioSystem.STREAM_ALARM}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * -1 = disabled
+         * @hide
+         */
+        public static final String MAX_ALARM_VOLUME = "max_alarm_volume";
+
+        /**
+         * Stores the default max volume for {@link android.media.AudioSystem.STREAM_ALARM}
+         * see {@link com.android.server.audio.AudioService} for defaults in priority
+         * Used as a fallback for the user settings
+         * @hide
+         */
+        public static final String DEFAULT_MAX_ALARM_VOLUME = "default_max_alarm_volume";
 
     /**
      * Secure system settings, containing system preferences that applications
@@ -15123,6 +15372,162 @@ public final class Settings {
         public static final String PULSE_HEIGHT_MULTIPLIER = "pulse_height_multiplier";
 
         /**
+         * Whether to enable Smart Pixels
+         * @hide
+         */
+        public static final String SMART_PIXEL_FILTER_ENABLED = "smart_pixel_filter_enabled";
+
+        /**
+         * Smart Pixels percentage
+         * @hide
+         */
+        public static final String SMART_PIXEL_FILTER_PERCENT = "smart_pixel_filter_percent";
+
+        /**
+         * Lockscreen custom clock face
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_STYLE = "lock_screen_custom_clock_style";
+
+        /**
+         * The user's Clock Maker design, encoded as versioned JSON.
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_DESIGN = "lock_screen_custom_clock_design";
+
+        /**
+         * Whether to use default, system accent or custom color for lock screen clock text
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_COLOR_MODE = "lock_screen_custom_clock_color_mode";
+
+        /**
+         * Custom color for lock screen clock text
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_CUSTOM_COLOR = "lock_screen_custom_clock_custom_color";
+
+        /**
+         * Lock screen clock text opacity (0-100)
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_OPACITY = "lock_screen_custom_clock_opacity";
+
+        /**
+         * Whether to draw a custom shadow behind the lock screen clock.
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_SHADOW_ENABLED = "lock_screen_custom_clock_shadow_enabled";
+
+        /**
+         * Custom lock screen clock shadow color, in ARGB format.
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_SHADOW_COLOR = "lock_screen_custom_clock_shadow_color";
+
+        /**
+         * Custom lock screen clock shadow blur radius, in dp (0-30).
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_SHADOW_SOFTNESS = "lock_screen_custom_clock_shadow_softness";
+
+        /**
+         * Custom lock screen clock shadow opacity (0-100).
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_SHADOW_OPACITY = "lock_screen_custom_clock_shadow_opacity";
+
+        /**
+         * Adjust top margin for custom clock
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_MARGIN_TOP = "lock_screen_custom_clock_margin_top";
+
+        /**
+         * Custom clock size
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_SIZE = "lock_screen_custom_clock_size_scale";
+
+        /**
+         * Custom clock animation
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_AOD_ANIM = "lock_screen_custom_clock_aod_anim";
+
+        /**
+         * Custom clock animation
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_ALBUM_ART_COLOR = "lock_screen_custom_clock_album_art_color";
+
+        /**
+         * Custom clock wobble
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_WOBBLE_ON_CHARGE = "lock_screen_custom_clock_wobble_on_charge";
+
+        /**
+         * Custom start margin
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_MARGIN_START = "lock_screen_custom_clock_margin_start";
+
+        /**
+         * Custom gradient
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_GRADIENT_ENABLED = "lock_screen_custom_clock_gradient_enabled";
+
+        /**
+         * Custom gradient start
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_GRADIENT_COLOR_START = "lock_screen_custom_clock_gradient_color_start";
+
+        /**
+         * Custom gradient end
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_GRADIENT_COLOR_END = "lock_screen_custom_clock_gradient_color_end";
+
+        /**
+         * Custom gradient anchor
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_GRADIENT_ANCHOR_Y = "lock_screen_custom_clock_gradient_anchor_y";
+
+        /**
+         * Custom gradient radius
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_GRADIENT_RADIUS = "lock_screen_custom_clock_gradient_radius";
+
+        /**
+         * Custom clock tilt around the horizontal axis (top-down lean), in degrees.
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_TILT_X = "lock_screen_custom_clock_tilt_x";
+
+        /**
+         * Custom clock tilt around the vertical axis (left-right lean), in degrees.
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_TILT_Y = "lock_screen_custom_clock_tilt_y";
+
+        /**
+         * Custom clock rotation
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_ROTATION = "lock_screen_custom_clock_rotation";
+
+        /**
+         * clock blur (hyper os)
+         * @hide
+         */
+        public static final String LOCK_SCREEN_CUSTOM_CLOCK_HYPER_BLUR = "lock_screen_custom_clock_hyper_blur";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
@@ -19691,6 +20096,11 @@ public final class Settings {
         @Readable
         public static final String ANGLE_DYNAMIC_DENYLIST = "angle_dynamic_denylist";
 
+        /** @hide */
+        public static final String PLAY_STORE_DETACH_ENABLED = "play_store_detach_enabled";
+        /** @hide */
+        public static final String PLAY_STORE_DETACH_APPS = "play_store_detach_apps";
+
         /**
          * Force all PKGs to use ANGLE, regardless of any other settings
          * The value is a boolean (1 or 0).
@@ -22402,6 +22812,12 @@ public final class Settings {
          * @hide
          */
         public static final String HIDE_SCREEN_CAPTURE_STATUS = "hide_screen_capture_status";
+
+        /**
+         * Control whether application downgrade is allowed.
+         * @hide
+         */
+        public static final String PM_DOWNGRADE_ALLOWED = "pm_downgrade_allowed";
 
         /**
          * Setting indicating whether Low Power Standby is enabled, if supported.

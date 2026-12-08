@@ -77,4 +77,12 @@
     <string name="screenrecord_skip_time_summary">Remover a espera de 3 segundos</string>
     <string name="screenrecord_hevc_switch_label">Codificação HEVC</string>
     <string name="screenrecord_hevc_switch_summary">Usar o codificador HEVC, que é mais eficiente</string>
+
+    <!-- ATHENA: traduções pt-BR -->
+    <string name="quick_settings_dns_no_hostname">Configure primeiro um nome de host DNS nas Configurações</string>
+    <string name="quick_settings_zo_refresh_rate_label">Taxa de atualização</string>
+    <string name="quick_settings_zo_refresh_rate_auto">Automática</string>
+    <string name="quick_settings_zo_reverse_charging_label">Carregamento reverso</string>
+    <string name="quick_settings_zo_reverse_charging_on">Ativado</string>
+    <string name="quick_settings_zo_reverse_charging_off">Desativado</string>
 </resources>

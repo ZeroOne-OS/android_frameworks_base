@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 
 object DeviceEntryIconViewBinder {
@@ -134,6 +135,65 @@ object DeviceEntryIconViewBinder {
             started = SharingStarted.Eagerly,
             initialValue = false
         )
+
+        val hideLockIcon: StateFlow<Boolean> = callbackFlow {
+            fun readValue(): Boolean =
+                Settings.System.getIntForUser(
+                    view.context.contentResolver,
+                    Settings.System.LOCKSCREEN_HIDE_LOCK_ICON,
+                    0,
+                    UserHandle.USER_CURRENT
+                ) != 0
+
+            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    trySend(readValue())
+                }
+            }
+            view.context.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(Settings.System.LOCKSCREEN_HIDE_LOCK_ICON),
+                false,
+                observer,
+                UserHandle.USER_ALL
+            )
+            trySend(readValue())
+            awaitClose { view.context.contentResolver.unregisterContentObserver(observer) }
+        }.stateIn(
+            scope = tunerScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false
+        )
+
+        val isLockIconHidden =
+            combine(viewModel.iconType, hideLockIcon) { type, hide ->
+                    hide &&
+                        (type == DeviceEntryIconView.IconType.LOCK ||
+                            type == DeviceEntryIconView.IconType.UNLOCK)
+                }
+                .distinctUntilChanged()
+
+        val isIconVisible =
+            combine(viewModel.isVisible, isLockIconHidden) { visible, hidden -> visible && !hidden }
+        val isLongPressEnabled =
+            combine(viewModel.isLongPressEnabled, isLockIconHidden) { enabled, hidden ->
+                enabled && !hidden
+            }
+        val accessibilityHint =
+            combine(viewModel.accessibilityDelegateHint, isLockIconHidden) { hint, hidden ->
+                if (hidden) DeviceEntryIconView.AccessibilityHintType.NONE else hint
+            }
+        val foregroundViewModel =
+            combine(fgViewModel.viewModel, hideLockIcon) { model, hide ->
+                if (
+                    hide &&
+                        (model.type == DeviceEntryIconView.IconType.LOCK ||
+                            model.type == DeviceEntryIconView.IconType.UNLOCK)
+                ) {
+                    model.copy(type = DeviceEntryIconView.IconType.NONE)
+                } else {
+                    model
+                }
+            }
 
         val touchHandlingView = view.touchHandlingView
         val fgIconView = view.iconView
@@ -230,13 +290,13 @@ object DeviceEntryIconViewBinder {
                 // of the transition.
                 repeatOnLifecycle(Lifecycle.State.CREATED) {
                     launch("$TAG#viewModel.isVisible") {
-                        viewModel.isVisible.collect { isVisible ->
+                        isIconVisible.collect { isVisible ->
                             touchHandlingView.isInvisible = !isVisible
                             view.isClickable = isVisible
                         }
                     }
                     launch("$TAG#viewModel.isLongPressEnabled") {
-                        viewModel.isLongPressEnabled.collect { isEnabled ->
+                        isLongPressEnabled.collect { isEnabled ->
                             touchHandlingView.setLongPressHandlingEnabled(isEnabled)
                         }
                     }
@@ -261,7 +321,7 @@ object DeviceEntryIconViewBinder {
                         }
                     }
                     launch("$TAG#viewModel.accessibilityDelegateHint") {
-                        viewModel.accessibilityDelegateHint.collect { hint ->
+                        accessibilityHint.collect { hint ->
                             view.accessibilityHintType = hint
                             if (hint != DeviceEntryIconView.AccessibilityHintType.NONE) {
                                 view.setOnClickListener {
@@ -327,18 +387,20 @@ object DeviceEntryIconViewBinder {
                             .collect { alpha -> fgIconView.alpha = alpha }
                     }
                     launch("$TAG#fpIconView.viewModel") {
-                        fgViewModel.viewModel.collect { viewModel ->
+                        foregroundViewModel.collect { viewModel ->
                             Log.d(TAG, "Updating device entry icon image state $viewModel")
                             fgIconView.setImageState(
                                 view.getIconState(viewModel.type, viewModel.useAodVariant),
                                 /* merge */ false,
                             )
-                            if (viewModel.type.contentDescriptionResId != -1) {
-                                fgIconView.contentDescription =
+                            fgIconView.contentDescription =
+                                if (viewModel.type.contentDescriptionResId != -1) {
                                     fgIconView.resources.getString(
                                         viewModel.type.contentDescriptionResId
                                     )
-                            }
+                                } else {
+                                    null
+                                }
                             fgIconView.imageTintList =
                                 ColorStateList.valueOf(overrideColor?.toArgb() ?: viewModel.tint)
                             view.setForegroundIconPadding(viewModel.padding)
