@@ -389,4 +389,10 @@
         <item>Inside the icon</item>
         <item>Next to the icon</item>
     </string-array>
+
+    <!-- Status bar brightness control -->
+    <string name="zeroone_status_bar_brightness_control">Brightness control</string>
+    <string name="zeroone_status_bar_brightness_control_summary">Slide along the status bar, or touch and hold it, to adjust the brightness</string>
+    <string name="zeroone_status_bar_brightness_control_lockscreen">Brightness control on lock screen</string>
+    <string name="zeroone_status_bar_brightness_control_lockscreen_summary">Also adjust the brightness from the lock screen status bar. Needs brightness control on</string>
 </resources>
