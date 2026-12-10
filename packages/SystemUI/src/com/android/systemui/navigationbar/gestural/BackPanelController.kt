@@ -17,10 +17,14 @@ package com.android.systemui.navigationbar.gestural
 
 import android.content.Context
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Point
+import android.net.Uri
 import android.os.Handler
+import android.os.UserHandle
+import android.provider.Settings
 import android.util.Log
 import android.util.MathUtils
 import android.view.Gravity
@@ -243,8 +247,80 @@ constructor(
     /** Used for initialization and configuration changes */
     private fun updateConfiguration() {
         params.update(resources)
-        mView.updateArrowPaint(params.arrowThickness)
+        updateCustomBackArrowSettings()
         minFlingDistance = viewConfiguration.scaledTouchSlop * 3
+    }
+
+    private val backArrowSettingsObserver =
+        object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                updateCustomBackArrowSettings()
+            }
+        }
+
+    private fun updateCustomBackArrowSettings() {
+        try {
+            val cr = mView.context.contentResolver
+            mView.arrowStyle =
+                Settings.Secure.getIntForUser(
+                    cr,
+                    BackPanel.KEY_STYLE,
+                    BackPanel.STYLE_STOCK,
+                    UserHandle.USER_CURRENT,
+                )
+            mView.colorMode =
+                Settings.Secure.getIntForUser(
+                    cr,
+                    BackPanel.KEY_COLOR_MODE,
+                    BackPanel.COLOR_AUTO,
+                    UserHandle.USER_CURRENT,
+                )
+            mView.customColor =
+                Settings.Secure.getIntForUser(
+                    cr,
+                    BackPanel.KEY_CUSTOM_COLOR,
+                    BackPanel.DEFAULT_CUSTOM_COLOR,
+                    UserHandle.USER_CURRENT,
+                )
+        } catch (_: Throwable) {
+            // Fall back safely to current values
+        }
+        mView.updateArrowPaint(params.arrowThickness)
+        mView.invalidate()
+    }
+
+    private fun registerBackArrowSettingsObserver() {
+        try {
+            val cr = mView.context.contentResolver
+            cr.registerContentObserver(
+                Settings.Secure.getUriFor(BackPanel.KEY_STYLE),
+                false,
+                backArrowSettingsObserver,
+                UserHandle.USER_ALL,
+            )
+            cr.registerContentObserver(
+                Settings.Secure.getUriFor(BackPanel.KEY_COLOR_MODE),
+                false,
+                backArrowSettingsObserver,
+                UserHandle.USER_ALL,
+            )
+            cr.registerContentObserver(
+                Settings.Secure.getUriFor(BackPanel.KEY_CUSTOM_COLOR),
+                false,
+                backArrowSettingsObserver,
+                UserHandle.USER_ALL,
+            )
+        } catch (_: Throwable) {
+            // Ignore observer registration errors
+        }
+    }
+
+    private fun unregisterBackArrowSettingsObserver() {
+        try {
+            mView.context.contentResolver.unregisterContentObserver(backArrowSettingsObserver)
+        } catch (_: Throwable) {
+            // Ignore
+        }
     }
 
     private val configurationListener =
@@ -260,6 +336,7 @@ constructor(
 
     override fun onViewAttached() {
         updateConfiguration()
+        registerBackArrowSettingsObserver()
         updateArrowDirection(configurationController.isLayoutRtl)
         updateArrowState(GestureState.GONE, force = true)
         updateRestingArrowDimens()
@@ -272,6 +349,7 @@ constructor(
     }
 
     override fun onViewDetached() {
+        unregisterBackArrowSettingsObserver()
         configurationController.removeCallback(configurationListener)
     }
 
@@ -290,6 +368,8 @@ constructor(
                 startIsLeft = mView.isLeftPanel
                 hasPassedDragSlop = false
                 mView.resetStretch()
+                mView.pullProgress = 0f
+                mView.isGestureActive = false
                 mView.triggerLongSwipe = false
             }
             MotionEvent.ACTION_MOVE -> {
@@ -493,6 +573,7 @@ constructor(
             }
 
         gestureProgress?.let {
+            mView.pullProgress = it
             when (currentState) {
                 GestureState.ACTIVE -> stretchActiveBackIndicator(gestureProgress)
                 GestureState.ENTRY -> stretchEntryBackIndicator(gestureProgress)
@@ -916,6 +997,14 @@ constructor(
             }
             GestureState.GONE -> interactionJankMonitor.end(Cuj.CUJ_BACK_PANEL_ARROW)
             else -> {}
+        }
+
+        mView.isGestureActive =
+            currentState == GestureState.ACTIVE ||
+                currentState == GestureState.FLUNG ||
+                currentState == GestureState.COMMITTED
+        if (currentState == GestureState.GONE || currentState == GestureState.CANCELLED) {
+            mView.pullProgress = 0f
         }
 
         when (currentState) {
