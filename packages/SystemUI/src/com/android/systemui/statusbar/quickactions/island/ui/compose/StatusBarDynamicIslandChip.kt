@@ -150,7 +150,8 @@ fun StatusBarDynamicIslandChip(
             themedPalette.accentBorder -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
             else -> themedPalette.border
         }
-    val configuredWidth = rememberDynamicIslandWidth()
+    // Every chip takes the same width, so the island does not change size between pages or apps.
+    val islandWidth = sharedIslandWidth(rememberDynamicIslandWidth(), cutoutSpec, pageCount)
     if (viewModel.popupContent.isUtilityStatusContent() && viewModel.icons.isNotEmpty()) {
         UtilityStatusIslandChip(
             viewModel = viewModel,
@@ -160,7 +161,7 @@ fun StatusBarDynamicIslandChip(
             onNextPage = onNextPage,
             cutoutSpec = cutoutSpec,
             heightScale = heightScale,
-            configuredWidth = configuredWidth,
+            islandWidth = islandWidth,
             chipBackgroundColor = chipBackgroundColor,
             chipContentColor = chipContentColor,
             chipOutline = chipOutline,
@@ -186,7 +187,7 @@ fun StatusBarDynamicIslandChip(
             else -> 18.dp + (8.dp * (viewModel.icons.size - 1))
         }
     val maxTextWidth =
-        (configuredWidth - 24.dp - leadingDecorationWidth - trailingDecorationWidth)
+        (islandWidth - 24.dp - leadingDecorationWidth - trailingDecorationWidth)
             .coerceAtLeast(0.dp)
     val collapseState = rememberDynamicIslandCollapseState(viewModel.isPopupShown)
     // A chip centred on the camera keeps its icon and text on either side of the lens, so short
@@ -202,7 +203,7 @@ fun StatusBarDynamicIslandChip(
                 .defaultMinSize(
                     minHeight = (32.dp + if (isCallChip) CallExtraHeight else 0.dp) * heightScale
                 )
-                .width(if (isCallChip) maxOf(configuredWidth, CallMinWidth) else configuredWidth)
+                .width(islandWidth)
                 .graphicsLayer { scaleX = collapseState.scale }
                 .clip(chipShape)
                 .background(chipBackgroundColor)
@@ -334,7 +335,7 @@ private fun UtilityStatusIslandChip(
     onNextPage: () -> Unit,
     cutoutSpec: DynamicIslandCutoutSpec,
     heightScale: Float = 1f,
-    configuredWidth: Dp,
+    islandWidth: Dp,
     chipBackgroundColor: Color,
     chipContentColor: Color,
     chipOutline: Color,
@@ -348,15 +349,6 @@ private fun UtilityStatusIslandChip(
                 rememberAlarmCountdownText(popupContent.model.triggerTimeMs)
             else -> viewModel.startText
         }
-    val dotsWidth = pageDotsWidth(pageCount)
-    val startWidth = if (startText != null) CompactUtilityStartTextWidth else 0.dp
-    val contentFloor =
-        UtilitySideChromeWidth +
-            cutoutSpec.embeddedGapWidth +
-            UtilityTextMinWidth +
-            dotsWidth +
-            startWidth
-    val connectedIslandWidth = maxOf(contentFloor, configuredWidth)
     // Centred on a camera, the two sides have to be as wide as each other, or the gap drifts off
     // the lens towards the shorter side and the text ends up behind it.
     val splitAroundCamera = cutoutSpec.cutoutCenterX != null
@@ -416,16 +408,7 @@ private fun UtilityStatusIslandChip(
         modifier
             .graphicsLayer { scaleX = collapseState.scale }
             .defaultMinSize(minHeight = 32.dp * heightScale)
-            .then(
-                if (splitAroundCamera) {
-                    Modifier.widthIn(
-                        min = contentFloor,
-                        max = maxOf(contentFloor, CompactUtilityCameraSplitMaxWidth),
-                    )
-                } else {
-                    Modifier.width(connectedIslandWidth)
-                }
-            )
+            .width(islandWidth)
             .clip(RoundedCornerShape(50))
             .background(chipBackgroundColor)
             .border(width = 1.dp, color = chipOutline, shape = RoundedCornerShape(50))
@@ -677,7 +660,6 @@ private val MinDynamicIslandWidth = 80.dp
 private val MaxDynamicIslandWidth = 200.dp
 private val UtilitySideChromeWidth = 36.dp
 private val UtilityTextMinWidth = 48.dp
-private val CompactUtilityCameraSplitMaxWidth = 232.dp
 private val DynamicIslandEmbeddedGapFallbackWidth = 38.dp
 private val DynamicIslandEmbeddedGapMinWidth = 34.dp
 private val DynamicIslandEmbeddedGapMaxWidth = 88.dp
@@ -830,6 +812,25 @@ private fun PopupContentModel.isUtilityStatusContent(): Boolean {
         this is PopupContentModel.Stopwatch ||
         this is PopupContentModel.Alarm ||
         this is PopupContentModel.Flashlight
+}
+
+/**
+ * The width every chip of the island takes: the configured width, raised to what a call and the
+ * widest utility chip (icon, start label, camera gap, text and page dots) need. The page count is
+ * the same for all chips on screen, so paging through them keeps the size.
+ */
+private fun sharedIslandWidth(
+    configuredWidth: Dp,
+    cutoutSpec: DynamicIslandCutoutSpec,
+    pageCount: Int,
+): Dp {
+    val utilityFloor =
+        UtilitySideChromeWidth +
+            cutoutSpec.embeddedGapWidth +
+            UtilityTextMinWidth +
+            CompactUtilityStartTextWidth +
+            pageDotsWidth(pageCount)
+    return maxOf(configuredWidth, CallMinWidth, utilityFloor)
 }
 
 @Composable
