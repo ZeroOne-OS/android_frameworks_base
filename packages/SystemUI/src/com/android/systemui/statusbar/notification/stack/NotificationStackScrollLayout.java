@@ -222,7 +222,9 @@ public class NotificationStackScrollLayout
     private boolean mHorizontalSceneGesture;
     private float mDualShadeDownX;
     private float mDualShadeDownY;
-    private static final float DUAL_SHADE_EDGE_SWIPE_DP = 32f;
+    private float mDualShadeDownRawX;
+    private float mDualShadeDownRawY;
+    private static final float DUAL_SHADE_EDGE_SWIPE_DP = 48f;
     private int mLastMotionY;
     private int mDownX;
     private int mActivePointerId = INVALID_POINTER;
@@ -4092,6 +4094,8 @@ public class NotificationStackScrollLayout
             if (actionMasked == MotionEvent.ACTION_DOWN) {
                 mDualShadeDownX = ev.getX();
                 mDualShadeDownY = ev.getY();
+                mDualShadeDownRawX = ev.getRawX();
+                mDualShadeDownRawY = ev.getRawY();
                 mHorizontalSceneGesture = false;
                 mAllowHorizontalSwipeToDismiss = shouldAllowHorizontalSwipeToDismiss(ev);
             } else if (mHorizontalSceneGesture) {
@@ -4186,8 +4190,67 @@ public class NotificationStackScrollLayout
             }
             int action = ev.getActionMasked();
             boolean isTouchInGuts = mController.isTouchInGutsView(ev);
-            if (action == ACTION_DOWN && !isTouchInGuts) {
-                mController.closeControlsDueToOutsideTouch();
+            if (action == ACTION_DOWN) {
+                mDualShadeDownX = ev.getX();
+                mDualShadeDownY = ev.getY();
+                mDualShadeDownRawX = ev.getRawX();
+                mDualShadeDownRawY = ev.getRawY();
+                mHorizontalSceneGesture = false;
+                mSendingTouchesToSceneFramework = false;
+                mAllowHorizontalSwipeToDismiss = shouldAllowHorizontalSwipeToDismiss(ev);
+                if (!isTouchInGuts) {
+                    mController.closeControlsDueToOutsideTouch();
+                }
+            } else if (mHorizontalSceneGesture) {
+                if (mSendingTouchesToSceneFramework) {
+                    sendToSceneFramework(ev);
+                }
+                if (action == ACTION_UP || action == ACTION_CANCEL) {
+                    mHorizontalSceneGesture = false;
+                    mAllowHorizontalSwipeToDismiss = true;
+                    mSendingTouchesToSceneFramework = false;
+                    mScrollViewFields.sendCurrentGestureInGuts(false);
+                    mScrollViewFields.sendCurrentGestureExpandingNotification(false);
+                    setIsBeingDragged(false);
+                }
+                return TouchLogger.logDispatchTouch(TAG, ev, true);
+            } else if (action == ACTION_MOVE
+                    && ev.getPointerCount() == 1
+                    && !isTouchInGuts
+                    && !mAllowHorizontalSwipeToDismiss
+                    && !mIsBeingDragged
+                    && !mExpandingNotification) {
+                final float dx = Math.abs(ev.getX() - mDualShadeDownX);
+                final float dy = Math.abs(ev.getY() - mDualShadeDownY);
+                if (dx > getTouchSlop(ev) && dx > dy) {
+                    // Hand horizontal swipes on empty space, section headers, footer,
+                    // non-dismissible rows, or 48dp side edges cleanly to SceneContainer
+                    // so Dual Shade can slide smoothly to Quick Settings.
+                    mHorizontalSceneGesture = true;
+                    cancelLongPress();
+                    MotionEvent cancelEv = MotionEvent.obtain(ev);
+                    try {
+                        cancelEv.setAction(ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancelEv);
+                    } finally {
+                        cancelEv.recycle();
+                    }
+                    if (!mSendingTouchesToSceneFramework) {
+                        mSendingTouchesToSceneFramework = true;
+                        MotionEvent downEvent = MotionEvent.obtain(ev);
+                        try {
+                            downEvent.setAction(ACTION_DOWN);
+                            downEvent.setLocation(mDualShadeDownRawX, mDualShadeDownRawY);
+                            mScrollViewFields.sendCurrentGestureInGuts(false);
+                            mScrollViewFields.sendCurrentGestureExpandingNotification(false);
+                            mController.sendTouchToSceneFramework(downEvent);
+                        } finally {
+                            downEvent.recycle();
+                        }
+                    }
+                    sendToSceneFramework(ev);
+                    return TouchLogger.logDispatchTouch(TAG, ev, true);
+                }
             }
             if (shouldDispatchToSceneContainer()) {
                 // Dispatch TouchEvent to the scene framework
@@ -4229,6 +4292,10 @@ public class NotificationStackScrollLayout
                     mScrollViewFields.sendCurrentGestureExpandingNotification(
                             mExpandingNotification);
                 }
+            }
+            if (action == ACTION_UP || action == ACTION_CANCEL) {
+                mAllowHorizontalSwipeToDismiss = true;
+                mHorizontalSceneGesture = false;
             }
         }
         // dispatch all touches to TouchHandlers, so they can decide whether they want to handle it.
