@@ -1026,6 +1026,8 @@ public class DisplayModeDirector {
                 Settings.System.getUriFor(Settings.System.MIN_REFRESH_RATE);
         private final Uri mLowPowerModeSetting =
                 Settings.Global.getUriFor(Settings.Global.LOW_POWER_MODE);
+        private final Uri mLowPowerRefreshRateSetting =
+                Settings.Global.getUriFor(Settings.Global.LOW_POWER_REFRESH_RATE);
         private final Uri mMatchContentFrameRateSetting =
                 Settings.Secure.getUriFor(Settings.Secure.MATCH_CONTENT_FRAME_RATE);
 
@@ -1034,6 +1036,7 @@ public class DisplayModeDirector {
         private float mDefaultPeakRefreshRate;
         private float mDefaultRefreshRate;
 
+        /** Whether battery saver is on and limits the refresh rate. */
         private boolean mIsLowPower = false;
 
         private final DisplayManager.DisplayListener mDisplayListener =
@@ -1093,6 +1096,8 @@ public class DisplayModeDirector {
             mInjector.registerMinRefreshRateObserver(cr, this);
             cr.registerContentObserver(mLowPowerModeSetting, /* notifyDescendants= */ false, this,
                     UserHandle.USER_ALL);
+            cr.registerContentObserver(mLowPowerRefreshRateSetting,
+                    /* notifyDescendants= */ false, this, UserHandle.USER_ALL);
             cr.registerContentObserver(mMatchContentFrameRateSetting,
                     /* notifyDescendants= */ false, this, UserHandle.USER_ALL);
             mInjector.registerDisplayListener(mDisplayListener, mHandler);
@@ -1135,7 +1140,8 @@ public class DisplayModeDirector {
             synchronized (mLock) {
                 if (mPeakRefreshRateSetting.equals(uri) || mMinRefreshRateSetting.equals(uri)) {
                     updateRefreshRateSettingLocked();
-                } else if (mLowPowerModeSetting.equals(uri)) {
+                } else if (mLowPowerModeSetting.equals(uri)
+                        || mLowPowerRefreshRateSetting.equals(uri)) {
                     updateLowPowerModeSettingLocked();
                 } else if (mMatchContentFrameRateSetting.equals(uri)) {
                     updateModeSwitchingTypeSettingLocked();
@@ -1176,8 +1182,13 @@ public class DisplayModeDirector {
 
         @GuardedBy("mLock")
         private void updateLowPowerModeSettingLocked() {
-            mIsLowPower = Settings.Global.getInt(mContext.getContentResolver(),
-                    Settings.Global.LOW_POWER_MODE, 0 /*default*/) != 0;
+            final ContentResolver cr = mContext.getContentResolver();
+            // Battery saver caps the refresh rate at 60 Hz unless the user lets it keep the
+            // full rate (Settings.Global.LOW_POWER_REFRESH_RATE = 0).
+            mIsLowPower = Settings.Global.getInt(cr, Settings.Global.LOW_POWER_MODE,
+                    0 /*default*/) != 0
+                    && Settings.Global.getInt(cr, Settings.Global.LOW_POWER_REFRESH_RATE,
+                            1 /*default*/) != 0;
             final Vote vote;
             if (mIsLowPower) {
                 vote = Vote.forRenderFrameRates(0f, 60f);
