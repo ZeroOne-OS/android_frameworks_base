@@ -52,7 +52,7 @@
         <intent
             android:action="org.zeroone.hub.OPEN"
             android:targetClass="org.zeroone.hub.HubActivity"
-            android:targetPackage="org.zeroone.hub">
+            android:targetPackage="com.android.settings">
             <extra
                 android:name="org.zeroone.hub.extra.PAGE"
                 android:value="icon_packs" />
@@ -216,7 +216,7 @@
             <intent
                 android:action="org.zeroone.hub.OPEN"
                 android:targetClass="org.zeroone.hub.HubActivity"
-                android:targetPackage="org.zeroone.hub">
+                android:targetPackage="com.android.settings">
                 <extra
                     android:name="org.zeroone.hub.extra.PAGE"
                     android:value="icon_packs" />

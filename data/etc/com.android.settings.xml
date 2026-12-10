@@ -76,5 +76,10 @@
         <permission name="android.permission.CONTROL_SIM_AUTO_PIN_MANAGEMENT"/>
         <permission name="android.permission.UPDATE_FONTS"/>
         <permission name="android.permission.READ_FRAME_BUFFER"/>
+        <!-- ZeroOne Hub (built into Settings): font and theme overlays, Theme Store installs,
+             the dark theme quick control -->
+        <permission name="android.permission.CHANGE_OVERLAY_PACKAGES"/>
+        <permission name="android.permission.INSTALL_PACKAGES"/>
+        <permission name="android.permission.MODIFY_DAY_NIGHT_MODE"/>
     </privapp-permissions>
 </permissions>
