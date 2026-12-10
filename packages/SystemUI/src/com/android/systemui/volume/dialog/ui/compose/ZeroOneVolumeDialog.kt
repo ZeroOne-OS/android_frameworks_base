@@ -68,7 +68,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,13 +120,13 @@ import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 const val ZEROONE_VOLUME_PANEL_STYLE_KEY = "zeroone_volume_panel_style"
 
@@ -184,6 +183,18 @@ constructor(
         val visibleFlow = MutableStateFlow(false)
         val expandedFlow = MutableStateFlow(false)
 
+        // Volume changes from the sliders are applied one at a time, in the order they were made,
+        // like the stock slider's single collector. A coroutine per change on the multi-threaded
+        // background pool let a fast drag reach AudioService out of order (2, 0, 1), so the
+        // stream stayed audible with the slider at the bottom.
+        val volumeRequests = Channel<Pair<Int, Int>>(Channel.UNLIMITED)
+        launch(backgroundContext) {
+            for ((stream, level) in volumeRequests) {
+                controller.setStreamVolume(stream, level, true)
+                controller.setActiveStream(stream, true)
+            }
+        }
+
         visibilityInteractor.dialogVisibility
             .onEach { model ->
                 when (model) {
@@ -213,7 +224,6 @@ constructor(
                 val captionsEnabled by captionsInteractor.isEnabled.collectAsStateWithLifecycle()
                 val settingsVisible by settingsInteractor.isVisible.collectAsStateWithLifecycle()
                 val appVolumeVisible by appVolumeInteractor.isVisible.collectAsStateWithLifecycle()
-                val scope = rememberCoroutineScope()
 
                 LaunchedEffect(expanded) {
                     visibilityInteractor.resetDismissTimeout()
@@ -226,12 +236,7 @@ constructor(
 
                 val onSetVolume: (Int, Int) -> Unit = { stream, level ->
                     visibilityInteractor.resetDismissTimeout()
-                    scope.launch {
-                        withContext(backgroundContext) {
-                            controller.setStreamVolume(stream, level, true)
-                            controller.setActiveStream(stream, true)
-                        }
-                    }
+                    volumeRequests.trySend(stream to level)
                 }
 
                 val onCycleRinger: () -> Unit = {
