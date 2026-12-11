@@ -174,7 +174,7 @@ public class AutomaticBrightnessController {
     private static final long MIUI_TORCH_OFF_ASSIST_DELAY_MS = 1800;
     // In a game, darker front samples are dropped for 60 s after it starts and for 180 s after
     // the last touch over the ALS. HyperOS takes the games from a cloud list; here
-    // GameSpaceService sets this for the games of the ZeroEngine game list
+    // ZeroEngine sets this while a game of its game list is in front
     private static final String MIUI_GAMING_MODE_ACTIVE = "ax_gaming_mode_active";
     private static final long MIUI_GAME_ENTER_DROP_MS = 60000;
     private static final long MIUI_GAME_TOUCH_DROP_MS = 180000;
