@@ -24,7 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
-import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneModuleControls
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterEditMode
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
 
@@ -43,17 +43,26 @@ fun EditMode(viewModel: EditModeViewModel, modifier: Modifier = Modifier) {
     DisposableEffect(Unit) { onDispose { viewModel.stopEditing() } }
 
     val preset = rememberZeroOneQsPreset()
-    Column(modifier) {
-        if (preset != ZeroOneQsPreset.DEFAULT) {
-            ZeroOneModuleControls(preset)
-        }
-        gridLayout.EditTileGrid(
-            tiles,
-            Modifier,
-            viewModel::addTile,
-            viewModel::removeTile,
-            viewModel::setTiles,
-            viewModel::stopEditing,
+    if (preset != ZeroOneQsPreset.DEFAULT) {
+        ZeroOneControlCenterEditMode(
+            preset = preset,
+            tiles = tiles,
+            onAddTile = viewModel::addTile,
+            onRemoveTile = viewModel::removeTile,
+            onSetTiles = viewModel::setTiles,
+            onStopEditing = viewModel::stopEditing,
+            modifier = modifier,
         )
+    } else {
+        Column(modifier) {
+            gridLayout.EditTileGrid(
+                tiles,
+                Modifier,
+                viewModel::addTile,
+                viewModel::removeTile,
+                viewModel::setTiles,
+                viewModel::stopEditing,
+            )
+        }
     }
 }
