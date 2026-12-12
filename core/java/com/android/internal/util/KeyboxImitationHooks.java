@@ -6,6 +6,9 @@
  */
 package com.android.internal.util;
 
+import android.app.ActivityThread;
+import android.app.Application;
+import android.content.pm.ApplicationInfo;
 import android.hardware.security.keymint.Algorithm;
 import android.hardware.security.keymint.EcCurve;
 import android.hardware.security.keymint.KeyParameter;
@@ -13,9 +16,11 @@ import android.hardware.security.keymint.KeyParameterValue;
 import android.hardware.security.keymint.Tag;
 import android.os.Binder;
 import android.os.IBinder;
+import android.os.Process;
 import android.os.RemoteException;
 import android.os.ServiceManager;
 import android.os.ServiceSpecificException;
+import android.os.UserHandle;
 import android.security.KeyStore2;
 import android.security.KeyStoreException;
 import android.system.keystore2.IKeystoreSecurityLevel;
@@ -65,6 +70,10 @@ public class KeyboxImitationHooks {
         // still keep the hash, but a software fallback must not be published.
         if (descriptor != null
                 && VerifiedBootState.TEE_BOOT_HASH_ALIAS.equals(descriptor.alias)) {
+            return null;
+        }
+
+        if (!canReadKeyboxSetting()) {
             return null;
         }
 
@@ -155,6 +164,21 @@ public class KeyboxImitationHooks {
             Log.e(TAG, "Failed to generate key", e);
             return null;
         }
+    }
+
+    /**
+     * Mirror {@code SettingsProvider#enforceSettingReadable} for {@code Secure.KEYBOX_DATA}.
+     * Non-system apps cannot read the keybox XML directly; their attestations are signed in
+     * keystore2 via {@code AttestationService}. Returning early avoids useless SettingsProvider
+     * IPC and prevents {@code SecurityException} / keybox traces inside third-party apps.
+     */
+    private static boolean canReadKeyboxSetting() {
+        if (UserHandle.getAppId(Process.myUid()) < Process.FIRST_APPLICATION_UID) {
+            return true;
+        }
+        Application app = ActivityThread.currentApplication();
+        ApplicationInfo ai = app != null ? app.getApplicationInfo() : null;
+        return ai != null && (ai.isSystemApp() || ai.isSignedWithPlatformKey());
     }
 
     private static boolean shouldUseKeybox(int uid) {
