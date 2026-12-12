@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.LowestZIndexContentPicker
+import com.android.compose.gesture.NestedScrollableBound
 import com.android.compose.modifiers.thenIf
 import com.android.mechanics.behavior.VerticalExpandContainerSpec
 import com.android.mechanics.behavior.verticalExpandContainerBackground
@@ -199,8 +201,10 @@ fun ContentScope.OverlayShade(
             Box(
                 modifier =
                     Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(bottom = 10.dp),
+                        .padding(top = 6.dp, bottom = 10.dp),
+                contentAlignment = Alignment.Center,
                 content = footerIndicator,
             )
         }
@@ -278,7 +282,7 @@ private fun ContentScope.Panel(
     Box(
         modifier =
             modifier
-                .disableSwipesWhenScrolling()
+                .disableSwipesWhenScrolling(bounds = NestedScrollableBound.TopOrLeft)
                 .thenIf(bgColor != Color.Transparent) {
                     Modifier.verticalExpandContainerBackground(bgColor, spec)
                 }

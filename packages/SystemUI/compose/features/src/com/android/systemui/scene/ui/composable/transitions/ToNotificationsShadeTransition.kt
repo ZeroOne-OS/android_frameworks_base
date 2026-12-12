@@ -16,6 +16,7 @@
 
 package com.android.systemui.scene.ui.composable.transitions
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.reveal.ContainerRevealHaptics
@@ -34,7 +35,11 @@ fun TransitionBuilder.toNotificationsShadeTransition(
     shadeExpansionMotion: VerticalExpandContainerSpec,
     revealHaptics: ContainerRevealHaptics,
 ) {
-    spec = tween(durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt())
+    spec =
+        tween(
+            durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt(),
+            easing = ShadeDecelerateEasing,
+        )
 
     // Ensure the shared elements aren't clipped by the shade outline during the transition from
     // lockscreen.
@@ -61,4 +66,5 @@ fun TransitionBuilder.toNotificationsShadeTransition(
     fractionRange(end = .5f) { fade(OverlayShade.Elements.Scrim) }
 }
 
-private val DefaultDuration = 300.milliseconds
+private val DefaultDuration = 260.milliseconds
+private val ShadeDecelerateEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)

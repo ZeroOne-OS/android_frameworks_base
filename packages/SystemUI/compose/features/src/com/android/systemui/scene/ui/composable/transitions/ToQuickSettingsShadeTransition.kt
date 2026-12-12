@@ -16,6 +16,7 @@
 
 package com.android.systemui.scene.ui.composable.transitions
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.reveal.ContainerRevealHaptics
@@ -30,7 +31,11 @@ fun TransitionBuilder.toQuickSettingsShadeTransition(
     shadeExpansionMotion: VerticalExpandContainerSpec,
     revealHaptics: ContainerRevealHaptics,
 ) {
-    spec = tween(durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt())
+    spec =
+        tween(
+            durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt(),
+            easing = ShadeDecelerateEasing,
+        )
 
     verticalContainerReveal(
         container = QuickSettingsShade.Elements.Panel,
@@ -46,4 +51,5 @@ fun TransitionBuilder.toQuickSettingsShadeTransition(
     }
 }
 
-private val DefaultDuration = 300.milliseconds
+private val DefaultDuration = 260.milliseconds
+private val ShadeDecelerateEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)

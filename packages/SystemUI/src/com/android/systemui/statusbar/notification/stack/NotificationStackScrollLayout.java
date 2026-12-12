@@ -4264,20 +4264,25 @@ public class NotificationStackScrollLayout
                     mController.sendTouchToSceneFramework(adjustedEvent);
                     adjustedEvent.recycle();
                 } else if (!isUpOrCancel) {
-                    // if this is the first touch being sent to the scene framework,
-                    // convert it into a synthetic DOWN event.
+                    // If this is the first touch being sent to the scene framework, anchor the
+                    // synthetic DOWN at the true initial press coordinates and immediately forward
+                    // the current MOVE so Compose doesn't wait a second full touch-slop.
                     mSendingTouchesToSceneFramework = true;
                     MotionEvent downEvent = MotionEvent.obtain(ev);
                     downEvent.setAction(ACTION_DOWN);
-                    downEvent.setLocation(ev.getRawX(), ev.getRawY());
+                    downEvent.setLocation(mDualShadeDownRawX, mDualShadeDownRawY);
                     mScrollViewFields.sendCurrentGestureInGuts(isTouchInGuts);
                     mScrollViewFields.sendCurrentGestureExpandingNotification(
                             mExpandingNotification);
                     mController.sendTouchToSceneFramework(downEvent);
                     downEvent.recycle();
+                    if (action == ACTION_MOVE) {
+                        sendToSceneFramework(ev);
+                    }
                 }
 
                 if (isUpOrCancel) {
+                    mSendingTouchesToSceneFramework = false;
                     mScrollViewFields.sendCurrentGestureInGuts(false);
                     mScrollViewFields.sendCurrentGestureExpandingNotification(false);
                     setIsBeingDragged(false);
@@ -4286,9 +4291,11 @@ public class NotificationStackScrollLayout
                 // Ensure that the last ACTION_UP/ACTION_CANCEL gets dispatched to scene container
                 boolean isUpOrCancel = action == ACTION_UP || action == ACTION_CANCEL;
                 if (isUpOrCancel && mSendingTouchesToSceneFramework) {
+                    mSendingTouchesToSceneFramework = false;
                     MotionEvent adjustedEvent = MotionEvent.obtain(ev);
                     adjustedEvent.setLocation(ev.getRawX(), ev.getRawY());
                     mController.sendTouchToSceneFramework(adjustedEvent);
+                    adjustedEvent.recycle();
                     mScrollViewFields.sendCurrentGestureInGuts(isTouchInGuts);
                     mScrollViewFields.sendCurrentGestureExpandingNotification(
                             mExpandingNotification);

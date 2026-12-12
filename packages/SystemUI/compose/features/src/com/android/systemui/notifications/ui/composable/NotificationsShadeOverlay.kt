@@ -20,6 +20,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -41,8 +42,10 @@ import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
+import com.android.compose.gesture.NestedScrollableBound
 import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
+import com.android.compose.modifiers.thenIf
 import com.android.compose.settings.rememberSecureIntSetting
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.systemui.dagger.SysUISingleton
@@ -211,9 +214,12 @@ constructor(
 
             Column(
                 modifier =
-                    Modifier.focusRequester(focusRequester).focusable().semantics {
-                        paneTitle = accessibilityTitle
-                    }
+                    Modifier.thenIf(viewModel.isDualShade) {
+                            Modifier.navigationBarsPadding().padding(bottom = 44.dp)
+                        }
+                        .focusRequester(focusRequester)
+                        .focusable()
+                        .semantics { paneTitle = accessibilityTitle }
             ) {
                 val stackScrollView = stackScrollView.get()
                 ScrollingNotificationPanel(
@@ -221,6 +227,7 @@ constructor(
                     shadeSession = shadeSession,
                     stackScrollView = stackScrollView,
                     viewModel = placeholderViewModel,
+                    nestedScrollableBound = NestedScrollableBound.TopOrLeft,
                     contentScrollState = scrollState,
                     notificationRulesParentViewModel = notificationRulesParentViewModel,
                     jankMonitor = jankMonitor,

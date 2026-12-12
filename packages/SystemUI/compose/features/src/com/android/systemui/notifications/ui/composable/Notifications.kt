@@ -91,6 +91,7 @@ import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.HeadsUpContentPicker
 import com.android.compose.animation.scene.SceneTransitionLayoutState
+import com.android.compose.gesture.NestedScrollableBound
 import com.android.compose.gesture.effect.OffsetOverscrollEffect
 import com.android.compose.gesture.effect.rememberOffsetOverscrollEffect
 import com.android.compose.modifiers.onUnplaced
@@ -225,6 +226,7 @@ fun ContentScope.ScrollingNotificationPanel(
     shouldDrawScrimBackground: Boolean = true,
     useVerticalOverscrollEffect: Boolean = true,
     isActivated: Boolean = true,
+    nestedScrollableBound: NestedScrollableBound = NestedScrollableBound.Any,
     contentScrollState: ScrollState =
         shadeSession.rememberSaveableSession(saver = ScrollState.Saver, key = "ScrollState") {
             ScrollState(initial = 0)
@@ -286,6 +288,7 @@ fun ContentScope.ScrollingNotificationPanel(
         shouldIncludeHeadsUpSpace = shouldIncludeHeadsUpSpace,
         useVerticalOverscrollEffect = useVerticalOverscrollEffect,
         isActivated = isActivated,
+        nestedScrollableBound = nestedScrollableBound,
         contentScrollState = contentScrollState,
         scrollingContentOverscrollEffect = scrollingContentOverscrollEffect,
         shortContentOverscrollEffect = shortContentOverscrollEffect,
@@ -317,6 +320,7 @@ fun ContentScope.NestedScrollingNotificationPanel(
     shouldDrawScrimBackground: Boolean = true,
     useVerticalOverscrollEffect: Boolean = true,
     isActivated: Boolean = true,
+    nestedScrollableBound: NestedScrollableBound = NestedScrollableBound.Any,
     onEmptySpaceClick: (() -> Unit)? = null,
     onStackHeightChanged: (Int) -> Unit = {},
     allowSwipeToExpandChildren: () -> Boolean = { contentScrollState.value == 0 },
@@ -528,7 +532,7 @@ fun ContentScope.NestedScrollingNotificationPanel(
                                 layoutCoordinates = null
                             }
                             .debugBackground(viewModel, DEBUG_BOX_COLOR)
-                            .disableSwipesWhenScrolling() // prevents scene changes
+                            .disableSwipesWhenScrolling(bounds = nestedScrollableBound)
                             .thenIf(!NsslTouchDispatchFix.isEnabled) {
                                 Modifier.nestedScroll(swipeToExpandNotificationScrollConnection)
                             }
@@ -537,11 +541,17 @@ fun ContentScope.NestedScrollingNotificationPanel(
                                 dispatcher = nestedScrollDispatcher,
                             )
                             // Scroll vertically when content exceeds available height.
+                            // Avoid attaching the visual-less overscroll consumer when the scrim
+                            // isn't drawn (Dual Overlay Shade), otherwise unconsumed upward drags
+                            // at the bottom bound get silently swallowed instead of closing.
                             .verticalScroll(
                                 contentScrollState,
-                                // Disable visuals; The effect applies to the scrim.
                                 overscrollEffect =
-                                    scrollingContentOverscrollEffect.withoutVisualEffect(),
+                                    if (shouldDrawScrimBackground) {
+                                        scrollingContentOverscrollEffect.withoutVisualEffect()
+                                    } else {
+                                        null
+                                    },
                             )
                             // Workaround: Separate scrollable to enable overscroll on short
                             // content that fits in the vertical bounds (b/295810376).
@@ -550,8 +560,8 @@ fun ContentScope.NestedScrollingNotificationPanel(
                                 orientation = Orientation.Vertical,
                                 // This node doesn't apply visuals; No wrapper needed.
                                 overscrollEffect = shortContentOverscrollEffect,
-                                // Active only when the content is non-scrollable.
-                                enabled = !isScrollable,
+                                // Active only when the content is non-scrollable and scrim is drawn.
+                                enabled = !isScrollable && shouldDrawScrimBackground,
                             )
                             .thenIf(NsslTouchDispatchFix.isEnabled) {
                                 Modifier.swipeToExpandNotification(
