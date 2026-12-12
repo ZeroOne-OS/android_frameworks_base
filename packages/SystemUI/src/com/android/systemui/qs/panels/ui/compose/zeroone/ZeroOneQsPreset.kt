@@ -229,6 +229,8 @@ data class ZeroOneCcStyleSpec(
     // ColorOS 17 Living Flow / Liquid Acrylic extensions
     val useCometMediaProgress: Boolean = false,
     val useContourGlow: Boolean = false,
+    // Authentic HyperOS thumbnail media card (small rounded-square art top-left + borderless controls)
+    val useThumbnailMediaCard: Boolean = false,
 )
 
 /**
@@ -458,25 +460,25 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
         }
 
         ZeroOneQsPreset.HYPER_OS -> {
-            // Authentic HyperOS 3.0.303.0 (extracted directly from POCO F7 MIUISystemUIPlugin):
-            // Translucent smoky frosted dark cards/tiles (zero borders, rich wallpaper bleed),
-            // pure crisp white active surfaces (#F7FFFFFF) with semantic per-tile icon accents
-            // (Blue #3482FF, Cellular Green #1DCD3A, Mute Red #FF4F3F, DND Violet #7767F9,
-            // Sun Amber #FF9F05), strict 2+1+1 column-aligned Media + wide 24dp sliders,
-            // 68dp icon-only circular grid, and centered compact "Edit" pill.
-            val smokedGlass = Color.Black.copy(alpha = 0.28f)
-            val activeWhite = Color(0xFFF7FFFFFF)
+            // Authentic HyperOS 3 (matching real HyperOS Control Center):
+            // Translucent smoky dark squircle cards (22dp corners, zero borders),
+            // crisp bright white active surfaces (#F5F4F6FA) with semantic per-tile icon accents,
+            // bright white inactive Wi-Fi/BT icon & title, strict 2+1+1 column-aligned
+            // thumbnail Media card + 22dp sliders, "ZeroOne Smart Hub" banner with clustered
+            // floating device bubbles, and 4-column icon-only circular grid directly beneath.
+            val smokedGlass = Color(0x52121318)
+            val activeWhite = Color(0xF5F4F6FA)
             val hyperBlue = Color(0xFF3482FF)
             val hyperSunAmber = Color(0xFFFF9F05)
             ZeroOneCcStyleSpec(
                 preset = preset,
-                heroPillCorner = 26.dp,
-                mediaCorner = 26.dp,
-                sliderCorner = 26.dp,
+                heroPillCorner = 22.dp,
+                mediaCorner = 22.dp,
+                sliderCorner = 22.dp,
                 sliderWidth = 64.dp,
                 tileShape = CircleShape,
-                tileSize = 66.dp,
-                bentoHeight = 168.dp,
+                tileSize = 64.dp,
+                bentoHeight = 166.dp,
                 gridColumns = 4,
                 gridRowsWithLabels = 3,
                 gridRowsIconOnly = 4,
@@ -490,16 +492,16 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 heroIconDiscActiveBg = Color.Transparent,
                 heroIconDiscInactiveBg = Color.Transparent,
                 heroIconActiveTint = hyperBlue,
-                heroIconInactiveTint = Color.White.copy(alpha = 0.56f),
+                heroIconInactiveTint = Color.White.copy(alpha = 0.92f),
                 heroTitleActive = Color(0xFF000000),
-                heroTitleInactive = Color.White.copy(alpha = 0.62f),
-                heroSubtitleActive = Color(0x66000000),
-                heroSubtitleInactive = Color.White.copy(alpha = 0.44f),
+                heroTitleInactive = Color.White.copy(alpha = 0.92f),
+                heroSubtitleActive = Color(0x70000000),
+                heroSubtitleInactive = Color.White.copy(alpha = 0.52f),
                 mediaCardBg = smokedGlass,
                 mediaCardBrush = null,
                 mediaCardBorder = null,
                 mediaContentPrimary = Color.White,
-                mediaContentSecondary = Color(0x80FFFFFF),
+                mediaContentSecondary = Color(0x88FFFFFF),
                 mediaAccentTint = hyperBlue,
                 sliderTrackBg = smokedGlass,
                 sliderTrackBrush = null,
@@ -515,10 +517,10 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 tileActiveBrush = null,
                 tileInactiveBg = smokedGlass,
                 tileInactiveBrush = null,
-                tileUnavailableBg = Color.Black.copy(alpha = 0.18f),
+                tileUnavailableBg = Color.Black.copy(alpha = 0.20f),
                 tileActiveIcon = hyperBlue,
                 tileInactiveIcon = Color.White,
-                tileUnavailableIcon = Color.White.copy(alpha = 0.40f),
+                tileUnavailableIcon = Color.White.copy(alpha = 0.42f),
                 tileActiveBorder = null,
                 tileInactiveBorder = null,
                 tileLabelColor = Color.White.copy(alpha = 0.88f),
@@ -532,6 +534,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 centerEditFooter = true,
                 showHyperOsSmartHub = true,
                 useVerticalTileGrid = true,
+                useThumbnailMediaCard = true,
             )
         }
 

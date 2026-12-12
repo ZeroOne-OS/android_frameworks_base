@@ -322,7 +322,7 @@ private fun ZeroOneVerticalVolumeSliderVm(
         )
     val displayFraction = if (isDragging) dragFraction else animatedFraction
 
-    val iconRes = volumeIconForFraction(displayFraction)
+    val iconRes = volumeIconForFraction(displayFraction, spec.preset)
     val iconColor by
         animateColorAsState(
             targetValue =
@@ -456,7 +456,7 @@ private fun ZeroOneVerticalVolumeSliderFallback(
         isDragging = isDragging,
         isVolume = true,
         spec = spec,
-        iconRes = volumeIconForFraction(displayFraction),
+        iconRes = volumeIconForFraction(displayFraction, spec.preset),
         iconTint = iconColor,
         autoIndicatorActive = false,
         contentDescription = "Media volume",
@@ -489,10 +489,17 @@ private fun ZeroOneVerticalVolumeSliderFallback(
 }
 
 @DrawableRes
-private fun volumeIconForFraction(fraction: Float): Int =
-    when {
-        fraction <= 0.01f -> R.drawable.ic_volume_media_mute
-        else -> R.drawable.ic_volume_media
+private fun volumeIconForFraction(
+    fraction: Float,
+    preset: ZeroOneQsPreset = ZeroOneQsPreset.DEFAULT,
+): Int =
+    if (preset == ZeroOneQsPreset.HYPER_OS) {
+        if (fraction <= 0.01f) R.drawable.ic_speaker_mute else R.drawable.ic_speaker_on
+    } else {
+        when {
+            fraction <= 0.01f -> R.drawable.ic_volume_media_mute
+            else -> R.drawable.ic_volume_media
+        }
     }
 
 /**
@@ -677,8 +684,12 @@ private fun ZeroOneVerticalCapsuleSlider(
                         )
             ) {
                 // Subtle tactile waterline grab-bar just below the top of the fill
-                // (omitted in Liquid Acrylic for ColorOS 17's uninterrupted crisp white fill)
-                if (grabBarAlpha > 0.01f && spec.preset != ZeroOneQsPreset.LIQUID_ACRYLIC) {
+                // (omitted in Liquid Acrylic & HyperOS for uninterrupted crisp white fills)
+                if (
+                    grabBarAlpha > 0.01f &&
+                        spec.preset != ZeroOneQsPreset.LIQUID_ACRYLIC &&
+                        spec.preset != ZeroOneQsPreset.HYPER_OS
+                ) {
                     Box(
                         modifier =
                             Modifier
@@ -790,7 +801,11 @@ private fun ZeroOneVerticalCapsuleSlider(
                     )
                 }
             }
-            if (autoIndicatorActive && spec.preset != ZeroOneQsPreset.LIQUID_ACRYLIC) {
+            if (
+                autoIndicatorActive &&
+                    spec.preset != ZeroOneQsPreset.LIQUID_ACRYLIC &&
+                    spec.preset != ZeroOneQsPreset.HYPER_OS
+            ) {
                 Box(
                     modifier =
                         Modifier
@@ -1018,7 +1033,7 @@ fun ZeroOneHorizontalVolumeSlider(
                 label = "ZeroOneHorizVolumeFill",
             )
         val displayFraction = if (isDragging) dragFraction else animatedFraction
-        val iconRes = volumeIconForFraction(displayFraction)
+        val iconRes = volumeIconForFraction(displayFraction, spec.preset)
 
         fun emitFraction(f: Float) {
             if (!sliderState.isEnabled || sliderState is SliderState.Empty) return
@@ -1147,7 +1162,7 @@ fun ZeroOneHorizontalVolumeSlider(
         }
 
         val displayFraction = (currentVol.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f)
-        val iconRes = volumeIconForFraction(displayFraction)
+        val iconRes = volumeIconForFraction(displayFraction, spec.preset)
 
         fun setVolFraction(f: Float) {
             val target = (f.coerceIn(0f, 1f) * maxVol).roundToInt().coerceIn(0, maxVol)

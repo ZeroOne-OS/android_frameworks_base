@@ -270,7 +270,7 @@ private fun ZeroOneQsPreset.sectionOrder(): List<ControlCenterSection> {
     return when (this) {
         ZeroOneQsPreset.OXYGEN_OS -> listOf(connectivity, controls, wideTiles, ringer, grid, devices)
         ZeroOneQsPreset.COLOR_OS -> listOf(connectivity, controls, ringer, wideTiles, grid, devices)
-        ZeroOneQsPreset.HYPER_OS -> listOf(connectivity, controls, wideTiles, devices, ringer, grid)
+        ZeroOneQsPreset.HYPER_OS -> listOf(connectivity, controls, devices, grid)
         ZeroOneQsPreset.IOS_GLASS -> listOf(connectivity, controls, grid, ringer, wideTiles, devices)
         ZeroOneQsPreset.ORIGIN_OS -> listOf(connectivity, wideTiles, controls, ringer, devices, grid)
         ZeroOneQsPreset.ZEROONE_PRISM -> listOf(connectivity, controls, devices, grid, wideTiles, ringer)
@@ -1132,8 +1132,9 @@ private fun ZeroOneLiveMediaCardPage(
                     )
                     .semantics { contentDescription = card.contentDescription }
         ) {
-            // 100% edge-to-edge album artwork + rich readability gradient scrim
-            if (artBitmap != null) {
+            // HyperOS uses a clean rounded-square album thumbnail over smoky glass;
+            // other presets use 100% edge-to-edge album artwork + readability scrim.
+            if (!spec.useThumbnailMediaCard && artBitmap != null) {
                 Image(
                     bitmap = artBitmap,
                     contentDescription = null,
@@ -1165,7 +1166,7 @@ private fun ZeroOneLiveMediaCardPage(
                                 )
                     )
                 }
-            } else if (card.colorScheme != null) {
+            } else if (!spec.useThumbnailMediaCard && card.colorScheme != null) {
                 Box(
                     modifier =
                         Modifier.fillMaxSize()
@@ -1194,15 +1195,30 @@ private fun ZeroOneLiveMediaCardPage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Box(
-                            modifier = Modifier.size(28.dp).clip(CircleShape).background(badgeBg),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            SysUiComposeIcon(
-                                icon = card.icon,
-                                tint = primaryInk,
-                                modifier = Modifier.size(16.dp),
+                        if (spec.useThumbnailMediaCard && artBitmap != null) {
+                            Image(
+                                bitmap = artBitmap,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)),
                             )
+                        } else {
+                            Box(
+                                modifier =
+                                    Modifier.size(if (spec.useThumbnailMediaCard) 42.dp else 28.dp)
+                                        .clip(
+                                            if (spec.useThumbnailMediaCard) RoundedCornerShape(11.dp)
+                                            else CircleShape
+                                        )
+                                        .background(badgeBg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                SysUiComposeIcon(
+                                    icon = card.icon,
+                                    tint = primaryInk,
+                                    modifier = Modifier.size(if (spec.useThumbnailMediaCard) 20.dp else 16.dp),
+                                )
+                            }
                         }
                         if (pageCount > 1) {
                             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1309,7 +1325,7 @@ private fun ZeroOneLiveMediaCardPage(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val nav = card.navigation
-                    if (nav is MediaNavigationViewModel.Showing) {
+                    if (!spec.useThumbnailMediaCard && nav is MediaNavigationViewModel.Showing) {
                         ZeroOneMediaProgressBar(
                             progress = nav.progress.coerceIn(0f, 1f),
                             activeColor =
@@ -1333,7 +1349,7 @@ private fun ZeroOneLiveMediaCardPage(
                         val leftAction = nav.left as? MediaSecondaryActionViewModel.Action
                         MediaTransportIconButton(
                             iconRes = R.drawable.ic_media_prev,
-                            tint = primaryInk.copy(alpha = 0.88f),
+                            tint = primaryInk.copy(alpha = 0.92f),
                             onClick = {
                                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                 leftAction?.onClick?.invoke()
@@ -1343,9 +1359,15 @@ private fun ZeroOneLiveMediaCardPage(
 
                         Box(
                             modifier =
-                                Modifier.size(width = 48.dp, height = 38.dp)
+                                Modifier.size(
+                                        width = if (spec.useThumbnailMediaCard) 38.dp else 48.dp,
+                                        height = 38.dp,
+                                    )
                                     .clip(RoundedCornerShape(playCorner))
-                                    .background(playBtnColor)
+                                    .then(
+                                        if (spec.useThumbnailMediaCard) Modifier
+                                        else Modifier.background(playBtnColor)
+                                    )
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                         card.playPauseAction?.onClick?.invoke()
@@ -1360,8 +1382,8 @@ private fun ZeroOneLiveMediaCardPage(
                                         else R.drawable.ic_qs_media_play
                                     ),
                                 contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = playIconTint,
-                                modifier = Modifier.size(20.dp),
+                                tint = if (spec.useThumbnailMediaCard) primaryInk else playIconTint,
+                                modifier = Modifier.size(if (spec.useThumbnailMediaCard) 24.dp else 20.dp),
                             )
                         }
 
@@ -1728,20 +1750,21 @@ private fun ZeroOneIdleMediaCardContent(
             }
         }
 
+        val cleanIdleCard = spec.useContourGlow || spec.useThumbnailMediaCard
         // Middle: idle label
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
                 text = "Not playing",
                 style =
                     TextStyle(
-                        color = if (spec.useContourGlow) spec.mediaContentSecondary else spec.mediaContentPrimary,
+                        color = if (cleanIdleCard) spec.mediaContentSecondary else spec.mediaContentPrimary,
                         fontSize = 14.5.sp,
-                        fontWeight = if (spec.useContourGlow) FontWeight.Medium else FontWeight.SemiBold,
+                        fontWeight = if (cleanIdleCard) FontWeight.Medium else FontWeight.SemiBold,
                     ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!spec.useContourGlow) {
+            if (!cleanIdleCard) {
                 BasicText(
                     text = "Tap play to resume",
                     style =
@@ -1768,10 +1791,10 @@ private fun ZeroOneIdleMediaCardContent(
             )
             Box(
                 modifier =
-                    Modifier.size(width = if (spec.useContourGlow) 36.dp else 48.dp, height = 36.dp)
+                    Modifier.size(width = if (cleanIdleCard) 36.dp else 48.dp, height = 36.dp)
                         .clip(CircleShape)
                         .then(
-                            if (spec.useContourGlow) Modifier
+                            if (cleanIdleCard) Modifier
                             else Modifier.background(spec.mediaContentPrimary.copy(alpha = 0.14f))
                         )
                         .clickable { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) },
@@ -1780,8 +1803,8 @@ private fun ZeroOneIdleMediaCardContent(
                 Icon(
                     painter = safePainterResource(R.drawable.ic_qs_media_play),
                     contentDescription = "Play",
-                    tint = if (spec.useContourGlow) spec.mediaContentSecondary else spec.mediaContentPrimary,
-                    modifier = Modifier.size(20.dp),
+                    tint = if (cleanIdleCard) spec.mediaContentSecondary else spec.mediaContentPrimary,
+                    modifier = Modifier.size(if (spec.useThumbnailMediaCard) 23.dp else 20.dp),
                 )
             }
             MediaTransportIconButton(
@@ -2340,194 +2363,164 @@ private fun ZeroOneHyperOsSmartHubStrip(
     val castTile = remember(allTiles) {
         allTiles.firstOrNull { it.spec.spec.equals("cast", ignoreCase = true) }
     }
-    val btTile = remember(allTiles) {
-        allTiles.firstOrNull { it.spec.spec.equals("bt", ignoreCase = true) }
-    }
 
     val stripShape = RoundedCornerShape(spec.heroPillCorner)
-    val slotBg = Color.White.copy(alpha = 0.08f)
-    val slotActiveBg = Color(0xFFF7FFFFFF)
+    val bubbleBg = Color.White.copy(alpha = 0.13f)
+    val bubbleActiveBg = Color(0xFFF5F6FA)
     val hyperBlue = Color(0xFF3482FF)
 
-    Row(
-        modifier =
-            modifier
-                .height(68.dp)
-                .dualShadeControlGesture()
-                .clip(stripShape)
-                .background(spec.mediaCardBg, stripShape)
-                .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 1. Live Audio Output / Bluetooth Headset
-        HyperOsSmartHubButton(
-            active = btAudioConnected,
-            slotBg = slotBg,
-            slotActiveBg = slotActiveBg,
-            contentDescription = "Audio output",
-            onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                onMediaOutputClick()
-            },
-        ) {
-            Icon(
-                painter =
-                    safePainterResource(
-                        if (btAudioConnected) R.drawable.ic_bluetooth_connected
-                        else R.drawable.ic_media_home_devices
-                    ),
-                contentDescription = null,
-                tint = if (btAudioConnected) hyperBlue else Color.White,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-
-        // 2. Smart Home / Device Controls
-        val controlsExp = rememberExpandableController(color = { slotBg }, shape = CircleShape)
-        Expandable(
-            controller = controlsExp,
-            modifier = Modifier.size(48.dp).clip(CircleShape).background(slotBg),
-            useModifierBasedImplementation = true,
-        ) { exp ->
-            Box(
-                modifier =
-                    Modifier.fillMaxSize().clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        val opened =
-                            controlsTile != null &&
-                                QsDetailedView.isEnabled &&
-                                detailsViewModel?.onTileClicked(controlsTile.spec) == true
-                        if (!opened) {
-                            if (controlsTile != null) {
-                                controlsTile.mainClick(exp)
-                            } else {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(context, ControlsActivity::class.java)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = safePainterResource(R.drawable.controls_icon),
-                    contentDescription = "Device controls",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-
-        // 3. Cast / Wireless Display
-        val castExp = rememberExpandableController(color = { slotBg }, shape = CircleShape)
-        Expandable(
-            controller = castExp,
-            modifier = Modifier.size(48.dp).clip(CircleShape).background(slotBg),
-            useModifierBasedImplementation = true,
-        ) { exp ->
-            Box(
-                modifier =
-                    Modifier.fillMaxSize().clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        val opened =
-                            castTile != null &&
-                                QsDetailedView.isEnabled &&
-                                detailsViewModel?.onTileClicked(castTile.spec) == true
-                        if (!opened) {
-                            if (castTile != null) {
-                                castTile.mainClick(exp)
-                            } else {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_CAST_SETTINGS)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = safePainterResource(R.drawable.ic_cast_connected),
-                    contentDescription = "Cast",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-
-        // 4. More Connected Devices (•••)
-        val moreExp = rememberExpandableController(color = { slotBg }, shape = CircleShape)
-        Expandable(
-            controller = moreExp,
-            modifier = Modifier.size(48.dp).clip(CircleShape).background(slotBg),
-            useModifierBasedImplementation = true,
-        ) { exp ->
-            Box(
-                modifier =
-                    Modifier.fillMaxSize().clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        val opened =
-                            btTile != null &&
-                                QsDetailedView.isEnabled &&
-                                detailsViewModel?.onTileClicked(btTile.spec) == true
-                        if (!opened) {
-                            if (btTile != null) {
-                                btTile.mainClick(exp)
-                            } else {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(3.5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    repeat(3) {
-                        Box(
-                            modifier = Modifier.size(4.5.dp).clip(CircleShape).background(Color.White)
-                        )
-                    }
+    val openControls: (com.android.systemui.animation.Expandable?) -> Unit = { exp ->
+        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        val opened =
+            controlsTile != null &&
+                QsDetailedView.isEnabled &&
+                detailsViewModel?.onTileClicked(controlsTile.spec) == true
+        if (!opened) {
+            if (controlsTile != null && exp != null) {
+                controlsTile.mainClick(exp)
+            } else {
+                runCatching {
+                    context.startActivity(
+                        Intent(context, ControlsActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
                 }
             }
         }
     }
-}
 
-@Composable
-private fun HyperOsSmartHubButton(
-    active: Boolean,
-    slotBg: Color,
-    slotActiveBg: Color,
-    contentDescription: String,
-    onClick: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Box(
+    val openCast: (com.android.systemui.animation.Expandable?) -> Unit = { exp ->
+        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        val opened =
+            castTile != null &&
+                QsDetailedView.isEnabled &&
+                detailsViewModel?.onTileClicked(castTile.spec) == true
+        if (!opened) {
+            if (castTile != null && exp != null) {
+                castTile.mainClick(exp)
+            } else {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_CAST_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+        }
+    }
+
+    // Authentic HyperOS Smart Hub banner: title on the left + clustered floating trio of device bubbles on the right
+    Row(
         modifier =
-            Modifier.size(48.dp)
-                .clip(CircleShape)
-                .background(if (active) slotActiveBg else slotBg)
-                .clickable(onClick = onClick)
-                .semantics {
-                    this.contentDescription = contentDescription
-                    role = Role.Button
-                },
-        contentAlignment = Alignment.Center,
+            modifier
+                .height(70.dp)
+                .dualShadeControlGesture()
+                .clip(stripShape)
+                .background(spec.mediaCardBg, stripShape)
+                .clickable {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    onMediaOutputClick()
+                }
+                .padding(start = 18.dp, end = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        content()
+        BasicText(
+            text = "ZeroOne Smart Hub",
+            style =
+                TextStyle(
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.1.sp,
+                ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+
+        // Clustered 3-bubble device constellation (Audio / Controls / TV Cast)
+        Box(modifier = Modifier.size(width = 76.dp, height = 56.dp)) {
+            // Top-left bubble: Earbuds / Audio Output
+            Box(
+                modifier =
+                    Modifier.align(Alignment.TopStart)
+                        .padding(top = 4.dp, start = 2.dp)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(if (btAudioConnected) bubbleActiveBg else bubbleBg)
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            onMediaOutputClick()
+                        }
+                        .semantics {
+                            contentDescription = "Audio output"
+                            role = Role.Button
+                        },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter =
+                        safePainterResource(
+                            if (btAudioConnected) R.drawable.ic_bluetooth_connected
+                            else R.drawable.ic_headset
+                        ),
+                    contentDescription = null,
+                    tint = if (btAudioConnected) hyperBlue else Color.White.copy(alpha = 0.88f),
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+
+            // Top-right bubble: Smart Home / Connected Devices
+            val controlsExp = rememberExpandableController(color = { bubbleBg }, shape = CircleShape)
+            Expandable(
+                controller = controlsExp,
+                modifier =
+                    Modifier.align(Alignment.TopEnd)
+                        .padding(top = 8.dp, end = 2.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(bubbleBg),
+                useModifierBasedImplementation = true,
+            ) { exp ->
+                Box(
+                    modifier = Modifier.fillMaxSize().clickable { openControls(exp) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = safePainterResource(R.drawable.controls_icon),
+                        contentDescription = "Device controls",
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+
+            // Bottom-center bubble: TV / Wireless Cast
+            val castExp = rememberExpandableController(color = { bubbleBg }, shape = CircleShape)
+            Expandable(
+                controller = castExp,
+                modifier =
+                    Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp)
+                        .size(25.dp)
+                        .clip(CircleShape)
+                        .background(bubbleBg),
+                useModifierBasedImplementation = true,
+            ) { exp ->
+                Box(
+                    modifier = Modifier.fillMaxSize().clickable { openCast(exp) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = safePainterResource(R.drawable.ic_device_tv),
+                        contentDescription = "Cast",
+                        tint = Color.White.copy(alpha = 0.82f),
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
