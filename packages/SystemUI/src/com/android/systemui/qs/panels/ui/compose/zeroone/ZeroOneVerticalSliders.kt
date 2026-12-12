@@ -698,10 +698,11 @@ private fun ZeroOneVerticalCapsuleSlider(
             }
         }
 
-        // Subtle glass top highlight sheen for iOS Liquid Glass / ColorOS
+        // Subtle glass top highlight sheen for iOS Liquid Glass / ColorOS / Liquid Acrylic
         if (
             spec.preset == ZeroOneQsPreset.IOS_GLASS ||
-                spec.preset == ZeroOneQsPreset.COLOR_OS
+                spec.preset == ZeroOneQsPreset.COLOR_OS ||
+                spec.preset == ZeroOneQsPreset.LIQUID_ACRYLIC
         ) {
             Box(
                 modifier =
@@ -709,9 +710,12 @@ private fun ZeroOneVerticalCapsuleSlider(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.16f),
+                                    Color.White.copy(
+                                        alpha = if (spec.preset == ZeroOneQsPreset.LIQUID_ACRYLIC) 0.24f else 0.16f
+                                    ),
                                     Color.Transparent,
-                                    Color.Transparent,
+                                    if (spec.preset == ZeroOneQsPreset.LIQUID_ACRYLIC) Color.White.copy(alpha = 0.10f)
+                                    else Color.Transparent,
                                 )
                             )
                         )

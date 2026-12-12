@@ -75,7 +75,10 @@ enum class ZeroOneQsPreset(val id: Int) {
     NOTHING_OS(9),
 
     /** ZeroOne Glass: Frosted charcoal glass with specular rims, lavender hero pills, horizontal glass slider deck & squircle grid. */
-    ZEROONE_GLASS(10);
+    ZEROONE_GLASS(10),
+
+    /** ColorOS 17 (Living Flow / Liquid Acrylic): Translucent frosted acrylic surfaces, Contour Glow rims, crisp white connectivity badges, comet-glow media player & pure-white vertical pill sliders. */
+    LIQUID_ACRYLIC(11);
 
     companion object {
         fun fromId(id: Int): ZeroOneQsPreset = entries.firstOrNull { it.id == id } ?: DEFAULT
@@ -223,6 +226,9 @@ data class ZeroOneCcStyleSpec(
     val twoLineTileLabels: Boolean = false,
     val isNothingLayout: Boolean = false,
     val useHorizontalGlassDeck: Boolean = false,
+    // ColorOS 17 Living Flow / Liquid Acrylic extensions
+    val useCometMediaProgress: Boolean = false,
+    val useContourGlow: Boolean = false,
 )
 
 /**
@@ -1277,6 +1283,153 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             )
         }
 
+        ZeroOneQsPreset.LIQUID_ACRYLIC -> {
+            // ColorOS 17 (Living Flow / Liquid Acrylic):
+            // Luminous frosted translucent acrylic cards with 3D Contour Glow specular rims,
+            // pure-white circular active badges inside translucent connectivity pills,
+            // comet-tail media card, pure-white vertical pill sliders, and 3-way ringer capsule.
+            val colorOsBlue = Color(0xFF0A84FF)
+            val colorOsSun = Color(0xFFFFA000)
+            val acrylicCardBg = if (isDark) Color(0x541B2030) else Color(0xC2FFFFFF)
+            val acrylicActiveBg = if (isDark) Color(0x6E252D42) else Color(0xDCFFFFFF)
+            val acrylicBrush = Brush.verticalGradient(
+                if (isDark) {
+                    listOf(
+                        Color.White.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.08f),
+                        Color.White.copy(alpha = 0.14f),
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.88f),
+                        Color.White.copy(alpha = 0.64f),
+                        Color.White.copy(alpha = 0.78f),
+                    )
+                }
+            )
+            val acrylicActiveHeroBrush = Brush.verticalGradient(
+                if (isDark) {
+                    listOf(
+                        Color.White.copy(alpha = 0.28f),
+                        scheme.primary.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.18f),
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.94f),
+                        scheme.primary.copy(alpha = 0.10f),
+                        Color.White.copy(alpha = 0.84f),
+                    )
+                }
+            )
+            val contourGlowRim = ZeroOneBorderSpec(
+                width = 1.2.dp,
+                brush = Brush.verticalGradient(
+                    if (isDark) {
+                        listOf(
+                            Color.White.copy(alpha = 0.54f),
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.36f),
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.96f),
+                            Color.White.copy(alpha = 0.36f),
+                            Color.White.copy(alpha = 0.68f),
+                        )
+                    }
+                ),
+            )
+            val contourGlowActiveRim = ZeroOneBorderSpec(
+                width = 1.35.dp,
+                brush = Brush.verticalGradient(
+                    if (isDark) {
+                        listOf(
+                            Color.White.copy(alpha = 0.72f),
+                            Color.White.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = 0.50f),
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 1.0f),
+                            Color.White.copy(alpha = 0.45f),
+                            Color.White.copy(alpha = 0.78f),
+                        )
+                    }
+                ),
+            )
+            val whitePlate = if (isDark) Color(0xFAFFFFFF) else Color(0xFF151822)
+            val sliderFillBrush = Brush.verticalGradient(
+                listOf(Color(0xFFFFFFFF), Color(0xFFF3F6FD))
+            )
+            ZeroOneCcStyleSpec(
+                preset = preset,
+                heroPillCorner = 34.dp,
+                mediaCorner = 28.dp,
+                sliderCorner = 29.dp,
+                sliderWidth = 58.dp,
+                tileShape = CircleShape,
+                tileSize = 64.dp,
+                bentoHeight = 176.dp,
+                gridColumns = 4,
+                gridRowsWithLabels = 3,
+                gridRowsIconOnly = 4,
+                heroUsesIconDisc = true,
+                heroActiveBg = acrylicActiveBg,
+                heroActiveBrush = acrylicActiveHeroBrush,
+                heroInactiveBg = acrylicCardBg,
+                heroInactiveBrush = acrylicBrush,
+                heroActiveBorder = contourGlowActiveRim,
+                heroInactiveBorder = contourGlowRim,
+                heroIconDiscActiveBg = whitePlate,
+                heroIconDiscInactiveBg = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
+                heroIconActiveTint = if (isDark) colorOsBlue else Color.White,
+                heroIconInactiveTint = if (isDark) Color.White.copy(alpha = 0.92f) else Color(0xFF191D26),
+                heroTitleActive = if (isDark) Color.White else Color(0xFF12151E),
+                heroTitleInactive = if (isDark) Color.White.copy(alpha = 0.90f) else Color(0xFF232833),
+                heroSubtitleActive = if (isDark) Color.White.copy(alpha = 0.74f) else Color(0xFF474E5E),
+                heroSubtitleInactive = if (isDark) Color.White.copy(alpha = 0.58f) else Color(0xFF5A6273),
+                mediaCardBg = acrylicCardBg,
+                mediaCardBrush = acrylicBrush,
+                mediaCardBorder = contourGlowRim,
+                mediaContentPrimary = if (isDark) Color.White else Color(0xFF141821),
+                mediaContentSecondary = if (isDark) Color.White.copy(alpha = 0.72f) else Color(0xFF4C5464),
+                mediaAccentTint = colorOsBlue,
+                sliderTrackBg = if (isDark) Color(0x4A181D2B) else Color(0x42000000),
+                sliderTrackBrush = acrylicBrush,
+                sliderFillBg = Color(0xFAFFFFFF),
+                sliderFillBrush = sliderFillBrush,
+                sliderBorder = contourGlowRim,
+                brightnessIconOnFill = colorOsSun,
+                brightnessIconOnTrack = if (isDark) Color.White.copy(alpha = 0.90f) else Color(0xFF2A303D),
+                volumeIconOnFill = colorOsBlue,
+                volumeIconOnTrack = if (isDark) Color.White.copy(alpha = 0.90f) else Color(0xFF2A303D),
+                sliderIconBadgeBg = null,
+                tileActiveBg = whitePlate,
+                tileActiveBrush = if (isDark) {
+                    Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF0F4FC)))
+                } else null,
+                tileInactiveBg = acrylicCardBg,
+                tileInactiveBrush = acrylicBrush,
+                tileUnavailableBg = acrylicCardBg.copy(alpha = 0.45f),
+                tileActiveIcon = if (isDark) colorOsBlue else Color.White,
+                tileInactiveIcon = if (isDark) Color.White.copy(alpha = 0.92f) else Color(0xFF191D26),
+                tileUnavailableIcon = if (isDark) Color.White.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.36f),
+                tileActiveBorder = contourGlowActiveRim,
+                tileInactiveBorder = contourGlowRim,
+                tileLabelColor = if (isDark) Color.White.copy(alpha = 0.92f) else Color(0xFF191D26),
+                footerPillBg = acrylicCardBg,
+                footerPillBorder = contourGlowRim,
+                footerDotActive = if (isDark) Color.White else Color(0xFF181C24),
+                footerDotInactive = if (isDark) Color.White.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.24f),
+                footerIconTint = if (isDark) Color.White else Color(0xFF181C24),
+                useSemanticHyperOsAccents = isDark,
+                defaultRingerModule = true,
+                useCometMediaProgress = true,
+                useContourGlow = true,
+            )
+        }
+
         ZeroOneQsPreset.DEFAULT -> {
             // Unused by Control Center layout (DEFAULT keeps stock AOSP/ZeroOne path),
             // provided for completeness.
@@ -1419,4 +1572,5 @@ fun zeroOneHorizontalSliderCorner(preset: ZeroOneQsPreset): Dp? =
         ZeroOneQsPreset.SOFT_DEPTH -> 26.dp
         ZeroOneQsPreset.NOTHING_OS -> 28.dp
         ZeroOneQsPreset.ZEROONE_GLASS -> 26.dp
+        ZeroOneQsPreset.LIQUID_ACRYLIC -> 28.dp
     }

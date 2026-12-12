@@ -277,6 +277,7 @@ private fun ZeroOneQsPreset.sectionOrder(): List<ControlCenterSection> {
         ZeroOneQsPreset.M3_EXPRESSIVE -> listOf(connectivity, grid, controls, ringer, wideTiles, devices)
         ZeroOneQsPreset.SOFT_DEPTH -> listOf(connectivity, ringer, controls, devices, wideTiles, grid)
         ZeroOneQsPreset.ZEROONE_GLASS -> listOf(connectivity, controls, grid, ringer, wideTiles, devices)
+        ZeroOneQsPreset.LIQUID_ACRYLIC -> listOf(connectivity, controls, ringer, grid, wideTiles, devices)
         ZeroOneQsPreset.DEFAULT, ZeroOneQsPreset.NOTHING_OS -> ControlCenterSection.entries
     }
 }
@@ -1150,6 +1151,20 @@ private fun ZeroOneLiveMediaCardPage(
                                 )
                             )
                 )
+                if (spec.useContourGlow) {
+                    val glowTint = card.colorScheme?.primary ?: spec.mediaAccentTint
+                    Box(
+                        modifier =
+                            Modifier.fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to Color.Transparent,
+                                        0.55f to Color.Transparent,
+                                        1.0f to glowTint.copy(alpha = 0.42f),
+                                    )
+                                )
+                    )
+                }
             } else if (card.colorScheme != null) {
                 Box(
                     modifier =
@@ -1298,10 +1313,15 @@ private fun ZeroOneLiveMediaCardPage(
                         ZeroOneMediaProgressBar(
                             progress = nav.progress.coerceIn(0f, 1f),
                             activeColor =
-                                if (spec.useWavyMediaProgress) Color(0xFFEADDFF)
-                                else primaryInk.copy(alpha = 0.92f),
+                                when {
+                                    spec.useCometMediaProgress ->
+                                        card.colorScheme?.primary ?: Color(0xFF7EC8FF)
+                                    spec.useWavyMediaProgress -> Color(0xFFEADDFF)
+                                    else -> primaryInk.copy(alpha = 0.92f)
+                                },
                             trackColor = primaryInk.copy(alpha = 0.24f),
                             wavy = spec.useWavyMediaProgress,
+                            comet = spec.useCometMediaProgress,
                         )
                     }
 
@@ -1587,10 +1607,14 @@ private fun ZeroOneLegacyOrIdleMediaCard(
                     ZeroOneMediaProgressBar(
                         progress = progress,
                         activeColor =
-                            if (spec.useWavyMediaProgress) Color(0xFFEADDFF)
-                            else primaryInk.copy(alpha = 0.92f),
+                            when {
+                                spec.useCometMediaProgress -> spec.mediaAccentTint
+                                spec.useWavyMediaProgress -> Color(0xFFEADDFF)
+                                else -> primaryInk.copy(alpha = 0.92f)
+                            },
                         trackColor = primaryInk.copy(alpha = 0.24f),
                         wavy = spec.useWavyMediaProgress,
+                        comet = spec.useCometMediaProgress,
                     )
                 }
 
@@ -1789,9 +1813,68 @@ private fun ZeroOneMediaProgressBar(
     activeColor: Color,
     trackColor: Color,
     wavy: Boolean,
+    comet: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
+    if (comet) {
+        // ColorOS 17 Living Flow comet-tail luminous progress bar
+        Canvas(modifier = modifier.fillMaxWidth().height(10.dp)) {
+            val midY = size.height / 2f
+            val trackH = 3.dp.toPx()
+            val endX = (size.width * clamped).coerceIn(0f, size.width)
+
+            // Frosted background rail
+            drawLine(
+                color = trackColor,
+                start = Offset(trackH / 2f, midY),
+                end = Offset(size.width - trackH / 2f, midY),
+                strokeWidth = trackH,
+                cap = StrokeCap.Round,
+            )
+
+            if (endX > trackH) {
+                val glowRadius = 9.dp.toPx()
+                // Soft comet wake aura behind the tip
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.65f),
+                            activeColor.copy(alpha = 0.42f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(endX, midY),
+                        radius = glowRadius,
+                    ),
+                    radius = glowRadius,
+                    center = Offset(endX, midY),
+                )
+                // Luminous gradient comet beam tapering toward the hot white tip
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0.0f to activeColor.copy(alpha = 0.55f),
+                            0.65f to activeColor.copy(alpha = 0.95f),
+                            1.0f to Color.White,
+                        ),
+                        startX = 0f,
+                        endX = endX,
+                    ),
+                    start = Offset(trackH / 2f, midY),
+                    end = Offset(endX, midY),
+                    strokeWidth = 3.6.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                // Crisp luminous comet core head
+                drawCircle(
+                    color = Color.White,
+                    radius = 2.4.dp.toPx(),
+                    center = Offset(endX, midY),
+                )
+            }
+        }
+        return
+    }
     if (!wavy) {
         Box(
             modifier =

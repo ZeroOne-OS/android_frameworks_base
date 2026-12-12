@@ -75,6 +75,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     public static final int STYLE_FROSTED_GLASS = 1;
     public static final int STYLE_HYPEROS_CLEAN = 2;
     public static final int STYLE_MONET_OUTLINE = 3;
+    public static final int STYLE_LIQUID_ACRYLIC = 4;
 
     private static final Set<NotificationBackgroundView> sAttachedViews =
             Collections.newSetFromMap(new WeakHashMap<>());
@@ -117,7 +118,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                     KEY_NOTIF_SHADE_STYLE,
                     STYLE_M3_EXPRESSIVE,
                     UserHandle.USER_CURRENT);
-            return (val >= STYLE_M3_EXPRESSIVE && val <= STYLE_MONET_OUTLINE)
+            return (val >= STYLE_M3_EXPRESSIVE && val <= STYLE_LIQUID_ACRYLIC)
                     ? val : STYLE_M3_EXPRESSIVE;
         } catch (Exception ignored) {
             return STYLE_M3_EXPRESSIVE;
@@ -234,6 +235,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
             case STYLE_MONET_OUTLINE:
                 targetAlpha = dark ? 142 : 188;
                 break;
+            case STYLE_LIQUID_ACRYLIC:
+                // ColorOS 17 Living Flow: airy frosted acrylic allowing soft wallpaper tint bleed
+                targetAlpha = dark ? 152 : 196;
+                break;
             default:
                 return rawTint;
         }
@@ -243,7 +248,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     private void drawStyleBorder(Canvas canvas, Rect bounds) {
         final int style = sNotifShadeStyle;
-        if (style != STYLE_FROSTED_GLASS && style != STYLE_MONET_OUTLINE) {
+        if (style != STYLE_FROSTED_GLASS && style != STYLE_MONET_OUTLINE
+                && style != STYLE_LIQUID_ACRYLIC) {
             return;
         }
         if ((mBackground == null && !shouldDrawBlur())
@@ -252,7 +258,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
             return;
         }
         final float density = getResources().getDisplayMetrics().density;
-        final float strokePx = (style == STYLE_MONET_OUTLINE ? 1.15f : 0.95f) * density;
+        final float strokePx = (style == STYLE_FROSTED_GLASS ? 0.95f : 1.15f) * density;
         final float halfStroke = strokePx * 0.5f;
         final boolean dark = isNightMode();
         final int h = bounds.height();
@@ -266,6 +272,23 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 mCachedBorderShader = new LinearGradient(
                         0f, bounds.top, 0f, bounds.bottom,
                         topColor, bottomColor, Shader.TileMode.CLAMP);
+                mCachedBorderStyle = style;
+                mCachedBorderHeight = h;
+                mCachedBorderDark = dark;
+            }
+            mStyleBorderPaint.setShader(mCachedBorderShader);
+            mStyleBorderPaint.setColor(Color.WHITE);
+        } else if (style == STYLE_LIQUID_ACRYLIC) {
+            // ColorOS 17 Contour Glow: 3-stop luminous specular rim (bright top, airy mid, soft bottom glow)
+            if (mCachedBorderStyle != style || mCachedBorderHeight != h
+                    || mCachedBorderDark != dark || mCachedBorderShader == null) {
+                final int[] colors = dark
+                        ? new int[] { 0x7AFFFFFF, 0x20FFFFFF, 0x48FFFFFF }
+                        : new int[] { 0xF4FFFFFF, 0x4AFFFFFF, 0x8AFFFFFF };
+                final float[] stops = new float[] { 0f, 0.52f, 1f };
+                mCachedBorderShader = new LinearGradient(
+                        0f, bounds.top, 0f, bounds.bottom,
+                        colors, stops, Shader.TileMode.CLAMP);
                 mCachedBorderStyle = style;
                 mCachedBorderHeight = h;
                 mCachedBorderDark = dark;

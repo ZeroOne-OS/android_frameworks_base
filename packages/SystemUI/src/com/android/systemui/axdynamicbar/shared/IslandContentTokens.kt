@@ -200,7 +200,8 @@ enum class DynamicIslandTheme(val id: Int) {
     MATERIAL_YOU(2),
     HYPER_OS(3),
     NEON_GLOW(4),
-    MINIMAL_LIGHT(5);
+    MINIMAL_LIGHT(5),
+    LIQUID_ACRYLIC(6);
 
     companion object {
         fun fromId(id: Int): DynamicIslandTheme =
@@ -425,6 +426,26 @@ internal fun currentIslandPalette(
             shadowElevation = 14.dp,
             pagerDotInactive = Color.Black.copy(alpha = 0.22f),
         )
+        DynamicIslandTheme.LIQUID_ACRYLIC -> IslandThemePalette(
+            // ColorOS 17 Fluid Cloud / Liquid Acrylic: dark translucent frosted acrylic capsule
+            // with album-art/accent bottom underglow and Contour Glow specular rim.
+            bg = Color(0xEC0B0D14),
+            blurBg = Color(0xA40A0C13),
+            surface = Color(0xFF171B27),
+            border = Color.White.copy(alpha = 0.44f),
+            onCard = Color(0xFFF8FAFF),
+            secondary = Color(0xB8F0F4FF),
+            pillBg = Color.White.copy(alpha = 0.14f),
+            iconBtnBg = Color.White.copy(alpha = 0.13f),
+            cornerRadius = 32.dp,
+            auraAlpha = 0.46f,
+            useLiveBlur = true,
+            hasBorder = true,
+            borderWidth = 1.15.dp,
+            accentBorder = false,
+            shadowElevation = 22.dp,
+            pagerDotInactive = Color.White.copy(alpha = 0.36f),
+        )
     }
 }
 
@@ -558,6 +579,7 @@ internal fun statusBarDynamicChipFill(accent: Color): Color {
         }
         DynamicIslandTheme.NEON_GLOW -> lerp(Color(0xFF000000), accent, 0.14f)
         DynamicIslandTheme.MINIMAL_LIGHT -> lerp(Color(0xFFF8F9FC), accent, 0.10f)
+        DynamicIslandTheme.LIQUID_ACRYLIC -> lerp(Color(0xD60C0E16), accent, 0.22f)
     }
 }
 
@@ -574,6 +596,7 @@ internal fun statusBarDynamicChipBorder(accent: Color): Color? {
         DynamicIslandTheme.HYPER_OS -> null
         DynamicIslandTheme.NEON_GLOW -> accent.copy(alpha = 0.78f)
         DynamicIslandTheme.MINIMAL_LIGHT -> Color.Black.copy(alpha = 0.08f)
+        DynamicIslandTheme.LIQUID_ACRYLIC -> Color.White.copy(alpha = 0.44f)
     }
 }
 
@@ -698,14 +721,25 @@ internal fun Modifier.dynamicIslandSurface(
     accent: Color = MaterialTheme.colorScheme.primary,
     showShadow: Boolean = true,
 ): Modifier {
-    val palette = currentIslandPalette()
+    val theme = LocalIslandTheme.current
+    val isLiquidAcrylic = theme == DynamicIslandTheme.LIQUID_ACRYLIC
+    val palette = currentIslandPalette(theme)
     val shape = RoundedCornerShape(palette.cornerRadius)
     val auraColor = remember(accent, palette.auraAlpha) {
         if (palette.auraAlpha > 0f) accent.copy(alpha = palette.auraAlpha) else Color.Transparent
     }
-    val borderBrush = remember(accent, palette.border, palette.hasBorder, palette.accentBorder) {
+    val borderBrush = remember(accent, palette.border, palette.hasBorder, palette.accentBorder, isLiquidAcrylic) {
         if (!palette.hasBorder) {
             null
+        } else if (isLiquidAcrylic) {
+            // ColorOS 17 Contour Glow: crisp specular top rim -> soft mid -> accent-tinted luminous bottom edge
+            Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = 0.46f),
+                    0.50f to Color.White.copy(alpha = 0.12f),
+                    1.0f to lerp(Color.White, accent, 0.45f).copy(alpha = 0.56f),
+                )
+            )
         } else if (palette.accentBorder) {
             Brush.verticalGradient(
                 colors = listOf(
@@ -749,7 +783,33 @@ internal fun Modifier.dynamicIslandSurface(
             }
         )
         .then(
-            if (palette.auraAlpha > 0f) {
+            if (isLiquidAcrylic) {
+                // ColorOS 17 ambient bottom underglow synced to album art / event accent
+                Modifier.drawBehind {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Transparent,
+                                0.45f to Color.Transparent,
+                                1.0f to accent.copy(alpha = 0.42f),
+                            )
+                        )
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.50f),
+                                accent.copy(alpha = 0.16f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.50f, size.height * 1.15f),
+                            radius = size.width * 0.65f,
+                        ),
+                        radius = size.width * 0.65f,
+                        center = Offset(size.width * 0.50f, size.height * 1.15f),
+                    )
+                }
+            } else if (palette.auraAlpha > 0f) {
                 Modifier.drawBehind {
                     drawCircle(
                         brush = Brush.radialGradient(

@@ -38,6 +38,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,11 +82,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -153,7 +159,9 @@ fun AxDynamicBarKeyguardChip(
 
     val motionScheme = MaterialTheme.motionScheme
     val expandableController = rememberExpandableController(color = Color.Transparent, shape = ChipShape)
+    val islandTheme = rememberObservedIslandTheme()
 
+    CompositionLocalProvider(LocalIslandTheme provides islandTheme) {
     Box(modifier = modifier) {
 
         val expandedVisibleState = remember { MutableTransitionState(false) }
@@ -327,6 +335,7 @@ fun AxDynamicBarKeyguardChip(
                                     event = event,
                                     chipFill = chipFill,
                                     contentColor = contentColor,
+                                    accentColor = rawAccent,
                                     progress = progress,
                                     eventCount = chipState.eventCount,
                                     viewModel = viewModel,
@@ -356,6 +365,7 @@ fun AxDynamicBarKeyguardChip(
                 )
             }
         }
+    }
     }
 }
 
@@ -413,6 +423,7 @@ private fun KeyguardChipBody(
     event: IslandEvent,
     chipFill: Color,
     contentColor: Color,
+    accentColor: Color,
     progress: Float?,
     eventCount: Int,
     viewModel: AxDynamicBarChipViewModel,
@@ -421,168 +432,237 @@ private fun KeyguardChipBody(
 ) {
     val context = LocalContext.current
     val motionScheme = MaterialTheme.motionScheme
+    val isLiquidAcrylic = LocalIslandTheme.current == DynamicIslandTheme.LIQUID_ACRYLIC
 
     val parts = rememberChargingParts(batteryString)
     val isMultiLineCharging = event is IslandEvent.Charging && parts.size >= 2
     val isKeyguardMedia = event is IslandEvent.Media
     val isCall = event is IslandEvent.Call
+    val isColorOsMediaPill = isLiquidAcrylic && isKeyguardMedia
 
     val dynamicHeight = when {
+        isColorOsMediaPill -> 54.dp
         isMultiLineCharging -> 48.dp
         isKeyguardMedia -> 48.dp
         isCall -> ChipHeight + CallExtraHeight
         else -> ChipHeight
     }
+    val pillShape = if (isKeyguardMedia) RoundedCornerShape(28.dp) else ChipShape
+    val effectiveContentColor = if (isColorOsMediaPill) Color.White else contentColor
+    val contourRimBrush = remember(accentColor, isColorOsMediaPill) {
+        if (!isColorOsMediaPill) null
+        else Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to Color.White.copy(alpha = 0.50f),
+                0.50f to Color.White.copy(alpha = 0.14f),
+                1.0f to lerp(Color.White, accentColor, 0.55f).copy(alpha = 0.62f),
+            )
+        )
+    }
 
-    Box(contentAlignment = Alignment.Center) {
-        Row(
-            modifier = Modifier
-                .height(dynamicHeight)
-                .widthIn(
-                    min = if (isCall) CallMinWidth else 48.dp,
-                    max = 260.dp
-                )
-                .clip(
-                    if (event is IslandEvent.Media)
-                        RoundedCornerShape(28.dp)
-                    else
-                        ChipShape
-                )
-                .background(
-                    if (event is IslandEvent.Media)
-                        chipFill.copy(alpha = 0.55f)
-                    else
-                        chipFill
-                )
-                .animateContentSize(motionScheme.defaultSpatialSpec())
-                .then(
-                    if (progress != null) {
-                        val trackColor = if (event is IslandEvent.Media)
-                            Color.White.copy(alpha = 0.20f)
-                        else
-                            lerp(chipFill, contentColor, 0.2f)
-                        val fillColor = if (event is IslandEvent.Media)
-                            Color.White.copy(alpha = 0.65f)
-                        else
-                            lerp(chipFill, contentColor, 0.6f)
-                        Modifier.drawWithContent {
-                            drawContent()
-                            val barH = SizeStrokeWidth.toPx()
-                            val y = size.height - barH
-                            drawRect(trackColor, Offset(0f, y), Size(size.width, barH))
-                            drawRect(fillColor, Offset(0f, y), Size(size.width * progress, barH))
-                        }
-                    } else Modifier
-                )
-                .clickable {
-                    when (event) {
-                        is IslandEvent.Notification ->
-                            viewModel.launchNotificationFromKeyguard(event)
-
-                        is IslandEvent.AospChip -> {
-                            viewModel.handleAospChipTap(event, aospChipExpandable)
-                        }
-
-                        is IslandEvent.KeyguardIndication,
-                        is IslandEvent.AppSwitch -> { }
-                        else -> viewModel.keyguardExpansion.toggle()
-                    }
-                }
-                .padding(start = if (event is IslandEvent.Media) 6.dp else SpaceSm, end = if (event is IslandEvent.Media) 8.dp else SpaceMd),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (event is IslandEvent.Media) {
-                AnimatedContent(
-                    targetState = event.albumArt,
-                    transitionSpec = {
-                        (fadeIn(motionScheme.defaultEffectsSpec()) +
-                            scaleIn(
-                                initialScale = 0.96f,
-                                animationSpec = motionScheme.defaultSpatialSpec()
-                            )) togetherWith
-                            (fadeOut(motionScheme.fastEffectsSpec()) +
-                                scaleOut(
-                                    targetScale = 0.9f,
-                                    animationSpec = motionScheme.fastSpatialSpec()
-                                ))
-                    },
-                    label = "ax_dynamic_bar_album"
-                ) { art ->
-                    if (art != null) {
-                        Image(
-                            bitmap = art.toScaledBitmap(38.dp),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp)),
-                            contentScale = ContentScale.Crop,
-                        )
-                    } else {
-                        PillEventIcon(
-                            event,
-                            tint = contentColor,
-                            animated = false
-                        )
-                    }
-                }
-
-                Spacer(Modifier.width(SpaceSm))
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .widthIn(max = 190.dp),
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        event.track.ifEmpty {
-                            stringResource(R.string.ax_dynamic_bar_music)
-                        },
-                        style = PillPrimary.copy(
-                            fontFamily = FontFamily(Font(DeviceFontFamilyName("variable-title-medium-emphasized")))
-                        ),
-                        color = contentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.basicMarquee(iterations = 1)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (isColorOsMediaPill) 5.dp else 0.dp),
+    ) {
+        if (isColorOsMediaPill) {
+            LockscreenMediaSideArc(isLeft = true)
+        }
+        Box(contentAlignment = Alignment.Center) {
+            Row(
+                modifier = Modifier
+                    .height(dynamicHeight)
+                    .widthIn(
+                        min = if (isCall) CallMinWidth else if (isColorOsMediaPill) 180.dp else 48.dp,
+                        max = if (isColorOsMediaPill) 236.dp else 260.dp,
                     )
-
-                    Text(
-                        event.artist,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentColor.copy(
-                            alpha = AlphaSecondary
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    .then(
+                        if (isColorOsMediaPill) {
+                            Modifier.surfaceBlurTinted(
+                                shape = pillShape,
+                                cornerRadius = 28.dp,
+                                blurFillColor = Color(0x8A121622),
+                                fallbackFillColor = Color(0xDB121622),
+                            ).drawBehind {
+                                // ColorOS 17 ambient bottom underglow tinted by album art
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to Color.White.copy(alpha = 0.08f),
+                                            0.45f to Color.Transparent,
+                                            1.0f to accentColor.copy(alpha = 0.44f),
+                                        )
+                                    )
+                                )
+                            }.then(
+                                if (contourRimBrush != null) {
+                                    Modifier.border(1.15.dp, contourRimBrush, pillShape)
+                                } else Modifier
+                            )
+                        } else {
+                            Modifier
+                                .clip(pillShape)
+                                .background(
+                                    if (event is IslandEvent.Media)
+                                        chipFill.copy(alpha = 0.55f)
+                                    else
+                                        chipFill
+                                )
+                        }
                     )
-                }
-
-                Spacer(Modifier.width(SpaceSm))
-
-                Surface(
-                    onClick = {
-                        viewModel.togglePlayPause()
-                    },
-                    modifier = Modifier.size(30.dp),
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.15f)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            if (event.isPlaying)
-                                Icons.Filled.Pause
+                    .animateContentSize(motionScheme.defaultSpatialSpec())
+                    .then(
+                        if (progress != null) {
+                            val trackColor = if (event is IslandEvent.Media)
+                                Color.White.copy(alpha = 0.18f)
                             else
-                                Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                                lerp(chipFill, effectiveContentColor, 0.2f)
+                            val fillColor = if (event is IslandEvent.Media)
+                                Color.White.copy(alpha = if (isColorOsMediaPill) 0.85f else 0.65f)
+                            else
+                                lerp(chipFill, effectiveContentColor, 0.6f)
+                            Modifier.drawWithContent {
+                                drawContent()
+                                val barH = SizeStrokeWidth.toPx()
+                                val y = size.height - barH
+                                drawRect(trackColor, Offset(0f, y), Size(size.width, barH))
+                                if (isColorOsMediaPill) {
+                                    val endX = size.width * progress.coerceIn(0f, 1f)
+                                    if (endX > 1f) {
+                                        drawRect(
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(accentColor.copy(alpha = 0.65f), Color.White),
+                                                startX = 0f,
+                                                endX = endX,
+                                            ),
+                                            topLeft = Offset(0f, y),
+                                            size = Size(endX, barH),
+                                        )
+                                    }
+                                } else {
+                                    drawRect(fillColor, Offset(0f, y), Size(size.width * progress, barH))
+                                }
+                            }
+                        } else Modifier
+                    )
+                    .clickable {
+                        when (event) {
+                            is IslandEvent.Notification ->
+                                viewModel.launchNotificationFromKeyguard(event)
+
+                            is IslandEvent.AospChip -> {
+                                viewModel.handleAospChipTap(event, aospChipExpandable)
+                            }
+
+                            is IslandEvent.KeyguardIndication,
+                            is IslandEvent.AppSwitch -> { }
+                            else -> viewModel.keyguardExpansion.toggle()
+                        }
+                    }
+                    .padding(
+                        start = if (isColorOsMediaPill) 8.dp else if (event is IslandEvent.Media) 6.dp else SpaceSm,
+                        end = if (isColorOsMediaPill) 8.dp else if (event is IslandEvent.Media) 8.dp else SpaceMd,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (event is IslandEvent.Media) {
+                    AnimatedContent(
+                        targetState = event.albumArt,
+                        transitionSpec = {
+                            (fadeIn(motionScheme.defaultEffectsSpec()) +
+                                scaleIn(
+                                    initialScale = 0.96f,
+                                    animationSpec = motionScheme.defaultSpatialSpec()
+                                )) togetherWith
+                                (fadeOut(motionScheme.fastEffectsSpec()) +
+                                    scaleOut(
+                                        targetScale = 0.9f,
+                                        animationSpec = motionScheme.fastSpatialSpec()
+                                    ))
+                        },
+                        label = "ax_dynamic_bar_album"
+                    ) { art ->
+                        if (art != null) {
+                            Image(
+                                bitmap = art.toScaledBitmap(38.dp),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(if (isColorOsMediaPill) 11.dp else 10.dp)),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            PillEventIcon(
+                                event,
+                                tint = effectiveContentColor,
+                                animated = false
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(SpaceSm))
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .widthIn(max = 190.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            event.track.ifEmpty {
+                                stringResource(R.string.ax_dynamic_bar_music)
+                            },
+                            style = PillPrimary.copy(
+                                fontFamily = FontFamily(Font(DeviceFontFamilyName("variable-title-medium-emphasized")))
+                            ),
+                            color = effectiveContentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.basicMarquee(iterations = 1)
+                        )
+
+                        Text(
+                            event.artist,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = effectiveContentColor.copy(
+                                alpha = AlphaSecondary
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
+
+                    Spacer(Modifier.width(SpaceSm))
+
+                    val btnSize = if (isColorOsMediaPill) 36.dp else 30.dp
+                    Surface(
+                        onClick = {
+                            viewModel.togglePlayPause()
+                        },
+                        modifier = Modifier
+                            .size(btnSize)
+                            .then(
+                                if (isColorOsMediaPill) {
+                                    Modifier.border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                } else Modifier
+                            ),
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = if (isColorOsMediaPill) 0.24f else 0.15f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(btnSize)
+                        ) {
+                            Icon(
+                                if (event.isPlaying)
+                                    Icons.Filled.Pause
+                                else
+                                    Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(if (isColorOsMediaPill) 20.dp else 18.dp)
+                            )
+                        }
+                    }
             } else if (event is IslandEvent.Sports && event.team2Name.isNotEmpty()) {
                 SportsChipTeamBadge(event.team1Name, event.team1Icon, contentColor)
                 Spacer(Modifier.width(SpaceXs))
@@ -678,12 +758,38 @@ private fun KeyguardChipBody(
                     Text(
                         "$eventCount",
                         style = TsBadge,
-                        color = contentColor,
+                        color = effectiveContentColor,
                         maxLines = 1,
                     )
                 }
             }
         }
+        }
+        if (isColorOsMediaPill) {
+            LockscreenMediaSideArc(isLeft = false)
+        }
+    }
+}
+
+/**
+ * Subtle curved side swipe indicator beside the ColorOS 17 Lockscreen bottom media capsule,
+ * hinting horizontal swipe to cycle active lockscreen live activities.
+ */
+@Composable
+private fun LockscreenMediaSideArc(isLeft: Boolean) {
+    Canvas(modifier = Modifier.size(width = 7.dp, height = 26.dp)) {
+        val strokePx = 2.dp.toPx()
+        val arcW = size.width * 2.2f
+        val leftX = if (isLeft) strokePx else size.width - arcW - strokePx
+        drawArc(
+            color = Color.White.copy(alpha = 0.28f),
+            startAngle = if (isLeft) 135f else -45f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = Offset(leftX, strokePx),
+            size = Size(arcW, size.height - strokePx * 2f),
+            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+        )
     }
 }
 

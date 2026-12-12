@@ -1815,19 +1815,29 @@ private fun MediaSeekBar(
         this.fillMaxWidth()
             .height(if (cinematic) CinematicSeekGestureHeightDp else SeekBarHeight)
 
+    val isLiquidAcrylic = LocalIslandTheme.current == DynamicIslandTheme.LIQUID_ACRYLIC
+
     val seekBox: @Composable () -> Unit = {
         Box(
             modifier = Modifier.seekAreaBase().mediaSeekBarGestures(),
             contentAlignment = Alignment.Center,
         ) {
-            MediaSquiggleSeekBarView(
-                displayFraction = displayFraction,
-                isPlaying = isPlaying,
-                isScrubbing = isScrubbing,
-                accentArgb = accentArgb,
-                trackAlphaArgb = trackAlphaArgb,
-                secondaryProgressArgb = secondaryProgressArgb,
-            )
+            if (isLiquidAcrylic) {
+                MediaCometSeekBarView(
+                    displayFraction = displayFraction,
+                    accent = accent,
+                    isScrubbing = isScrubbing,
+                )
+            } else {
+                MediaSquiggleSeekBarView(
+                    displayFraction = displayFraction,
+                    isPlaying = isPlaying,
+                    isScrubbing = isScrubbing,
+                    accentArgb = accentArgb,
+                    trackAlphaArgb = trackAlphaArgb,
+                    secondaryProgressArgb = secondaryProgressArgb,
+                )
+            }
         }
     }
 
@@ -1881,13 +1891,22 @@ private fun MediaSeekBar(
                             .mediaSeekBarGestures(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AccordCinematicLinearSeekVisual(
-                        displayFraction = displayFraction,
-                        isPlaying = isPlaying,
-                        isScrubbing = isScrubbing,
-                        seekPointerDown = seekPointerDown,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (isLiquidAcrylic) {
+                        MediaCometSeekBarView(
+                            displayFraction = displayFraction,
+                            accent = accent,
+                            isScrubbing = isScrubbing || seekPointerDown,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        AccordCinematicLinearSeekVisual(
+                            displayFraction = displayFraction,
+                            isPlaying = isPlaying,
+                            isScrubbing = isScrubbing,
+                            seekPointerDown = seekPointerDown,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 Box(
                     modifier =
@@ -1912,6 +1931,74 @@ private fun MediaSeekBar(
         } else {
             timeRow()
             seekBox()
+        }
+    }
+}
+
+/**
+ * ColorOS 17 Living Flow comet-tail luminous media progress bar with soft radial glow
+ * around the active playhead tip.
+ */
+@Composable
+private fun MediaCometSeekBarView(
+    displayFraction: Float,
+    accent: Color,
+    isScrubbing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = displayFraction.coerceIn(0f, 1f)
+    Canvas(modifier = modifier.fillMaxWidth().height(SeekBarHeight)) {
+        val midY = size.height / 2f
+        val railH = (if (isScrubbing) 4.2.dp else 3.2.dp).toPx()
+        val endX = (size.width * clamped).coerceIn(0f, size.width)
+
+        // Translucent acrylic background rail
+        drawLine(
+            color = Color.White.copy(alpha = 0.22f),
+            start = Offset(railH / 2f, midY),
+            end = Offset(size.width - railH / 2f, midY),
+            strokeWidth = railH,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+
+        if (endX > railH) {
+            val haloR = (if (isScrubbing) 14.dp else 11.dp).toPx()
+            // Warm/accent comet glow halo behind the luminous tip
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.72f),
+                        accent.copy(alpha = 0.46f),
+                        Color.Transparent,
+                    ),
+                    center = Offset(endX, midY),
+                    radius = haloR,
+                ),
+                radius = haloR,
+                center = Offset(endX, midY),
+            )
+            // Tapered luminous comet tail beam
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.0f to accent.copy(alpha = 0.62f),
+                        0.68f to lerp(accent, Color.White, 0.35f),
+                        1.0f to Color.White,
+                    ),
+                    startX = 0f,
+                    endX = endX,
+                ),
+                start = Offset(railH / 2f, midY),
+                end = Offset(endX, midY),
+                strokeWidth = (if (isScrubbing) 5.2.dp else 4.0.dp).toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+            // Bright luminous comet head core
+            drawCircle(
+                color = Color.White,
+                radius = (if (isScrubbing) 3.8.dp else 2.8.dp).toPx(),
+                center = Offset(endX, midY),
+            )
         }
     }
 }
