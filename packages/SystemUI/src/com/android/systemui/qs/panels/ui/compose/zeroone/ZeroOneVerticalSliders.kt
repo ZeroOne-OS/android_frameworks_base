@@ -677,7 +677,8 @@ private fun ZeroOneVerticalCapsuleSlider(
                         )
             ) {
                 // Subtle tactile waterline grab-bar just below the top of the fill
-                if (grabBarAlpha > 0.01f) {
+                // (omitted in Liquid Acrylic for ColorOS 17's uninterrupted crisp white fill)
+                if (grabBarAlpha > 0.01f && spec.preset != ZeroOneQsPreset.LIQUID_ACRYLIC) {
                     Box(
                         modifier =
                             Modifier
@@ -698,11 +699,10 @@ private fun ZeroOneVerticalCapsuleSlider(
             }
         }
 
-        // Subtle glass top highlight sheen for iOS Liquid Glass / ColorOS / Liquid Acrylic
+        // Subtle glass top highlight sheen for iOS Liquid Glass / ColorOS 16
         if (
             spec.preset == ZeroOneQsPreset.IOS_GLASS ||
-                spec.preset == ZeroOneQsPreset.COLOR_OS ||
-                spec.preset == ZeroOneQsPreset.LIQUID_ACRYLIC
+                spec.preset == ZeroOneQsPreset.COLOR_OS
         ) {
             Box(
                 modifier =
@@ -710,12 +710,9 @@ private fun ZeroOneVerticalCapsuleSlider(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(
-                                        alpha = if (spec.preset == ZeroOneQsPreset.LIQUID_ACRYLIC) 0.24f else 0.16f
-                                    ),
+                                    Color.White.copy(alpha = 0.16f),
                                     Color.Transparent,
-                                    if (spec.preset == ZeroOneQsPreset.LIQUID_ACRYLIC) Color.White.copy(alpha = 0.10f)
-                                    else Color.Transparent,
+                                    Color.Transparent,
                                 )
                             )
                         )
@@ -759,7 +756,7 @@ private fun ZeroOneVerticalCapsuleSlider(
         ) {
             Box(
                 modifier =
-                    Modifier.size(32.dp)
+                    Modifier.size(34.dp)
                         .thenIf(spec.sliderIconBadgeBg != null && fraction > 0.22f) {
                             Modifier.clip(CircleShape).background(spec.sliderIconBadgeBg!!)
                         },
@@ -772,11 +769,28 @@ private fun ZeroOneVerticalCapsuleSlider(
                     contentDescription = null,
                     tint = iconTint,
                     modifier =
-                        Modifier.size(if (spec.preset == ZeroOneQsPreset.HYPER_OS) 23.dp else 21.dp)
+                        Modifier.size(
+                            when (spec.preset) {
+                                ZeroOneQsPreset.HYPER_OS,
+                                ZeroOneQsPreset.LIQUID_ACRYLIC -> 23.dp
+                                else -> 21.dp
+                            }
+                        )
                             .graphicsLayer { rotationZ = sunRotation },
                 )
+                if (autoIndicatorActive && spec.preset == ZeroOneQsPreset.LIQUID_ACRYLIC) {
+                    BasicText(
+                        text = "A",
+                        style = TextStyle(
+                            color = iconTint,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 1.dp, bottom = 1.dp),
+                    )
+                }
             }
-            if (autoIndicatorActive) {
+            if (autoIndicatorActive && spec.preset != ZeroOneQsPreset.LIQUID_ACRYLIC) {
                 Box(
                     modifier =
                         Modifier

@@ -681,7 +681,10 @@ private fun ContentScope.QuickSettingsLayout(
                             dataUsageViewModel = dataUsageViewModel,
                         )
                     }
-                } else if (zeroOnePreset == ZeroOneQsPreset.ZEROONE_GLASS) {
+                } else if (
+                    zeroOnePreset == ZeroOneQsPreset.ZEROONE_GLASS ||
+                        zeroOnePreset == ZeroOneQsPreset.LIQUID_ACRYLIC
+                ) {
                     val glassSpec = rememberZeroOneCcStyleSpec(zeroOnePreset)
                     val pillShape = RoundedCornerShape(20.dp)
                     Box(
@@ -840,7 +843,10 @@ private fun ZeroOneOemShadeHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (preset == ZeroOneQsPreset.ZEROONE_GLASS) {
+        if (
+            preset == ZeroOneQsPreset.ZEROONE_GLASS ||
+                preset == ZeroOneQsPreset.LIQUID_ACRYLIC
+        ) {
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 QuickSettingsCarrierGroup(viewModel = headerViewModel)
             }

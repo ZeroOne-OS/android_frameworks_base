@@ -701,7 +701,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
                     onEditClick = onEditClick,
                     modifier =
                         Modifier.fillMaxWidth()
-                            .padding(top = 2.dp)
+                            .padding(top = 2.dp, bottom = 8.dp)
                             .dualShadePart(rank = 6f, key = "zo_cc_footer"),
                 )
             }
@@ -1696,7 +1696,7 @@ private fun ZeroOneIdleMediaCardContent(
         ) {
             Box(
                 modifier =
-                    Modifier.size(34.dp)
+                    Modifier.size(if (spec.useContourGlow) 38.dp else 34.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(spec.mediaContentPrimary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
@@ -1734,23 +1734,25 @@ private fun ZeroOneIdleMediaCardContent(
                 text = "Not playing",
                 style =
                     TextStyle(
-                        color = spec.mediaContentPrimary,
+                        color = if (spec.useContourGlow) spec.mediaContentSecondary else spec.mediaContentPrimary,
                         fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = if (spec.useContourGlow) FontWeight.Medium else FontWeight.SemiBold,
                     ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            BasicText(
-                text = "Tap play to resume",
-                style =
-                    TextStyle(
-                        color = spec.mediaContentSecondary,
-                        fontSize = 11.5.sp,
-                    ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (!spec.useContourGlow) {
+                BasicText(
+                    text = "Tap play to resume",
+                    style =
+                        TextStyle(
+                            color = spec.mediaContentSecondary,
+                            fontSize = 11.5.sp,
+                        ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         // Bottom: prev / play pill / next controls
@@ -1766,16 +1768,19 @@ private fun ZeroOneIdleMediaCardContent(
             )
             Box(
                 modifier =
-                    Modifier.size(width = 48.dp, height = 38.dp)
+                    Modifier.size(width = if (spec.useContourGlow) 36.dp else 48.dp, height = 36.dp)
                         .clip(CircleShape)
-                        .background(spec.mediaContentPrimary.copy(alpha = 0.14f))
+                        .then(
+                            if (spec.useContourGlow) Modifier
+                            else Modifier.background(spec.mediaContentPrimary.copy(alpha = 0.14f))
+                        )
                         .clickable { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = safePainterResource(R.drawable.ic_qs_media_play),
                     contentDescription = "Play",
-                    tint = spec.mediaContentPrimary,
+                    tint = if (spec.useContourGlow) spec.mediaContentSecondary else spec.mediaContentPrimary,
                     modifier = Modifier.size(20.dp),
                 )
             }
