@@ -1084,18 +1084,17 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
         }
 
         ZeroOneQsPreset.NOTHING_OS -> {
-            // Nothing OS: Matte obsidian circular discs & 2x2 Bluetooth widget card,
-            // 3-way Ringer segmented pill, bold Nothing Red (#D71920) active accent,
-            // horizontal brightness capsule & full-bleed bottom media card.
-            val matteDark = if (isDark) Color(0xD8202124) else Color(0xEBEDEDED)
-            val matteTrack = if (isDark) Color(0xCC161719) else Color(0xFFDADCE0)
+            // Authentic Nothing OS 3.0 (Dark & Light):
+            // Clean monochrome matte surfaces (Dark: #1F2124 inactive / #3E4147 active;
+            // Light: #C8CACD inactive / #FFFFFF active), reserving Nothing Red (#D71920)
+            // strictly for spotlight alert/utility tiles (Torch, Screen Record, DND, Mute).
+            val matteInactive = if (isDark) Color(0xFF1F2124) else Color(0xFFC8CACD)
+            val matteActive = if (isDark) Color(0xFF3E4147) else Color(0xFFFFFFFF)
+            val matteTrack = if (isDark) Color(0xFF1B1D20) else Color(0xFFC8CACD)
+            val sliderFill = if (isDark) Color(0xFF4A4D53) else Color(0xFFFFFFFF)
             val nothingRed = Color(0xFFD71920)
-            val activePlate = if (isDark) Color(0xFFF4F4F4) else Color(0xFF141517)
-            val onActive = if (isDark) Color(0xFF141517) else Color.White
-            val subtleRim = ZeroOneBorderSpec(
-                width = 0.75.dp,
-                brush = SolidColor(if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)),
-            )
+            val onActive = if (isDark) Color.White else Color(0xFF141517)
+            val onInactive = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF1E2023)
             ZeroOneCcStyleSpec(
                 preset = preset,
                 heroPillCorner = 32.dp,
@@ -1109,53 +1108,53 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 gridRowsWithLabels = 3,
                 gridRowsIconOnly = 4,
                 heroUsesIconDisc = false,
-                heroActiveBg = activePlate,
+                heroActiveBg = matteActive,
                 heroActiveBrush = null,
-                heroInactiveBg = matteDark,
+                heroInactiveBg = matteInactive,
                 heroInactiveBrush = null,
                 heroActiveBorder = null,
-                heroInactiveBorder = subtleRim,
-                heroIconDiscActiveBg = nothingRed,
-                heroIconDiscInactiveBg = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                heroInactiveBorder = null,
+                heroIconDiscActiveBg = Color.Transparent,
+                heroIconDiscInactiveBg = Color.Transparent,
                 heroIconActiveTint = onActive,
-                heroIconInactiveTint = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF1A1C1E),
+                heroIconInactiveTint = onInactive,
                 heroTitleActive = onActive,
-                heroTitleInactive = if (isDark) Color.White else Color(0xFF141517),
-                heroSubtitleActive = onActive.copy(alpha = 0.70f),
-                heroSubtitleInactive = if (isDark) Color.White.copy(alpha = 0.56f) else Color(0xFF5A5E63),
-                mediaCardBg = matteDark,
+                heroTitleInactive = onInactive,
+                heroSubtitleActive = onActive.copy(alpha = 0.68f),
+                heroSubtitleInactive = onInactive.copy(alpha = 0.56f),
+                mediaCardBg = matteInactive,
                 mediaCardBrush = null,
-                mediaCardBorder = subtleRim,
+                mediaCardBorder = null,
                 mediaContentPrimary = if (isDark) Color.White else Color(0xFF141517),
                 mediaContentSecondary = if (isDark) Color.White.copy(alpha = 0.64f) else Color(0xFF5A5E63),
                 mediaAccentTint = nothingRed,
                 sliderTrackBg = matteTrack,
                 sliderTrackBrush = null,
-                sliderFillBg = if (isDark) Color(0xFF42454A) else Color(0xFF2B2D30),
+                sliderFillBg = sliderFill,
                 sliderFillBrush = null,
-                sliderBorder = subtleRim,
-                brightnessIconOnFill = Color.White,
-                brightnessIconOnTrack = if (isDark) Color.White.copy(alpha = 0.80f) else Color(0xFF1E2022),
-                volumeIconOnFill = Color.White,
-                volumeIconOnTrack = if (isDark) Color.White.copy(alpha = 0.80f) else Color(0xFF1E2022),
+                sliderBorder = null,
+                brightnessIconOnFill = onActive,
+                brightnessIconOnTrack = onInactive,
+                volumeIconOnFill = onActive,
+                volumeIconOnTrack = onInactive,
                 sliderIconBadgeBg = null,
-                tileActiveBg = nothingRed,
+                tileActiveBg = matteActive,
                 tileActiveBrush = null,
-                tileInactiveBg = matteDark,
+                tileInactiveBg = matteInactive,
                 tileInactiveBrush = null,
-                tileUnavailableBg = matteDark.copy(alpha = 0.55f),
-                tileActiveIcon = Color.White,
-                tileInactiveIcon = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF1E2022),
-                tileUnavailableIcon = if (isDark) Color.White.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.36f),
+                tileUnavailableBg = matteInactive.copy(alpha = 0.55f),
+                tileActiveIcon = onActive,
+                tileInactiveIcon = onInactive,
+                tileUnavailableIcon = onInactive.copy(alpha = 0.38f),
                 tileActiveBorder = null,
-                tileInactiveBorder = subtleRim,
-                tileLabelColor = if (isDark) Color.White.copy(alpha = 0.86f) else Color(0xFF1E2022),
-                footerPillBg = matteDark,
-                footerPillBorder = subtleRim,
-                footerDotActive = Color.White,
-                footerDotInactive = Color.White.copy(alpha = 0.30f),
-                footerIconTint = if (isDark) Color.White else Color(0xFF141517),
-                useVerticalTileGrid = true,
+                tileInactiveBorder = null,
+                tileLabelColor = onInactive,
+                footerPillBg = matteInactive,
+                footerPillBorder = null,
+                footerDotActive = onActive,
+                footerDotInactive = onInactive.copy(alpha = 0.32f),
+                footerIconTint = onInactive,
+                useVerticalTileGrid = false,
                 defaultRingerModule = true,
                 isNothingLayout = true,
             )

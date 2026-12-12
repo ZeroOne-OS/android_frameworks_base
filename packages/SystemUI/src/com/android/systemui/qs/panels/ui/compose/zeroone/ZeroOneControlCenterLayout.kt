@@ -67,6 +67,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -177,6 +179,97 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
     squishiness: () -> Float = { 1f },
 ) {
     val spec = rememberZeroOneCcStyleSpec(preset)
+
+    // Authentic Nothing OS 3.0 QQS (first pull-down): Left 2x2 circles + Right 2x2 Bluetooth/Device card
+    if (spec.isNothingLayout) {
+        val btTile =
+            remember(tiles) {
+                tiles.firstOrNull {
+                    val s = it.spec.spec.lowercase()
+                    s == "bt" || "bluetooth" in s
+                }
+            }
+        val topQuad =
+            remember(tiles, btTile) {
+                (if (btTile != null) tiles.filterNot { it.spec == btTile.spec } else tiles).take(4)
+            }
+        val visibleTiles = remember(topQuad, btTile) { if (btTile != null) topQuad + btTile else topQuad }
+        TileListener(visibleTiles, listening)
+
+        BoxWithConstraints(
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val s = squishiness().coerceIn(0f, 1f)
+                        val height = (placeable.height * s).toInt()
+                        layout(placeable.width, height) { placeable.placeRelative(0, 0) }
+                    }
+        ) {
+            val circleSize = ((maxWidth - 36.dp) / 4f).coerceIn(56.dp, 74.dp)
+            val blockHeight = (circleSize * 2) + 12.dp
+            Row(
+                modifier = Modifier.fillMaxWidth().height(blockHeight),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        topQuad.take(2).forEach { tile ->
+                            Element(tile.spec.toElementKey(), Modifier.width(circleSize)) {
+                                ZeroOneControlCenterTile(
+                                    tile = tile,
+                                    spec = spec,
+                                    tileSize = circleSize,
+                                    showLabel = false,
+                                    detailsViewModel = detailsViewModel,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        repeat((2 - topQuad.take(2).size).coerceAtLeast(0)) {
+                            Spacer(Modifier.width(circleSize))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        topQuad.drop(2).take(2).forEach { tile ->
+                            Element(tile.spec.toElementKey(), Modifier.width(circleSize)) {
+                                ZeroOneControlCenterTile(
+                                    tile = tile,
+                                    spec = spec,
+                                    tileSize = circleSize,
+                                    showLabel = false,
+                                    detailsViewModel = detailsViewModel,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        repeat((2 - topQuad.drop(2).take(2).size).coerceAtLeast(0)) {
+                            Spacer(Modifier.width(circleSize))
+                        }
+                    }
+                }
+
+                ZeroOneNothingDeviceWidgetCard(
+                    btTile = btTile,
+                    spec = spec,
+                    detailsViewModel = detailsViewModel,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
+        }
+        return
+    }
+
     val heroTiles = remember(tiles) { tiles.take(2) }
     val rowTiles = remember(tiles, spec.gridColumns) {
         tiles.drop(2).take(spec.gridColumns)
@@ -327,6 +420,8 @@ fun ContentScope.ZeroOneControlCenterLayout(
             showMediaModule = showMediaModule,
             showSlidersModule = showSlidersModule,
             showRingerModule = showRingerModule,
+            showEditButton = showEditButton,
+            onEditClick = onEditClick,
             containerViewModel = containerViewModel,
             mediaViewModelFactory = mediaViewModelFactory,
             mediaUiBehavior = mediaUiBehavior,
@@ -2011,8 +2106,10 @@ private fun ZeroOneControlCenterTile(
         }
     }
 
+    val isNothingRedActive = spec.isNothingLayout && isActive && isNothingRedSpotlightTile(tile.spec.spec)
     val targetBg =
         when {
+            isNothingRedActive -> Color(0xFFD71920)
             isActive -> spec.tileActiveBg
             isInactive -> spec.tileInactiveBg
             else -> spec.tileUnavailableBg
@@ -2020,21 +2117,24 @@ private fun ZeroOneControlCenterTile(
     val animatedBg by animateColorAsState(targetBg, tween(180), label = "CcTileBg")
     val bgBrush =
         when {
+            isNothingRedActive -> null
             isActive -> spec.tileActiveBrush
             isInactive -> spec.tileInactiveBrush
             else -> null
         }
     val borderSpec =
         when {
+            isNothingRedActive -> null
             isActive -> spec.tileActiveBorder
             isInactive -> spec.tileInactiveBorder
             else -> null
         }
     val resolvedActiveTileIcon =
-        if (spec.useSemanticHyperOsAccents) {
-            resolveHyperOsSemanticAccent(tile.spec.spec, fallback = spec.tileActiveIcon)
-        } else {
-            spec.tileActiveIcon
+        when {
+            isNothingRedActive -> Color.White
+            spec.useSemanticHyperOsAccents ->
+                resolveHyperOsSemanticAccent(tile.spec.spec, fallback = spec.tileActiveIcon)
+            else -> spec.tileActiveIcon
         }
     val iconTint by
         animateColorAsState(
@@ -2799,15 +2899,20 @@ private fun ZeroOneSecondaryWidePill(
 }
 
 /**
- * Authentic Nothing OS Control Center layout (Image 6 reference):
- * - Top 2x2 Left: 4 matte circular tiles (Wi-Fi, Data, Hotspot/BT, Airplane)
- * - Top 2x2 Right: Big square Bluetooth / Connected Audio Device widget card
- * - Row 3: 2-wide 3-way Ringer Mode pill + 2 circular tiles
- * - Row 4: 2-wide Pill tile + 2 circular tiles (Nothing Red #D71920 active highlight)
- * - Remaining tiles in clean 4-col matte circular rows
- * - Horizontal Brightness capsule slider
- * - Full-width Media Player card at the bottom
+ * Authentic Nothing OS 3.0 Control Center layout (Dark & Light):
+ * - Paginated HorizontalPager (fixed 4-row height above dots + Edit pencil icon):
+ *   - Page 0: Top 2x2 Left circles + 2x2 Right Bluetooth/Device Card, Row 3 Ringer pill + 2 circles,
+ *     Row 4 Wide pill + 2 circles (selective Nothing Red #D71920 ONLY on Torch/Record/DND/Mute).
+ *   - Page 1..N: Remaining tiles in clean 4x4 matte monochrome circular grid pages.
+ * - Centered pager dots + Edit pencil icon row.
+ * - Full-width Horizontal Brightness capsule slider.
+ * - Full-width Media Player card at the bottom.
  */
+private fun isNothingRedSpotlightTile(tileSpec: String): Boolean {
+    val s = tileSpec.lowercase()
+    return "flashlight" in s || "torch" in s || "record" in s || "dnd" in s || "mute" in s
+}
+
 @Composable
 private fun ContentScope.ZeroOneNothingControlCenterLayout(
     spec: ZeroOneCcStyleSpec,
@@ -2816,6 +2921,8 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
     showMediaModule: Boolean,
     showSlidersModule: Boolean,
     showRingerModule: Boolean,
+    showEditButton: Boolean,
+    onEditClick: () -> Unit,
     containerViewModel: QuickSettingsContainerViewModel,
     mediaViewModelFactory: MediaViewModel.Factory,
     mediaUiBehavior: MediaUiBehavior,
@@ -2826,6 +2933,8 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
     listening: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val detailsViewModel = containerViewModel.detailsViewModel
     val btTile =
         remember(allTiles) {
@@ -2842,7 +2951,9 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
     val row3Right = remember(nonBtTiles) { nonBtTiles.drop(4).take(2) }
     val row4Wide = remember(nonBtTiles) { nonBtTiles.drop(6).firstOrNull() }
     val row4Right = remember(nonBtTiles) { nonBtTiles.drop(7).take(2) }
-    val remainingTiles = remember(nonBtTiles) { nonBtTiles.drop(9) }
+    val extraPages = remember(nonBtTiles) { nonBtTiles.drop(9).chunked(16) }
+    val pageCount = 1 + extraPages.size
+    val pagerState = rememberPagerState(initialPage = 0) { pageCount }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -2850,186 +2961,247 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
     ) {
         GridAnchor()
 
-        // 1. Top Bento: Left 2x2 Circular Tiles + Right 2x2 Bluetooth / Audio Device Widget
+        // 1. Paginated 4-Row Nothing OS Bento + Extra Tile Pages
         BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().dualShadePart(rank = 0.6f, key = "zo_nothing_top")
+            modifier = Modifier.fillMaxWidth().dualShadePart(rank = 0.8f, key = "zo_nothing_pager")
         ) {
-            val circleSize = ((maxWidth - 36.dp) / 4f).coerceIn(56.dp, 74.dp)
-            val blockHeight = (circleSize * 2) + 12.dp
+            val circleSize = ((maxWidth - 36.dp) / 4f).coerceIn(54.dp, 70.dp)
+            val topBlockHeight = (circleSize * 2) + 12.dp
+            val pageHeight = (circleSize * 4) + 36.dp
 
-            Row(
-                modifier = Modifier.fillMaxWidth().height(blockHeight),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // Left 2x2 circles
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth().height(pageHeight),
+                pageSpacing = 12.dp,
+                userScrollEnabled = pageCount > 1,
+                verticalAlignment = Alignment.Top,
+            ) { pageIndex ->
+                if (pageIndex == 0) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        topQuad.take(2).forEach { tile ->
-                            ZeroOneControlCenterTile(
-                                tile = tile,
-                                spec = spec,
-                                tileSize = circleSize,
-                                showLabel = false,
-                                detailsViewModel = detailsViewModel,
-                                modifier = Modifier.width(circleSize),
-                            )
-                        }
-                        repeat((2 - topQuad.take(2).size).coerceAtLeast(0)) {
-                            Spacer(Modifier.width(circleSize))
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        topQuad.drop(2).take(2).forEach { tile ->
-                            ZeroOneControlCenterTile(
-                                tile = tile,
-                                spec = spec,
-                                tileSize = circleSize,
-                                showLabel = false,
-                                detailsViewModel = detailsViewModel,
-                                modifier = Modifier.width(circleSize),
-                            )
-                        }
-                        repeat((2 - topQuad.drop(2).take(2).size).coerceAtLeast(0)) {
-                            Spacer(Modifier.width(circleSize))
-                        }
-                    }
-                }
-
-                // Right 2x2 Bluetooth / Connected Device Card
-                ZeroOneNothingDeviceWidgetCard(
-                    btTile = btTile,
-                    spec = spec,
-                    detailsViewModel = detailsViewModel,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-            }
-        }
-
-        // 2. Row 3: 2-wide 3-Way Ringer Pill + 2 circular tiles
-        if (showRingerModule || row3Right.isNotEmpty()) {
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth().dualShadePart(rank = 1.2f, key = "zo_nothing_r3")
-            ) {
-                val circleSize = ((maxWidth - 36.dp) / 4f).coerceIn(56.dp, 74.dp)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showRingerModule) {
-                        ZeroOneRingerModePill(
-                            spec = spec,
-                            height = circleSize,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        row3Right.forEach { tile ->
-                            ZeroOneControlCenterTile(
-                                tile = tile,
-                                spec = spec,
-                                tileSize = circleSize,
-                                showLabel = false,
-                                detailsViewModel = detailsViewModel,
-                                modifier = Modifier.width(circleSize),
-                            )
-                        }
-                        repeat((2 - row3Right.size).coerceAtLeast(0)) {
-                            Spacer(Modifier.width(circleSize))
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Row 4: 2-wide Pill Tile + 2 circular tiles (Nothing Red highlight on active)
-        if (row4Wide != null || row4Right.isNotEmpty()) {
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth().dualShadePart(rank = 1.6f, key = "zo_nothing_r4")
-            ) {
-                val circleSize = ((maxWidth - 36.dp) / 4f).coerceIn(56.dp, 74.dp)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (row4Wide != null) {
-                        ZeroOneSecondaryWidePill(
-                            tile = row4Wide,
-                            spec = spec,
-                            detailsViewModel = detailsViewModel,
-                            height = circleSize,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        row4Right.forEach { tile ->
-                            ZeroOneControlCenterTile(
-                                tile = tile,
-                                spec = spec,
-                                tileSize = circleSize,
-                                showLabel = false,
-                                detailsViewModel = detailsViewModel,
-                                modifier = Modifier.width(circleSize),
-                            )
-                        }
-                        repeat((2 - row4Right.size).coerceAtLeast(0)) {
-                            Spacer(Modifier.width(circleSize))
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Extra tiles (if user added more than 9 tiles)
-        if (remainingTiles.isNotEmpty()) {
-            BoxWithConstraints(
-                modifier =
-                    Modifier.fillMaxWidth().dualShadePart(rank = 2.0f, key = "zo_nothing_extra")
-            ) {
-                val circleSize = ((maxWidth - 36.dp) / 4f).coerceIn(56.dp, 74.dp)
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    remainingTiles.chunked(4).forEach { rowTiles ->
+                        // Rows 1-2: Left 2x2 circles + Right 2x2 Device Widget
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth().height(topBlockHeight),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            rowTiles.forEach { tile ->
-                                ZeroOneControlCenterTile(
-                                    tile = tile,
-                                    spec = spec,
-                                    tileSize = circleSize,
-                                    showLabel = showLabels,
-                                    detailsViewModel = detailsViewModel,
-                                    modifier = Modifier.width(circleSize),
-                                )
+                            Column(
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    topQuad.take(2).forEach { tile ->
+                                        ZeroOneControlCenterTile(
+                                            tile = tile,
+                                            spec = spec,
+                                            tileSize = circleSize,
+                                            showLabel = false,
+                                            detailsViewModel = detailsViewModel,
+                                            modifier = Modifier.width(circleSize),
+                                        )
+                                    }
+                                    repeat((2 - topQuad.take(2).size).coerceAtLeast(0)) {
+                                        Spacer(Modifier.width(circleSize))
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    topQuad.drop(2).take(2).forEach { tile ->
+                                        ZeroOneControlCenterTile(
+                                            tile = tile,
+                                            spec = spec,
+                                            tileSize = circleSize,
+                                            showLabel = false,
+                                            detailsViewModel = detailsViewModel,
+                                            modifier = Modifier.width(circleSize),
+                                        )
+                                    }
+                                    repeat((2 - topQuad.drop(2).take(2).size).coerceAtLeast(0)) {
+                                        Spacer(Modifier.width(circleSize))
+                                    }
+                                }
                             }
-                            repeat(4 - rowTiles.size) { Spacer(Modifier.width(circleSize)) }
+
+                            ZeroOneNothingDeviceWidgetCard(
+                                btTile = btTile,
+                                spec = spec,
+                                detailsViewModel = detailsViewModel,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+
+                        // Row 3: 2-wide 3-Way Ringer Pill + 2 circular tiles
+                        if (showRingerModule || row3Right.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(circleSize),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (showRingerModule) {
+                                    ZeroOneRingerModePill(
+                                        spec = spec,
+                                        height = circleSize,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    row3Right.forEach { tile ->
+                                        ZeroOneControlCenterTile(
+                                            tile = tile,
+                                            spec = spec,
+                                            tileSize = circleSize,
+                                            showLabel = false,
+                                            detailsViewModel = detailsViewModel,
+                                            modifier = Modifier.width(circleSize),
+                                        )
+                                    }
+                                    repeat((2 - row3Right.size).coerceAtLeast(0)) {
+                                        Spacer(Modifier.width(circleSize))
+                                    }
+                                }
+                            }
+                        }
+
+                        // Row 4: 2-wide Pill Tile + 2 circular tiles
+                        if (row4Wide != null || row4Right.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(circleSize),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (row4Wide != null) {
+                                    ZeroOneSecondaryWidePill(
+                                        tile = row4Wide,
+                                        spec = spec,
+                                        detailsViewModel = detailsViewModel,
+                                        height = circleSize,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    row4Right.forEach { tile ->
+                                        ZeroOneControlCenterTile(
+                                            tile = tile,
+                                            spec = spec,
+                                            tileSize = circleSize,
+                                            showLabel = false,
+                                            detailsViewModel = detailsViewModel,
+                                            modifier = Modifier.width(circleSize),
+                                        )
+                                    }
+                                    repeat((2 - row4Right.size).coerceAtLeast(0)) {
+                                        Spacer(Modifier.width(circleSize))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val pageTiles = extraPages.getOrElse(pageIndex - 1) { emptyList() }
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        pageTiles.chunked(4).forEach { rowTiles ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(circleSize),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                rowTiles.forEach { tile ->
+                                    ZeroOneControlCenterTile(
+                                        tile = tile,
+                                        spec = spec,
+                                        tileSize = circleSize,
+                                        showLabel = false,
+                                        detailsViewModel = detailsViewModel,
+                                        modifier = Modifier.width(circleSize),
+                                    )
+                                }
+                                repeat((4 - rowTiles.size).coerceAtLeast(0)) {
+                                    Spacer(Modifier.width(circleSize))
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 5. Horizontal Brightness Capsule Slider (Nothing OS signature)
+        // 2. Nothing OS Compact Pager Dots (centered) + Edit Pencil Icon (right)
+        if (pageCount > 1 || showEditButton) {
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .height(24.dp)
+                        .dualShadePart(rank = 2.0f, key = "zo_nothing_dots"),
+            ) {
+                if (pageCount > 1) {
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        for (i in 0 until pageCount) {
+                            val selected = i == pagerState.currentPage
+                            Box(
+                                modifier =
+                                    Modifier.size(if (selected) 6.dp else 4.5.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) spec.footerDotActive
+                                            else spec.footerDotInactive
+                                        )
+                                        .clickable {
+                                            scope.launch { pagerState.animateScrollToPage(i) }
+                                        }
+                            )
+                        }
+                    }
+                }
+                if (showEditButton) {
+                    Box(
+                        modifier =
+                            Modifier.align(Alignment.CenterEnd)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    onEditClick()
+                                }
+                                .semantics {
+                                    contentDescription = "Edit tiles"
+                                    role = Role.Button
+                                },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = null,
+                            tint = spec.footerIconTint.copy(alpha = 0.85f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Horizontal Brightness Capsule Slider (Nothing OS signature)
         if (showSlidersModule && containerViewModel.isBrightnessSliderVisible) {
             ZeroOneHorizontalBrightnessSlider(
                 viewModel = containerViewModel.brightnessSliderViewModel,
@@ -3038,7 +3210,7 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
             )
         }
 
-        // 6. Full-Width Media Player Card at the Bottom (Nothing OS Image 6)
+        // 4. Full-Width Media Player Card at the Bottom (Nothing OS 3.0)
         if (showMediaModule) {
             ZeroOneBentoMediaCard(
                 spec = spec,
@@ -3051,7 +3223,7 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
                 qsExpansion = qsExpansion,
                 modifier =
                     Modifier.fillMaxWidth()
-                        .height(148.dp)
+                        .height(142.dp)
                         .dualShadePart(rank = 3.2f, key = "zo_nothing_media"),
             )
         }
@@ -3111,20 +3283,23 @@ private fun ZeroOneNothingDeviceWidgetCard(
             else -> "Off"
         }
 
-    val expandableController = rememberExpandableController(color = { spec.mediaCardBg }, shape = shape)
+    val cardBg by animateColorAsState(
+        if (isActive) spec.tileActiveBg else spec.tileInactiveBg,
+        tween(180),
+        label = "NothingDeviceCardBg",
+    )
+    val cardInk = if (isActive) spec.tileActiveIcon else spec.tileInactiveIcon
+    val expandableController = rememberExpandableController(color = { cardBg }, shape = shape)
     Expandable(
         controller = expandableController,
         modifier =
             modifier
                 .dualShadeControlGesture()
                 .clip(shape)
-                .background(spec.mediaCardBg, shape)
-                .thenIf(spec.mediaCardBorder != null) {
-                    Modifier.border(spec.mediaCardBorder!!.width, spec.mediaCardBorder.brush, shape)
-                },
+                .background(cardBg, shape),
         useModifierBasedImplementation = true,
     ) { exp ->
-        Column(
+        Box(
             modifier =
                 Modifier.fillMaxSize()
                     .combinedClickable(
@@ -3161,53 +3336,66 @@ private fun ZeroOneNothingDeviceWidgetCard(
                         },
                     )
                     .padding(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Box(
-                modifier =
-                    Modifier.size(56.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isActive) Color(0xFFD71920).copy(alpha = 0.22f)
-                            else Color.White.copy(alpha = 0.08f)
-                        ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = safePainterResource(R.drawable.ic_bluetooth_connected),
-                    contentDescription = null,
-                    tint = if (isActive) Color.White else Color.White.copy(alpha = 0.56f),
-                    modifier = Modifier.size(28.dp),
-                )
-            }
+            // Subtle Nothing OS 3-dot vertical carousel cue on right edge
             Column(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                BasicText(
-                    text = title,
-                    style =
-                        TextStyle(
-                            color = spec.mediaContentPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                        ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                BasicText(
-                    text = subtitle,
-                    style =
-                        TextStyle(
-                            color = spec.mediaContentSecondary,
-                            fontSize = 11.sp,
-                            textAlign = TextAlign.Center,
-                        ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Box(Modifier.size(3.5.dp).clip(CircleShape).background(cardInk.copy(alpha = 0.85f)))
+                Box(Modifier.size(3.dp).clip(CircleShape).background(cardInk.copy(alpha = 0.30f)))
+                Box(Modifier.size(3.dp).clip(CircleShape).background(cardInk.copy(alpha = 0.30f)))
+            }
+
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Box(
+                    modifier = Modifier.size(56.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter =
+                            safePainterResource(
+                                if (connectedDeviceName != null) R.drawable.ic_headset
+                                else R.drawable.ic_bluetooth_connected
+                            ),
+                        contentDescription = null,
+                        tint = if (isActive) cardInk else cardInk.copy(alpha = 0.56f),
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    BasicText(
+                        text = title,
+                        style =
+                            TextStyle(
+                                color = cardInk,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                            ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    BasicText(
+                        text = subtitle,
+                        style =
+                            TextStyle(
+                                color = cardInk.copy(alpha = 0.62f),
+                                fontSize = 10.5.sp,
+                                textAlign = TextAlign.Center,
+                            ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
