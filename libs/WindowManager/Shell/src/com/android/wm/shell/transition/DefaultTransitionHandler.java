@@ -334,7 +334,8 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
                     ? buildAppOpenAnimation(style, enter)
                     : buildAppCloseAnimation(style, enter);
         }
-        if (isActivity && mActivityAnim > 0) {
+        if (mActivityAnim > 0 && (isActivity || type == TRANSIT_OPEN || type == TRANSIT_CLOSE
+                || type == TRANSIT_TO_FRONT || type == TRANSIT_TO_BACK)) {
             return buildActivityAnimation(mActivityAnim, isOpeningType, enter);
         }
         return null;
@@ -1328,6 +1329,7 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
                 ? mRotator.getEndBoundsInStartRotation(change)
                 : change.getEndAbsBounds();
 
+        boolean usedZeroOneCustom = false;
         if (info.isKeyguardGoingAway()) {
             a = mTransitionAnimation.loadKeyguardExitAnimation(flags,
                     (changeFlags & FLAG_SHOW_WALLPAPER) != 0);
@@ -1372,7 +1374,9 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
             a = loadZeroOneCustomAnimation(
                     type, isTask, change.getActivityComponent() != null,
                     isOpeningType, enter, isDreamTransition);
-            if (a == null) {
+            if (a != null) {
+                usedZeroOneCustom = true;
+            } else {
                 a = loadAttributeAnimation(
                         type, info, change, wallpaperTransit, mTransitionAnimation,
                         isDreamTransition);
@@ -1387,7 +1391,8 @@ public class DefaultTransitionHandler implements Transitions.TransitionHandler {
                         endBounds.width(), endBounds.height());
             }
             final AnimationPreset preset = mAnimationPreset;
-            if (preset != null
+            if (!usedZeroOneCustom
+                    && preset != null
                     && !info.isKeyguardGoingAway()
                     && type != TRANSIT_KEYGUARD_UNOCCLUDE
                     && !isDreamTransition) {

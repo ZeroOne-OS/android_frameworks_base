@@ -626,6 +626,13 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
     @ViewDebug.ExportedProperty(category = "layout")
     private int mChildCountWithTransientState = 0;
 
+    // ZeroOne RR8-style scrolling animation state for RecyclerView containers
+    private static int sZeroOneScrollAnimMode = 0;
+    private static int sZeroOneScrollAnimInterp = 0;
+    private static long sZeroOneScrollAnimCheckMs = 0L;
+    private byte mZeroOneRecyclerFlag = -1; // -1=unknown, 0=no, 1=RecyclerView
+    private long mZeroOneScrollActiveUntilMs = 0L;
+
     /**
      * Currently registered axes for nested scrolling. Flag set consisting of
      * {@link #SCROLL_AXIS_HORIZONTAL} {@link #SCROLL_AXIS_VERTICAL} or {@link #SCROLL_AXIS_NONE}
@@ -2768,6 +2775,14 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
         if (onFilterTouchEventForSecurity(ev)) {
             final int action = ev.getAction();
             final int actionMasked = action & MotionEvent.ACTION_MASK;
+            if ((actionMasked == MotionEvent.ACTION_MOVE || actionMasked == MotionEvent.ACTION_UP)
+                    && isZeroOneRecyclerView()) {
+                final long now = android.os.SystemClock.uptimeMillis();
+                final long until = now + (actionMasked == MotionEvent.ACTION_UP ? 850L : 450L);
+                if (until > mZeroOneScrollActiveUntilMs) {
+                    mZeroOneScrollActiveUntilMs = until;
+                }
+            }
 
             // Handle an initial down.
             if (actionMasked == MotionEvent.ACTION_DOWN) {
@@ -5503,6 +5518,8 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
             notifyChildOfDragStart(child);
         }
 
+        maybeAnimateZeroOneScrollChild(child, index);
+
         if (child.hasDefaultFocus()) {
             // When adding a child that contains default focus, either during inflation or while
             // manually assembling the hierarchy, update the ancestor default-focus chain.
@@ -6090,6 +6107,145 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
         dispatchVisibilityAggregated(isAttachedToWindow() && getWindowVisibility() == VISIBLE
                 && isShown());
         notifySubtreeAccessibilityStateChangedIfNeeded();
+    }
+
+    @Override
+    protected boolean awakenScrollBars(int startDelay, boolean invalidate) {
+        if (isZeroOneRecyclerView()) {
+            final long until = android.os.SystemClock.uptimeMillis() + 500L;
+            if (until > mZeroOneScrollActiveUntilMs) {
+                mZeroOneScrollActiveUntilMs = until;
+            }
+        }
+        return super.awakenScrollBars(startDelay, invalidate);
+    }
+
+    private boolean isZeroOneRecyclerView() {
+        if (mZeroOneRecyclerFlag >= 0) {
+            return mZeroOneRecyclerFlag == 1;
+        }
+        byte flag = 0;
+        if (!(this instanceof android.widget.AbsListView)) {
+            Class<?> cls = getClass();
+            while (cls != null && cls != ViewGroup.class && cls != Object.class) {
+                final String name = cls.getName();
+                if (name != null && name.contains("RecyclerView")) {
+                    flag = 1;
+                    break;
+                }
+                cls = cls.getSuperclass();
+            }
+        }
+        mZeroOneRecyclerFlag = flag;
+        return flag == 1;
+    }
+
+    private void refreshZeroOneScrollAnimCache() {
+        final long now = android.os.SystemClock.uptimeMillis();
+        if (now - sZeroOneScrollAnimCheckMs < 1500L) return;
+        sZeroOneScrollAnimCheckMs = now;
+        try {
+            final android.content.ContentResolver cr = mContext.getContentResolver();
+            sZeroOneScrollAnimMode = android.provider.Settings.System.getInt(
+                    cr, android.provider.Settings.System.LISTVIEW_ANIMATION, 0);
+            sZeroOneScrollAnimInterp = android.provider.Settings.System.getInt(
+                    cr, android.provider.Settings.System.LISTVIEW_INTERPOLATOR, 0);
+        } catch (Throwable ignored) {
+            sZeroOneScrollAnimMode = 0;
+            sZeroOneScrollAnimInterp = 0;
+        }
+    }
+
+    private void maybeAnimateZeroOneScrollChild(View child, int index) {
+        if (child == null || !isZeroOneRecyclerView()) return;
+        final long now = android.os.SystemClock.uptimeMillis();
+        if (now > mZeroOneScrollActiveUntilMs) return;
+        refreshZeroOneScrollAnimCache();
+        final int mode = sZeroOneScrollAnimMode;
+        if (mode <= 0) return;
+        if (mChildrenCount < 2) return;
+        if (index != 0 && index < mChildrenCount - 1) return;
+        if (!canScrollVertically(1) && !canScrollVertically(-1)) return;
+
+        final boolean scrollingDown = (index > 0);
+        final int w = Math.max(getWidth(), 1);
+        final int h = Math.max(child.getHeight(), 140);
+        final float dir = scrollingDown ? 1f : -1f;
+        final android.view.animation.AnimationSet set =
+                new android.view.animation.AnimationSet(true);
+
+        switch (mode) {
+            case 1: // Wave (Left)
+                set.addAnimation(new android.view.animation.TranslateAnimation(-w * 0.45f, 0f, 0f, 0f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.25f, 1f));
+                break;
+            case 2: // Wave (Right)
+                set.addAnimation(new android.view.animation.TranslateAnimation(w * 0.45f, 0f, 0f, 0f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.25f, 1f));
+                break;
+            case 3: // Scale
+                set.addAnimation(new android.view.animation.ScaleAnimation(
+                        0.72f, 1f, 0.72f, 1f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.2f, 1f));
+                break;
+            case 4: // Alpha
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.0f, 1f));
+                break;
+            case 5: // Stack (Top)
+                set.addAnimation(new android.view.animation.TranslateAnimation(0f, 0f, -h * 1.15f, 0f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.3f, 1f));
+                break;
+            case 6: // Stack (Bottom)
+                set.addAnimation(new android.view.animation.TranslateAnimation(0f, 0f, h * 1.15f, 0f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.3f, 1f));
+                break;
+            case 7: // Unfold
+                set.addAnimation(new android.view.animation.ScaleAnimation(
+                        1f, 1f, 0.25f, 1f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, scrollingDown ? 0f : 1f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.2f, 1f));
+                break;
+            case 8: // Fold
+                set.addAnimation(new android.view.animation.ScaleAnimation(
+                        0.45f, 1f, 1.15f, 1f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.2f, 1f));
+                break;
+            case 9: // Translate (Left)
+                set.addAnimation(new android.view.animation.TranslateAnimation(-w, 0f, 0f, 0f));
+                break;
+            case 10: // Translate (Right)
+                set.addAnimation(new android.view.animation.TranslateAnimation(w, 0f, 0f, 0f));
+                break;
+            default: // 11: Rotate
+                set.addAnimation(new android.view.animation.RotateAnimation(
+                        dir * 12f, 0f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f));
+                set.addAnimation(new android.view.animation.TranslateAnimation(0f, 0f, dir * h * 0.4f, 0f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.3f, 1f));
+                break;
+        }
+
+        set.setDuration(360L);
+        final android.view.animation.Interpolator interp;
+        switch (sZeroOneScrollAnimInterp) {
+            case 1: interp = new android.view.animation.AccelerateInterpolator(); break;
+            case 2: interp = new android.view.animation.DecelerateInterpolator(); break;
+            case 3: interp = new android.view.animation.AccelerateDecelerateInterpolator(); break;
+            case 4: interp = new android.view.animation.AnticipateInterpolator(); break;
+            case 5: interp = new android.view.animation.OvershootInterpolator(); break;
+            case 6: interp = new android.view.animation.AnticipateOvershootInterpolator(); break;
+            case 7: interp = new android.view.animation.BounceInterpolator(); break;
+            default: interp = new android.view.animation.DecelerateInterpolator(1.5f); break;
+        }
+        set.setInterpolator(interp);
+        child.clearAnimation();
+        child.startAnimation(set);
     }
 
     /**

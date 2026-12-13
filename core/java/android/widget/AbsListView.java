@@ -2616,7 +2616,9 @@ public abstract class AbsListView extends AdapterView<ListAdapter> implements Te
     }
 
     private void applyZeroOneScrollAnimation(View child, int position) {
-        if (child == null || mZeroOneListAnimMode <= 0) return;
+        if (child == null) return;
+        refreshZeroOneScrollAnimPrefs();
+        if (mZeroOneListAnimMode <= 0) return;
         if (mTouchMode != TOUCH_MODE_SCROLL && mTouchMode != TOUCH_MODE_FLING
                 && mTouchMode != TOUCH_MODE_OVERSCROLL && mTouchMode != TOUCH_MODE_OVERFLING) {
             mZeroOneLastAnimPos = position;

@@ -449,10 +449,11 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     // Screen-off & screen-on animations (0..11)
     private int mScreenOffAnimation;
     private int mScreenOnAnimation;
+    private boolean mPendingScreenOnAnimation;
     static final int SCREEN_OFF_FADE = 0;
     static final int SCREEN_OFF_CRT = 1;
     static final int SCREEN_OFF_SCALE = 2;
-    private static final int COLOR_FADE_ON_ANIMATION_DURATION_MILLIS = 320;
+    private static final int COLOR_FADE_ON_ANIMATION_DURATION_MILLIS = 420;
 
     // True if this DisplayPowerController has been stopped and should no longer be running.
     private boolean mStopped;
@@ -992,9 +993,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
 
     private int getScreenAnimationModeForDisplayState(int displayState) {
         if (displayState == Display.STATE_ON) {
-            return mScreenOnAnimation > 0
-                    ? ScreenStateAnimator.MODE_WARM_UP
-                    : ScreenStateAnimator.MODE_FADE;
+            return ScreenStateAnimator.MODE_FADE;
         }
         return mScreenOffAnimation == SCREEN_OFF_FADE
                 ? ScreenStateAnimator.MODE_FADE
@@ -2409,12 +2408,20 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
             // Want screen on.  The contents of the screen may not yet
             // be visible if the color fade has not been dismissed because
             // its last frame of animation is solid black.
-            final boolean wasOffOrDoze = mPowerState.getScreenState() != Display.STATE_ON;
-            if (!setScreenState(Display.STATE_ON, reason)) {
-                return; // screen on blocked
+            // Latch pending screen-on reveal across setScreenState() calls because the first
+            // call updates mPowerState's screenState to STATE_ON and returns false while
+            // Keyguard/WM blocks screen-on until drawn.
+            if ((mColorFadeOnAnimator == null || !mColorFadeOnAnimator.isStarted())
+                    && (mPowerState.getScreenState() != Display.STATE_ON
+                            || mPowerState.getColorFadeLevel() < 0.99f)) {
+                mPendingScreenOnAnimation = true;
             }
-            if (mColorFadeEnabled && wasOffOrDoze && mScreenOnAnimation > 0
+            if (!setScreenState(Display.STATE_ON, reason)) {
+                return; // screen on blocked — keep mPendingScreenOnAnimation latched
+            }
+            if (mColorFadeEnabled && mPendingScreenOnAnimation && mScreenOnAnimation > 0
                     && mColorFadeOnAnimator != null) {
+                mPendingScreenOnAnimation = false;
                 if (!mColorFadeOnAnimator.isStarted()) {
                     mPowerState.dismissColorFade();
                     if (mPowerState.prepareColorFade(mContext, ScreenStateAnimator.MODE_WARM_UP)) {
@@ -2426,6 +2433,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                     }
                 }
             } else if (mColorFadeOnAnimator == null || !mColorFadeOnAnimator.isStarted()) {
+                mPendingScreenOnAnimation = false;
                 mPowerState.setColorFadeLevel(1.0f);
                 mPowerState.dismissColorFade();
             }

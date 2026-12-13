@@ -175,8 +175,6 @@ final class ColorFade implements ScreenStateAnimator {
 
         if (mode == MODE_COOL_DOWN && mScreenOffStyle == 0) {
             mode = MODE_FADE;
-        } else if (mode == MODE_WARM_UP && mScreenOnStyle <= 1) {
-            mode = MODE_FADE;
         }
         mMode = mode;
 
@@ -242,6 +240,9 @@ final class ColorFade implements ScreenStateAnimator {
             mCreatedResources = true;
             mLastWasProtectedContent = false;
             mLastWasWideColor = isWideColor;
+            // Synchronously render frame 0 (fully opaque black mask) so there is zero flash
+            // before the reveal animator steps 0.0 -> 1.0.
+            draw(0.0f);
             return true;
         }
 
