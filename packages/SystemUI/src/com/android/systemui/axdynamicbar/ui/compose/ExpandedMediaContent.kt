@@ -19,9 +19,13 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.tween
@@ -176,6 +180,91 @@ private val AccordPreviewTransportTouchDp = 48.dp
 
 private val AccordPreviewSideIconDp = 26.dp
 private val AccordPreviewMainIconDp = 24.dp
+
+/**
+ * M3 Expressive wavy seekbar: draws an animated sine wave along the elapsed portion while
+ * playing, flattening cleanly into a crisp line when paused, with a pill-shaped scrub thumb.
+ */
+@Composable
+private fun ExpressiveWavySeekBarView(
+    displayFraction: Float,
+    accent: Color,
+    isPlaying: Boolean,
+    isScrubbing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val amplitude by animateFloatAsState(
+        targetValue = if (isPlaying && !isScrubbing) 1f else 0f,
+        animationSpec = tween(260),
+        label = "wavy_amp",
+    )
+    val infinite = rememberInfiniteTransition(label = "wavy_phase")
+    val phase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * kotlin.math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wavy_phase_val",
+    )
+    val strokeHeight by animateDpAsState(
+        targetValue = if (isScrubbing) 4.dp else 3.dp,
+        animationSpec = AccordSeekEmphasizeSpringDp,
+        label = "wavy_stroke",
+    )
+    Canvas(modifier = modifier.height(CinematicSeekGestureHeightDp)) {
+        val midY = size.height / 2f
+        val thumbX = (size.width * displayFraction.coerceIn(0f, 1f))
+        val strokePx = strokeHeight.toPx()
+        val maxAmpPx = 3.2.dp.toPx() * amplitude
+        val wavelengthPx = 22.dp.toPx()
+
+        // Remaining flat track
+        if (thumbX < size.width) {
+            drawLine(
+                color = Color.White.copy(alpha = 0.24f),
+                start = Offset(thumbX, midY),
+                end = Offset(size.width, midY),
+                strokeWidth = strokePx,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+        }
+
+        // Elapsed wavy track
+        if (thumbX > 1f) {
+            val path = androidx.compose.ui.graphics.Path()
+            val stepPx = 3f
+            var x = 0f
+            while (x <= thumbX) {
+                val edgeTaper = ((thumbX - x) / (10.dp.toPx())).coerceIn(0f, 1f)
+                val y = midY + kotlin.math.sin((x / wavelengthPx) * 2.0 * kotlin.math.PI - phase).toFloat() * maxAmpPx * edgeTaper
+                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+                x += stepPx
+            }
+            path.lineTo(thumbX, midY)
+            drawPath(
+                path = path,
+                color = accent.copy(alpha = if (isPlaying || isScrubbing) 0.96f else 0.65f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = strokePx,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                ),
+            )
+        }
+
+        // Expressive vertical pill thumb
+        val thumbW = (if (isScrubbing) 4.5.dp else 3.5.dp).toPx()
+        val thumbH = (if (isScrubbing) 16.dp else 13.dp).toPx()
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset((thumbX - thumbW / 2f).coerceIn(0f, size.width - thumbW), midY - thumbH / 2f),
+            size = Size(thumbW, thumbH),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbW / 2f, thumbW / 2f),
+        )
+    }
+}
 
 /**
  * Thin progress line echoing Accord full-player `OverlaySlider` (without vendoring Cupertino):
@@ -1891,10 +1980,19 @@ private fun MediaSeekBar(
                             .mediaSeekBarGestures(),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val expressiveMedia = LocalExpressiveMedia.current
                     if (isLiquidAcrylic) {
                         MediaCometSeekBarView(
                             displayFraction = displayFraction,
                             accent = accent,
+                            isScrubbing = isScrubbing || seekPointerDown,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else if (expressiveMedia) {
+                        ExpressiveWavySeekBarView(
+                            displayFraction = displayFraction,
+                            accent = Color.White,
+                            isPlaying = isPlaying,
                             isScrubbing = isScrubbing || seekPointerDown,
                             modifier = Modifier.fillMaxWidth(),
                         )

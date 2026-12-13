@@ -34,6 +34,14 @@ class AxDynamicBarSettings @Inject constructor(
         const val KEY_THEME = "ax_dynamic_bar_theme"
         const val KEY_EXCLUDED_APPS = "ax_dynamic_bar_excluded_apps"
         const val KEY_ALERT_TIMEOUT = "ax_dynamic_bar_alert_timeout"
+        const val KEY_NOTIF_ALERT_STYLE = "ax_dynamic_bar_notif_style"
+        const val KEY_OPEN_ANIM_STYLE = "ax_dynamic_bar_open_anim"
+        const val KEY_MEDIA_PILL_GESTURES = "ax_dynamic_bar_media_gestures"
+        const val KEY_TORCH_SWIPE_DIM = "ax_dynamic_bar_torch_swipe"
+        const val KEY_EXPRESSIVE_MEDIA = "ax_dynamic_bar_expressive_media"
+        const val KEY_ALERT_CORNER_RADIUS = "ax_dynamic_bar_alert_corner_dp"
+        const val KEY_ALERT_SHOW_ACTIONS = "ax_dynamic_bar_alert_show_actions"
+        const val KEY_ALERT_SHOW_APP_NAME = "ax_dynamic_bar_alert_show_app_name"
         const val DEFAULT_ALERT_TIMEOUT_MS = 4500L
         const val MIN_ALERT_TIMEOUT_MS = 2000L
         const val MAX_ALERT_TIMEOUT_MS = 10000L
@@ -84,6 +92,30 @@ class AxDynamicBarSettings @Inject constructor(
 
     private val _alertDurationMs = MutableStateFlow(DEFAULT_ALERT_TIMEOUT_MS)
     val alertDurationMs: StateFlow<Long> = _alertDurationMs.asStateFlow()
+
+    private val _notifAlertStyle = MutableStateFlow(0)
+    val notifAlertStyle: StateFlow<Int> = _notifAlertStyle.asStateFlow()
+
+    private val _openAnimStyle = MutableStateFlow(0)
+    val openAnimStyle: StateFlow<Int> = _openAnimStyle.asStateFlow()
+
+    private val _mediaPillGestures = MutableStateFlow(true)
+    val mediaPillGestures: StateFlow<Boolean> = _mediaPillGestures.asStateFlow()
+
+    private val _torchSwipeDim = MutableStateFlow(true)
+    val torchSwipeDim: StateFlow<Boolean> = _torchSwipeDim.asStateFlow()
+
+    private val _expressiveMedia = MutableStateFlow(true)
+    val expressiveMedia: StateFlow<Boolean> = _expressiveMedia.asStateFlow()
+
+    private val _alertCornerRadiusDp = MutableStateFlow(-1)
+    val alertCornerRadiusDp: StateFlow<Int> = _alertCornerRadiusDp.asStateFlow()
+
+    private val _alertShowActions = MutableStateFlow(true)
+    val alertShowActions: StateFlow<Boolean> = _alertShowActions.asStateFlow()
+
+    private val _alertShowAppName = MutableStateFlow(true)
+    val alertShowAppName: StateFlow<Boolean> = _alertShowAppName.asStateFlow()
 
     private val _areLyricsShowingOnLockscreen = MutableStateFlow(false)
     val areLyricsShowingOnLockscreen: StateFlow<Boolean> = _areLyricsShowingOnLockscreen.asStateFlow()
@@ -175,6 +207,23 @@ class AxDynamicBarSettings @Inject constructor(
             settingsObserver,
             UserHandle.USER_ALL,
         )
+        listOf(
+            KEY_NOTIF_ALERT_STYLE,
+            KEY_OPEN_ANIM_STYLE,
+            KEY_MEDIA_PILL_GESTURES,
+            KEY_TORCH_SWIPE_DIM,
+            KEY_EXPRESSIVE_MEDIA,
+            KEY_ALERT_CORNER_RADIUS,
+            KEY_ALERT_SHOW_ACTIONS,
+            KEY_ALERT_SHOW_APP_NAME,
+        ).forEach { key ->
+            secureSettings.registerContentObserverForUserSync(
+                key,
+                false,
+                settingsObserver,
+                UserHandle.USER_ALL,
+            )
+        }
         systemSettings.registerContentObserverForUserSync(
             Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND,
             false,
@@ -267,6 +316,24 @@ class AxDynamicBarSettings @Inject constructor(
                 UserHandle.USER_CURRENT,
             ).toLong().coerceIn(MIN_ALERT_TIMEOUT_MS, MAX_ALERT_TIMEOUT_MS)
         _alertDurationMs.value = timeoutMs
+
+        _notifAlertStyle.value =
+            secureSettings.getIntForUser(KEY_NOTIF_ALERT_STYLE, 0, UserHandle.USER_CURRENT).coerceIn(0, 4)
+        _openAnimStyle.value =
+            secureSettings.getIntForUser(KEY_OPEN_ANIM_STYLE, 0, UserHandle.USER_CURRENT).coerceIn(0, 2)
+        _mediaPillGestures.value =
+            secureSettings.getIntForUser(KEY_MEDIA_PILL_GESTURES, 1, UserHandle.USER_CURRENT) == 1
+        _torchSwipeDim.value =
+            secureSettings.getIntForUser(KEY_TORCH_SWIPE_DIM, 1, UserHandle.USER_CURRENT) == 1
+        _expressiveMedia.value =
+            secureSettings.getIntForUser(KEY_EXPRESSIVE_MEDIA, 1, UserHandle.USER_CURRENT) == 1
+        val cornerRaw =
+            secureSettings.getIntForUser(KEY_ALERT_CORNER_RADIUS, -1, UserHandle.USER_CURRENT)
+        _alertCornerRadiusDp.value = if (cornerRaw < 0) -1 else cornerRaw.coerceIn(8, 36)
+        _alertShowActions.value =
+            secureSettings.getIntForUser(KEY_ALERT_SHOW_ACTIONS, 1, UserHandle.USER_CURRENT) == 1
+        _alertShowAppName.value =
+            secureSettings.getIntForUser(KEY_ALERT_SHOW_APP_NAME, 1, UserHandle.USER_CURRENT) == 1
     }
 
     fun isPackageExcluded(packageName: String?): Boolean =

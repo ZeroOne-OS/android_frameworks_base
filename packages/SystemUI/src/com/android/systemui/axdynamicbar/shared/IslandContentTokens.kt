@@ -211,6 +211,40 @@ enum class DynamicIslandTheme(val id: Int) {
 
 internal val LocalIslandTheme = compositionLocalOf { DynamicIslandTheme.OBSIDIAN }
 
+internal val LocalExpressiveMedia = compositionLocalOf { true }
+
+/**
+ * Selectable notification / heads-up alert presentation variants (persisted in Secure
+ * `ax_dynamic_bar_notif_style`).
+ */
+enum class IslandNotifStyle(val id: Int) {
+    CLASSIC(0),
+    EXPRESSIVE_CARD(1),
+    LIQUID_GLASS(2),
+    MINIMAL_TICKER(3),
+    SPLIT_BUBBLE(4);
+
+    companion object {
+        fun fromId(id: Int): IslandNotifStyle =
+            entries.firstOrNull { it.id == id } ?: CLASSIC
+    }
+}
+
+/**
+ * Selectable open animation style for the expanded island and heads-up alert overlay
+ * (persisted in Secure `ax_dynamic_bar_open_anim`).
+ */
+enum class IslandOpenAnimStyle(val id: Int) {
+    MORPH(0),
+    LIQUID_DROP(1),
+    SOFT_BOUNCE(2);
+
+    companion object {
+        fun fromId(id: Int): IslandOpenAnimStyle =
+            entries.firstOrNull { it.id == id } ?: MORPH
+    }
+}
+
 /**
  * Observes `Settings.Secure.ax_dynamic_bar_theme` live so centered Dynamic Island surfaces
  * (`StatusBarDynamicIslandChip` and `StatusBarPopup`) react instantly to theme switches.
@@ -1216,6 +1250,7 @@ internal fun chipProgressFor(event: IslandEvent, includeMediaProgress: Boolean =
             else event.progress.coerceIn(0f, 1f)
         is IslandEvent.PromotedOngoing ->
             if (event.progress >= 0f) event.progress.coerceIn(0f, 1f) else null
+        is IslandEvent.Trip -> ((event.stage + 1).toFloat() / 4f).coerceIn(0.25f, 1f)
         is IslandEvent.Notification ->
             if (event.progress >= 0)
                 (event.progress.toFloat() / event.progressMax).coerceIn(0f, 1f)

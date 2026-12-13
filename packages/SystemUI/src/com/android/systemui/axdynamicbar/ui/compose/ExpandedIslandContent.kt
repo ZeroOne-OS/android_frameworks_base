@@ -317,6 +317,13 @@ private fun obsidianAuraFor(event: IslandEvent): Color =
         is IslandEvent.AudioRecording -> ObsidianCrimson
         is IslandEvent.Timer -> ObsidianSky
         is IslandEvent.Stopwatch -> ObsidianEmerald
+        is IslandEvent.Trip -> when (event.type) {
+            IslandEvent.TripType.RIDE -> ObsidianEmerald
+            IslandEvent.TripType.FOOD -> ObsidianAmber
+            IslandEvent.TripType.PACKAGE -> ObsidianSky
+        }
+        is IslandEvent.Otp -> ObsidianAccent
+        is IslandEvent.Privacy -> ObsidianEmerald
         else -> accentColorFor(event)
     }
 
@@ -347,6 +354,9 @@ internal fun ExpandedEventContent(
         is IslandEvent.AudioRecording -> AudioRecordingExpanded(event, interactor)
         is IslandEvent.PromotedOngoing -> PromotedOngoingExpanded(event, interactor)
         is IslandEvent.Sports -> SportsExpanded(event, interactor)
+        is IslandEvent.Trip -> TripExpanded(event, interactor)
+        is IslandEvent.Otp -> OtpExpanded(event, interactor)
+        is IslandEvent.Privacy -> PrivacyExpanded(event, interactor)
         is IslandEvent.NowPlaying -> NowPlayingExpanded(event, interactor)
         is IslandEvent.Media -> MediaExpanded(event, interactor)
         is IslandEvent.Bluetooth -> BluetoothExpanded(event, interactor)

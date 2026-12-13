@@ -10,6 +10,9 @@ val EVENT_TYPE_IDS: Map<Class<out IslandEvent>, String> =
         IslandEvent.AudioRecording::class.java to "audio_recording",
         IslandEvent.PromotedOngoing::class.java to "promoted_ongoing",
         IslandEvent.Sports::class.java to "sports",
+        IslandEvent.Trip::class.java to "trip",
+        IslandEvent.Otp::class.java to "otp",
+        IslandEvent.Privacy::class.java to "privacy",
         IslandEvent.Media::class.java to "media",
         IslandEvent.Call::class.java to "call",
         IslandEvent.Bluetooth::class.java to "bluetooth",
@@ -58,6 +61,7 @@ interface IslandActions {
     fun setTorchLevel(level: Int)
     fun setTorchLevelTemporary(level: Int)
     fun copyToClipboard(text: String)
+    fun copySensitiveToClipboard(text: String) { copyToClipboard(text) }
     fun copyUriToClipboard(uri: Uri)
     fun openUrl(url: String)
     fun removeClipboardItem(id: Long)

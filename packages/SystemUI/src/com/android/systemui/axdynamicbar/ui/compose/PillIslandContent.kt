@@ -34,11 +34,16 @@ import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -161,6 +166,25 @@ internal fun PillEventIcon(
         is IslandEvent.Media -> MediaPillIcon(event)
         is IslandEvent.PromotedOngoing -> PromotedOngoingPillIcon(event, tint)
         is IslandEvent.Sports -> SportsPillIcon(event)
+        is IslandEvent.Trip -> {
+            val icon = when (event.type) {
+                IslandEvent.TripType.RIDE -> Icons.Filled.DirectionsCar
+                IslandEvent.TripType.FOOD -> Icons.Filled.Fastfood
+                IslandEvent.TripType.PACKAGE -> Icons.Filled.LocalShipping
+            }
+            val color = tint ?: when (event.type) {
+                IslandEvent.TripType.RIDE -> GreenAccent
+                IslandEvent.TripType.FOOD -> OrangeAccent
+                IslandEvent.TripType.PACKAGE -> BlueAccent
+            }
+            Icon(icon, null, tint = color, modifier = Modifier.size(SizeBadge))
+        }
+        is IslandEvent.Otp ->
+            Icon(Icons.Filled.Password, null, tint = tint ?: IndigoAccent, modifier = Modifier.size(SizeBadge))
+        is IslandEvent.Privacy -> {
+            val icon = if (event.camera) Icons.Filled.Videocam else Icons.Filled.Mic
+            Icon(icon, null, tint = tint ?: GreenAccent, modifier = Modifier.size(SizeBadge))
+        }
         is IslandEvent.NowPlaying -> AnimatedNowPlayingIcon(tint ?: MintAccent)
         is IslandEvent.Bluetooth ->
             event.deviceImage?.let { BluetoothArtworkIcon(it) }
@@ -1216,6 +1240,25 @@ internal fun PillEventText(
                     "${(event.level.toFloat() / event.maxLevel * 100).toInt()}%"
                 else stringResource(R.string.ax_dynamic_bar_on)
             MarqueeLabel(label, overrideColor ?: YellowAccent, modifier)
+        }
+        is IslandEvent.Trip -> {
+            val label = event.eta ?: event.plate ?: event.appName
+            val color = overrideColor ?: when (event.type) {
+                IslandEvent.TripType.RIDE -> GreenAccent
+                IslandEvent.TripType.FOOD -> OrangeAccent
+                IslandEvent.TripType.PACKAGE -> BlueAccent
+            }
+            MarqueeLabel(label, color, modifier)
+        }
+        is IslandEvent.Otp ->
+            MarqueeLabel(event.code, overrideColor ?: IndigoAccent, modifier)
+        is IslandEvent.Privacy -> {
+            val label = when {
+                event.camera && event.mic -> "Cam·Mic"
+                event.camera -> "Cam"
+                else -> "Mic"
+            }
+            MarqueeLabel(label, overrideColor ?: GreenAccent, modifier)
         }
         is IslandEvent.BiometricUnlock -> MarqueeLabel(stringResource(R.string.ax_dynamic_bar_unlocked), overrideColor ?: GreenAccent, modifier)
         is IslandEvent.KeyguardIndication -> MarqueeLabel(event.text, overrideColor ?: IndigoAccent, modifier)

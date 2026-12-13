@@ -535,6 +535,9 @@ constructor(
                     event.team1Name,
                     event.team2Name,
                 )
+            is IslandEvent.Trip -> repository.notification.clearTrip(event.sbn.key)
+            is IslandEvent.Otp -> repository.notification.clearOtp()
+            is IslandEvent.Privacy -> repository.privacy.clear()
             is IslandEvent.NowPlaying -> repository.notification.dismissNowPlaying()
             is IslandEvent.PromotedOngoing ->
                 repository.notification.clearPromotedOngoing(event.sbn.key)
@@ -760,6 +763,9 @@ constructor(
     override fun setTorchLevelTemporary(level: Int) = repository.torch.setLevelTemporary(level)
 
     override fun copyToClipboard(text: String) = repository.system.copyToClipboard(text)
+
+    override fun copySensitiveToClipboard(text: String) =
+        repository.system.copySensitiveToClipboard(text)
 
     override fun copyUriToClipboard(uri: Uri) = repository.system.copyUriToClipboard(uri)
 

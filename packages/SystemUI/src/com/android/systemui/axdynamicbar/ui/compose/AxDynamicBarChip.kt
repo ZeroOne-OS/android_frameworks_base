@@ -64,7 +64,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.graphics.drawable.Drawable
+import android.widget.Toast
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.shared.AlphaIconBg
@@ -109,6 +111,12 @@ fun AxDynamicBarChip(
     val chipStyle by viewModel.chipStyle.collectAsStateWithLifecycle()
     val islandThemeId by viewModel.islandTheme.collectAsStateWithLifecycle()
     val islandTheme = remember(islandThemeId) { DynamicIslandTheme.fromId(islandThemeId) }
+    val mediaPillGestures by viewModel.interactor.settings.mediaPillGestures.collectAsStateWithLifecycle()
+    val torchSwipeDim by viewModel.interactor.settings.torchSwipeDim.collectAsStateWithLifecycle()
+    val localContext = LocalContext.current
+    val currentState by rememberUpdatedState(state)
+    val currentMediaGestures by rememberUpdatedState(mediaPillGestures)
+    val currentTorchSwipe by rememberUpdatedState(torchSwipeDim)
 
     var toggleCount by remember { mutableIntStateOf(0) }
     
@@ -134,60 +142,100 @@ fun AxDynamicBarChip(
             .padding(start = 4.dp, end = 2.dp)
             .widthIn(
                 min = if (isCallChip) CallMinWidth else 25.dp,
-                max = if (isCallChip) 200.dp else 90.dp,
+                max = when {
+                    isCallChip -> 200.dp
+                    shownEvent is IslandEvent.Otp || shownEvent is IslandEvent.Trip -> 130.dp
+                    else -> 90.dp
+                },
             )
             .pointerInput(viewModel) {
                 awaitEachGesture {
                     val down = awaitFirstDown(pass = PointerEventPass.Initial)
-                    
+
                     val startX = down.position.x
                     val startY = down.position.y
                     var dragging = false
+                    var verticalUpTriggered = false
                     var totalDx = 0f
-                    var decided = false 
+                    var decided = false
+                    val initialEvent = currentState?.event
+                    val torchEvent = initialEvent as? IslandEvent.Torch
+                    val torchDimActive =
+                        torchEvent != null && torchEvent.supportsLevel && currentTorchSwipe
+                    val torchStartLevel = torchEvent?.level ?: 1
+                    val torchMaxLevel = (torchEvent?.maxLevel ?: 1).coerceAtLeast(1)
+                    var lastTorchLevel = torchStartLevel
+
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull() ?: break
                         if (!change.pressed) {
-                            
-                            if (dragging) {
+                            if (verticalUpTriggered) {
                                 change.consume()
-                                if (totalDx > 0) viewModel.cyclePrev()
-                                else viewModel.cycleNext()
-                            } else if (!decided) {
-
+                            } else if (dragging) {
                                 change.consume()
-                                val current = state?.event
-                                if (current is IslandEvent.AospChip) {
-                                    val expandable = currentExpandable
-                                    if (expandable == null ||
-                                        !viewModel.handleAospChipTap(current, expandable)) {
-                                        viewModel.statusBarExpansion.toggle()
-                                    }
+                                if (torchDimActive) {
+                                    viewModel.interactor.setTorchLevel(lastTorchLevel)
+                                } else if (initialEvent is IslandEvent.Media && currentMediaGestures) {
+                                    if (totalDx > 0) viewModel.interactor.skipNext()
+                                    else viewModel.interactor.skipPrev()
                                 } else {
-                                    viewModel.statusBarExpansion.toggle()
+                                    if (totalDx > 0) viewModel.cyclePrev()
+                                    else viewModel.cycleNext()
+                                }
+                            } else if (!decided) {
+                                change.consume()
+                                val current = currentState?.event
+                                when {
+                                    current is IslandEvent.Otp -> {
+                                        viewModel.interactor.copySensitiveToClipboard(current.code)
+                                        Toast.makeText(
+                                            localContext,
+                                            "Copied OTP: ${current.code}",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                        viewModel.interactor.dismissEvent(current)
+                                    }
+                                    current is IslandEvent.AospChip -> {
+                                        val expandable = currentExpandable
+                                        if (expandable == null ||
+                                            !viewModel.handleAospChipTap(current, expandable)) {
+                                            viewModel.statusBarExpansion.toggle()
+                                        }
+                                    }
+                                    else -> viewModel.statusBarExpansion.toggle()
                                 }
                             }
-                            
                             break
                         }
                         val dx = change.position.x - startX
                         val dy = change.position.y - startY
                         if (!decided && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                             if (abs(dx) >= abs(dy)) {
-                                
                                 decided = true
                                 dragging = true
                                 totalDx = dx
                                 change.consume()
+                            } else if (dy < -touchSlop && initialEvent is IslandEvent.Media && currentMediaGestures) {
+                                decided = true
+                                verticalUpTriggered = true
+                                change.consume()
+                                viewModel.interactor.togglePlayPause()
                             } else {
-                                
                                 decided = true
                                 break
                             }
                         } else if (dragging) {
                             totalDx = dx
                             change.consume()
+                            if (torchDimActive) {
+                                val deltaSteps = (dx / 36f).toInt()
+                                val nextLevel = (torchStartLevel + deltaSteps).coerceIn(1, torchMaxLevel)
+                                if (nextLevel != lastTorchLevel) {
+                                    lastTorchLevel = nextLevel
+                                    viewModel.interactor.setTorchLevelTemporary(nextLevel)
+                                }
+                            }
                         }
                     }
                 }

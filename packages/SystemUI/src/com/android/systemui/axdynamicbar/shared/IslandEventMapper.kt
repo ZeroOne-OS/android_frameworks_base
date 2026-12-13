@@ -23,12 +23,18 @@ import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeOff
@@ -95,6 +101,33 @@ internal fun eventStyleFor(event: IslandEvent): EventStyle = when (event) {
             IslandEvent.GameStatus.FINAL -> MintAccent
         },
         icon = null,
+        labelRes = R.string.ax_dynamic_bar_on,
+    )
+    is IslandEvent.Trip -> EventStyle(
+        accent = when (event.type) {
+            IslandEvent.TripType.RIDE -> GreenAccent
+            IslandEvent.TripType.FOOD -> OrangeAccent
+            IslandEvent.TripType.PACKAGE -> BlueAccent
+        },
+        icon = when (event.type) {
+            IslandEvent.TripType.RIDE -> Icons.Filled.DirectionsCar
+            IslandEvent.TripType.FOOD -> Icons.Filled.Fastfood
+            IslandEvent.TripType.PACKAGE -> Icons.Filled.LocalShipping
+        },
+        labelRes = R.string.ax_dynamic_bar_on,
+    )
+    is IslandEvent.Otp -> EventStyle(
+        accent = IndigoAccent,
+        icon = Icons.Filled.Password,
+        labelRes = R.string.ax_dynamic_bar_copied,
+    )
+    is IslandEvent.Privacy -> EventStyle(
+        accent = GreenAccent,
+        icon = when {
+            event.camera -> Icons.Filled.Videocam
+            event.mic -> Icons.Filled.Mic
+            else -> Icons.Filled.Security
+        },
         labelRes = R.string.ax_dynamic_bar_on,
     )
     is IslandEvent.Bluetooth -> EventStyle(

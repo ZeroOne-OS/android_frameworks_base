@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.PersistableBundle
 import android.os.UserHandle
@@ -553,21 +554,32 @@ constructor(
                         wasCharging = snap.isCharging
                         if (snap.isCharging && !wasChargingBefore && snap.level != null) {
                             chargingDismissed = false
+                            val isWireless = batteryController.isWirelessCharging
+                            val telemetry = readBatteryTelemetry(isWireless)
                             val event =
                                 IslandEvent.Charging(
                                     level = snap.level,
-                                    isWireless = batteryController.isWirelessCharging,
+                                    isWireless = isWireless,
                                     isPowerSave = snap.isPowerSave,
                                     timeRemaining = snap.timeEst,
+                                    wattage = telemetry.wattage,
+                                    temperatureC = telemetry.temperatureC,
+                                    speedLabel = telemetry.speedLabel,
                                 )
                             _chargingEvent.value = event
                             onChargingStarted?.invoke(event)
                         } else if (snap.isCharging && wasChargingBefore && !chargingDismissed) {
+                            val isWireless = batteryController.isWirelessCharging
+                            val telemetry = readBatteryTelemetry(isWireless)
                             _chargingEvent.value =
                                 _chargingEvent.value?.copy(
                                     level = snap.level ?: _chargingEvent.value?.level ?: 0,
+                                    isWireless = isWireless,
                                     isPowerSave = snap.isPowerSave,
                                     timeRemaining = snap.timeEst,
+                                    wattage = telemetry.wattage,
+                                    temperatureC = telemetry.temperatureC,
+                                    speedLabel = telemetry.speedLabel,
                                 )
                         } else if (!snap.isCharging && wasChargingBefore) {
                             chargingDismissed = false
@@ -722,6 +734,43 @@ constructor(
         _clipboardEvent.value = event
     }
 
+    private data class BatteryTelemetry(
+        val wattage: Float,
+        val temperatureC: Float,
+        val speedLabel: String,
+    )
+
+    private fun readBatteryTelemetry(isWireless: Boolean): BatteryTelemetry {
+        val intent = runCatching {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+        val tempC = if (tempTenths > 0) tempTenths / 10f else 0f
+        val voltageMv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val currentUa =
+            runCatching { bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0 }
+                .getOrDefault(0)
+        // Qualcomm/Xiaomi gauges may report current_now in uA (most common) or mA.
+        val absCurrentA =
+            when {
+                kotlin.math.abs(currentUa) > 10_000 -> kotlin.math.abs(currentUa) / 1_000_000f
+                else -> kotlin.math.abs(currentUa) / 1_000f
+            }
+        val voltageV = if (voltageMv > 1000) voltageMv / 1000f else voltageMv.toFloat()
+        val rawWatts = if (voltageV > 0f && absCurrentA > 0f) voltageV * absCurrentA else 0f
+        val watts = if (rawWatts in 0.5f..150f) rawWatts else 0f
+        val speed =
+            when {
+                isWireless -> "Wireless"
+                watts >= 25f -> "Super Fast"
+                watts >= 12f -> "Fast"
+                watts > 0f -> "Charging"
+                else -> ""
+            }
+        return BatteryTelemetry(wattage = watts, temperatureC = tempC, speedLabel = speed)
+    }
+
     fun copyToClipboard(text: String) {
         if (text.isEmpty()) return
         ensureClipboardUserBinding()
@@ -729,6 +778,17 @@ constructor(
         state.manager.setPrimaryClip(
             markDynamicBarSelfCopy(ClipData.newPlainText("Copied", text))
         )
+    }
+
+    fun copySensitiveToClipboard(text: String) {
+        if (text.isEmpty()) return
+        ensureClipboardUserBinding()
+        val state = clipboardUserState
+        val clip = markDynamicBarSelfCopy(ClipData.newPlainText("Verification code", text))
+        val extras = clip.description.extras ?: PersistableBundle()
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        clip.description.extras = extras
+        state.manager.setPrimaryClip(clip)
     }
 
     fun copyUriToClipboard(uri: Uri, mimeType: String = "image/*") {

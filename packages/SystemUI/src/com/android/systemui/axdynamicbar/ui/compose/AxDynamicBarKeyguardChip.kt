@@ -1062,6 +1062,21 @@ private fun KeyguardPrimaryText(event: IslandEvent, color: Color, modifier: Modi
         is IslandEvent.Sports -> MarqueeText(
             "${event.score1}-${event.score2}", color, modifier,
         )
+        is IslandEvent.Trip -> MarqueeText(
+            event.eta?.let { "${event.appName} · $it" } ?: event.title, color, modifier,
+        )
+        is IslandEvent.Otp -> MarqueeText(
+            "OTP · ${event.appName}", color, modifier,
+        )
+        is IslandEvent.Privacy -> MarqueeText(
+            when {
+                event.camera && event.mic -> "Camera & Mic"
+                event.camera -> "Camera"
+                else -> "Microphone"
+            },
+            color,
+            modifier,
+        )
         is IslandEvent.NowPlaying -> MarqueeText(
             "${event.songTitle} · ${event.artist}".trimEnd(' ', '·', ' '), color, modifier,
         )
@@ -1079,7 +1094,13 @@ private fun secondaryTextFor(event: IslandEvent): String? = when (event) {
     is IslandEvent.Hotspot,
     is IslandEvent.Vpn,
     is IslandEvent.AppSwitch -> null
-    is IslandEvent.Charging -> event.timeRemaining
+    is IslandEvent.Charging -> {
+        val watts = if (event.wattage >= 1f) "${event.wattage.toInt()}W" else null
+        listOfNotNull(watts, event.timeRemaining).joinToString(" · ").takeIf { it.isNotEmpty() }
+    }
+    is IslandEvent.Trip -> event.eta ?: event.text.takeIf { it.isNotBlank() }?.take(28)
+    is IslandEvent.Privacy -> event.apps.joinToString(", ") { it.label }.takeIf { it.isNotBlank() }
+    is IslandEvent.Otp -> null
     is IslandEvent.Bluetooth -> event.batterySummary()
     is IslandEvent.Alarm -> {
         if (event.triggerTimeMs > 0) {

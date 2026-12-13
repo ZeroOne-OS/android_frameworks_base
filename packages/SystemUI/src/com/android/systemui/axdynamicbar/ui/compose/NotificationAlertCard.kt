@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
@@ -84,6 +85,7 @@ import com.android.compose.animation.scene.SceneTransitionLayout
 import com.android.compose.animation.scene.rememberMutableSceneTransitionLayoutState
 import com.android.compose.animation.scene.transitions
 import com.android.systemui.axdynamicbar.shared.IslandActions
+import com.android.systemui.axdynamicbar.shared.IslandNotifStyle
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.shared.AlphaIconBg
 import com.android.systemui.axdynamicbar.shared.AlphaSubtle
@@ -196,6 +198,10 @@ fun NotificationAlertCard(
     interactor: IslandActions,
     onDismiss: () -> Unit,
     initiallyCompact: Boolean = false,
+    notifStyle: IslandNotifStyle = IslandNotifStyle.CLASSIC,
+    customCornerDp: Int = -1,
+    showActions: Boolean = true,
+    showAppName: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val extras = notification.sbn.notification?.extras
@@ -232,7 +238,9 @@ fun NotificationAlertCard(
     }
     val scope = rememberCoroutineScope()
 
-    val initialScene = if (initiallyCompact && !isCall) AlertCardScenes.Compact
+    val effectiveCompact =
+        !isCall && (initiallyCompact || notifStyle == IslandNotifStyle.MINIMAL_TICKER)
+    val initialScene = if (effectiveCompact) AlertCardScenes.Compact
         else AlertCardScenes.Expanded
     val stlState = rememberMutableSceneTransitionLayoutState(
         initialScene = initialScene,
@@ -241,6 +249,57 @@ fun NotificationAlertCard(
 
     DisposableEffect(Unit) {
         onDispose { interactor.onNotificationAlertInteractionEnd() }
+    }
+
+    val isDark = isSystemInDarkTheme()
+    val resolvedCornerDp =
+        if (customCornerDp >= 0) customCornerDp.dp
+        else if (notifStyle == IslandNotifStyle.MINIMAL_TICKER) 26.dp
+        else 28.dp
+    val resolvedShape =
+        if (customCornerDp >= 0 || notifStyle == IslandNotifStyle.MINIMAL_TICKER)
+            RoundedCornerShape(resolvedCornerDp)
+        else ShapeCard
+
+    val cardSurfaceModifier: Modifier = when (notifStyle) {
+        IslandNotifStyle.EXPRESSIVE_CARD -> {
+            val baseBg = if (isDark) Color(0xFF1A1922) else Color(0xFFF6F2FA)
+            val tintOverlay = accent.copy(alpha = if (isDark) 0.16f else 0.10f)
+            Modifier
+                .clip(resolvedShape)
+                .background(baseBg)
+                .background(
+                    Brush.linearGradient(
+                        listOf(tintOverlay, Color.Transparent),
+                    ),
+                )
+                .border(1.25.dp, accent.copy(alpha = if (isDark) 0.42f else 0.30f), resolvedShape)
+        }
+        IslandNotifStyle.LIQUID_GLASS -> {
+            val glassFill = if (isDark) Color(0xB8141722) else Color(0xD8F2F6FF)
+            val rimBrush = Brush.linearGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = if (isDark) 0.48f else 0.78f),
+                    0.35f to accent.copy(alpha = 0.28f),
+                    1.0f to Color.White.copy(alpha = if (isDark) 0.12f else 0.26f),
+                ),
+            )
+            Modifier
+                .clip(resolvedShape)
+                .surfaceBlur(resolvedShape, resolvedCornerDp)
+                .background(glassFill)
+                .border(1.dp, rimBrush, resolvedShape)
+        }
+        else -> {
+            if (customCornerDp >= 0) {
+                Modifier
+                    .clip(resolvedShape)
+                    .dynamicIslandSurface(accent, showShadow = isDark)
+                    .clip(resolvedShape)
+            } else {
+                Modifier.dynamicIslandSurface(accent, showShadow = isDark)
+            }
+        }
     }
 
     MagneticSwipeToDismiss(
@@ -252,6 +311,107 @@ fun NotificationAlertCard(
         allowUpDismiss = true,
     ) {
         CompositionLocalProvider(LocalObsidianIsland provides true) {
+        if (notifStyle == IslandNotifStyle.SPLIT_BUBBLE && !isCall) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .pointerInput(Unit) {
+                        detectInteractionGesture(
+                            onStart = { gesturePressed = true },
+                            onEnd = { gesturePressed = false },
+                        )
+                    },
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .dynamicIslandSurface(accent, showShadow = isDark)
+                        .border(1.5.dp, accent.copy(alpha = 0.55f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    NotifAvatar(
+                        notification = notification,
+                        accent = accent,
+                        size = 38.dp,
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f).then(cardSurfaceModifier),
+                ) {
+                    SceneTransitionLayout(state = stlState) {
+                        scene(AlertCardScenes.Compact) {
+                            CompactScene(
+                                notification = notification,
+                                accent = accent,
+                                isTicker = false,
+                                hideAvatar = true,
+                                onExpand = {
+                                    stlState.setTargetScene(AlertCardScenes.Expanded, scope)
+                                },
+                            )
+                        }
+                        scene(AlertCardScenes.Collapsed) {
+                            CardScene(
+                                notification = notification,
+                                accent = accent,
+                                expanded = false,
+                                isCall = false,
+                                initiallyCompact = effectiveCompact,
+                                hasExpandableContent = hasExpandableContent,
+                                hasTitleAndBody = hasTitleAndBody,
+                                showReply = showReply,
+                                showActions = showActions,
+                                showAppName = showAppName,
+                                hideAvatar = true,
+                                avatarSize = 40.dp,
+                                interactor = interactor,
+                                onDismiss = onDismiss,
+                                onExpandToggle = {
+                                    stlState.setTargetScene(AlertCardScenes.Expanded, scope)
+                                },
+                                onCollapseToCompact = {
+                                    stlState.setTargetScene(AlertCardScenes.Compact, scope)
+                                },
+                                onShowReply = { showReply = true },
+                                onSentReply = { showReply = false; onDismiss() },
+                                onReplyFocusChange = { replyFocused = it },
+                            )
+                        }
+                        scene(AlertCardScenes.Expanded) {
+                            CardScene(
+                                notification = notification,
+                                accent = accent,
+                                expanded = true,
+                                isCall = false,
+                                initiallyCompact = effectiveCompact,
+                                hasExpandableContent = hasExpandableContent,
+                                hasTitleAndBody = hasTitleAndBody,
+                                showReply = showReply,
+                                showActions = showActions,
+                                showAppName = showAppName,
+                                hideAvatar = true,
+                                avatarSize = 40.dp,
+                                interactor = interactor,
+                                onDismiss = onDismiss,
+                                onExpandToggle = {
+                                    val target = if (effectiveCompact) AlertCardScenes.Compact
+                                        else AlertCardScenes.Collapsed
+                                    stlState.setTargetScene(target, scope)
+                                },
+                                onCollapseToCompact = {
+                                    stlState.setTargetScene(AlertCardScenes.Compact, scope)
+                                },
+                                onShowReply = { showReply = true },
+                                onSentReply = { showReply = false; onDismiss() },
+                                onReplyFocusChange = { replyFocused = it },
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
         Column(
             modifier = Modifier.fillMaxWidth()
                 .pointerInput(Unit) {
@@ -260,13 +420,17 @@ fun NotificationAlertCard(
                         onEnd = { gesturePressed = false },
                     )
                 }
-                .dynamicIslandSurface(accent, showShadow = isSystemInDarkTheme()),
+                .then(cardSurfaceModifier),
         ) {
+            val expressiveAvatarSize =
+                if (notifStyle == IslandNotifStyle.EXPRESSIVE_CARD) 46.dp else 40.dp
             SceneTransitionLayout(state = stlState) {
                 scene(AlertCardScenes.Compact) {
                     CompactScene(
                         notification = notification,
                         accent = accent,
+                        isTicker = notifStyle == IslandNotifStyle.MINIMAL_TICKER,
+                        hideAvatar = false,
                         onExpand = {
                             stlState.setTargetScene(AlertCardScenes.Expanded, scope)
                         },
@@ -278,10 +442,14 @@ fun NotificationAlertCard(
                         accent = accent,
                         expanded = false,
                         isCall = isCall,
-                        initiallyCompact = initiallyCompact,
+                        initiallyCompact = effectiveCompact,
                         hasExpandableContent = hasExpandableContent,
                         hasTitleAndBody = hasTitleAndBody,
                         showReply = showReply,
+                        showActions = showActions,
+                        showAppName = showAppName,
+                        hideAvatar = false,
+                        avatarSize = expressiveAvatarSize,
                         interactor = interactor,
                         onDismiss = onDismiss,
                         onExpandToggle = {
@@ -301,14 +469,18 @@ fun NotificationAlertCard(
                         accent = accent,
                         expanded = true,
                         isCall = isCall,
-                        initiallyCompact = initiallyCompact,
+                        initiallyCompact = effectiveCompact,
                         hasExpandableContent = hasExpandableContent,
                         hasTitleAndBody = hasTitleAndBody,
                         showReply = showReply,
+                        showActions = showActions,
+                        showAppName = showAppName,
+                        hideAvatar = false,
+                        avatarSize = expressiveAvatarSize,
                         interactor = interactor,
                         onDismiss = onDismiss,
                         onExpandToggle = {
-                            val target = if (initiallyCompact) AlertCardScenes.Compact
+                            val target = if (effectiveCompact) AlertCardScenes.Compact
                                 else AlertCardScenes.Collapsed
                             stlState.setTargetScene(target, scope)
                         },
@@ -323,6 +495,7 @@ fun NotificationAlertCard(
             }
         }
         }
+        }
     }
 }
 
@@ -330,6 +503,8 @@ fun NotificationAlertCard(
 private fun ContentScope.CompactScene(
     notification: IslandEvent.Notification,
     accent: Color,
+    isTicker: Boolean = false,
+    hideAvatar: Boolean = false,
     onExpand: () -> Unit,
 ) {
     Surface(
@@ -339,42 +514,80 @@ private fun ContentScope.CompactScene(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(
+                    horizontal = if (isTicker) 12.dp else 14.dp,
+                    vertical = if (isTicker) 7.dp else 10.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isTicker) 8.dp else 10.dp),
         ) {
-            NotifAvatar(
-                notification = notification,
-                accent = accent,
-                size = 34.dp,
-                modifier = Modifier.element(AlertCardElements.AppIcon),
-            )
-            Column(
-                modifier = Modifier
-                    .element(AlertCardElements.CompactLabel)
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
+            if (!hideAvatar) {
+                NotifAvatar(
+                    notification = notification,
+                    accent = accent,
+                    size = if (isTicker) 26.dp else 34.dp,
+                    modifier = Modifier.element(AlertCardElements.AppIcon),
+                )
+            }
+            if (isTicker) {
                 val label = notification.senderName
                     ?: notification.title
                     ?: notification.appName
-                Text(
-                    label,
-                    color = OnCardText,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
                 val preview = notification.text ?: notification.title ?: ""
-                if (preview.isNotEmpty() && preview != label) {
+                Row(
+                    modifier = Modifier
+                        .element(AlertCardElements.CompactLabel)
+                        .weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Text(
-                        preview,
-                        color = SubtleGray,
-                        style = MaterialTheme.typography.bodySmall,
+                        label,
+                        color = ObsidianOnCard,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (preview.isNotEmpty() && preview != label) {
+                        Text(
+                            preview,
+                            color = ObsidianSecondary,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .element(AlertCardElements.CompactLabel)
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    val label = notification.senderName
+                        ?: notification.title
+                        ?: notification.appName
+                    Text(
+                        label,
+                        color = OnCardText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val preview = notification.text ?: notification.title ?: ""
+                    if (preview.isNotEmpty() && preview != label) {
+                        Text(
+                            preview,
+                            color = SubtleGray,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             ExpandChip(
@@ -398,6 +611,10 @@ private fun ContentScope.CardScene(
     hasExpandableContent: Boolean,
     hasTitleAndBody: Boolean,
     showReply: Boolean,
+    showActions: Boolean = true,
+    showAppName: Boolean = true,
+    hideAvatar: Boolean = false,
+    avatarSize: Dp = 40.dp,
     interactor: IslandActions,
     onDismiss: () -> Unit,
     onExpandToggle: () -> Unit,
@@ -432,13 +649,15 @@ private fun ContentScope.CardScene(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(modifier = Modifier.element(AlertCardElements.AppIcon)) {
-                    NotifAvatar(
-                        notification = notification,
-                        accent = accent,
-                        size = 40.dp,
-                        modifier = Modifier.element(AlertCardElements.Avatar),
-                    )
+                if (!hideAvatar) {
+                    Box(modifier = Modifier.element(AlertCardElements.AppIcon)) {
+                        NotifAvatar(
+                            notification = notification,
+                            accent = accent,
+                            size = avatarSize,
+                            modifier = Modifier.element(AlertCardElements.Avatar),
+                        )
+                    }
                 }
 
                 Column(
@@ -460,7 +679,7 @@ private fun ContentScope.CardScene(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).element(AlertCardElements.SenderName),
                         )
-                        if (appTag.isNotEmpty() && appTag != sender) {
+                        if (showAppName && appTag.isNotEmpty() && appTag != sender) {
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 appTag,
@@ -535,7 +754,7 @@ private fun ContentScope.CardScene(
         }
 
         val hasReply = notification.replyAction != null
-        val hasActions = notification.actions.isNotEmpty() || hasReply
+        val hasActions = showActions && (notification.actions.isNotEmpty() || hasReply)
         if (!isCall && !showReply && hasActions) {
             Box(
                 modifier = Modifier.fillMaxWidth()

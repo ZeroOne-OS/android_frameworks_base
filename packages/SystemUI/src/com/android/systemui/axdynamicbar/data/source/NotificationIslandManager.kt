@@ -120,6 +120,14 @@ constructor(
     private val _sportsEvents = MutableStateFlow<List<IslandEvent.Sports>>(emptyList())
     val sportsEvents: StateFlow<List<IslandEvent.Sports>> = _sportsEvents.asStateFlow()
 
+    private val _tripEvents = MutableStateFlow<List<IslandEvent.Trip>>(emptyList())
+    val tripEvents: StateFlow<List<IslandEvent.Trip>> = _tripEvents.asStateFlow()
+
+    private val _otpEvent = MutableStateFlow<IslandEvent.Otp?>(null)
+    val otpEvent: StateFlow<IslandEvent.Otp?> = _otpEvent.asStateFlow()
+
+    private val dismissedTripKeys = mutableSetOf<String>()
+
     private val _nowPlayingEvent = MutableStateFlow<IslandEvent.NowPlaying?>(null)
     val nowPlayingEvent: StateFlow<IslandEvent.NowPlaying?> = _nowPlayingEvent.asStateFlow()
 
@@ -254,6 +262,15 @@ constructor(
 
                 _sportsEvents.value =
                     _sportsEvents.value.filter { it.key != sbn.key }
+
+                dismissedTripKeys.remove(sbn.key)
+                IslandTripAndOtpParser.forgetTrip(sbn.key)
+                _tripEvents.value =
+                    _tripEvents.value.filter { it.sbn.key != sbn.key }
+
+                if (_otpEvent.value?.key == sbn.key) {
+                    _otpEvent.value = null
+                }
 
                 if (sbn.key == nowPlayingNotificationKey) {
                     nowPlayingNotificationKey = null
@@ -506,6 +523,32 @@ constructor(
                             allowHeuristicPromote
                         }
 
+                if (sbn.isOngoing && "trip" !in disabledTypes && sbn.key !in dismissedTripKeys) {
+                    val tripTitle = extras.getText("android.title") ?: ""
+                    val tripText =
+                        extras.getCharSequence("android.bigText")?.toString()?.takeIf { it.isNotEmpty() }
+                            ?: extras.getText("android.text")
+                            ?: ""
+                    val tripActions =
+                        allActions
+                            .filter { a -> a.remoteInputs.isNullOrEmpty() && a.actionIntent != null && !a.isContextual }
+                            .take(2)
+                            .mapNotNull { a -> a.title?.let { IslandEvent.NotificationAction(label = it, action = a) } }
+                    val parsedTrip =
+                        IslandTripAndOtpParser.parseTrip(
+                            sbn = sbn,
+                            title = tripTitle,
+                            text = tripText,
+                            appName = loadAppNameCached(pkg),
+                            appIcon = loadAppIconCached(pkg),
+                            actions = tripActions,
+                        )
+                    if (parsedTrip != null) {
+                        _tripEvents.update { list -> list.filter { it.sbn.key != sbn.key } + parsedTrip }
+                        return
+                    }
+                }
+
                 if (canPromoteOngoing) {
                     if (isPromotedOngoingAllowed()) handlePromotedOngoing(sbn, extras, pkg)
                     return
@@ -573,6 +616,20 @@ constructor(
 
                 val icon = loadAppIconCached(pkg)
                 val appName = loadAppNameCached(pkg)
+
+                if ("otp" !in disabledTypes) {
+                    val parsedOtp =
+                        IslandTripAndOtpParser.parseOtp(
+                            sbn = sbn,
+                            title = title,
+                            text = text,
+                            appName = appName,
+                            appIcon = icon,
+                        )
+                    if (parsedOtp != null) {
+                        _otpEvent.value = parsedOtp
+                    }
+                }
 
                 val allNotifActions = sbn.notification?.actions ?: emptyArray()
 
@@ -726,6 +783,9 @@ constructor(
         _promotedOngoingEvents.value = emptyList()
         _sportsEvents.value = emptyList()
         _nowPlayingEvent.value = null
+        _tripEvents.value = emptyList()
+        _otpEvent.value = null
+        IslandTripAndOtpParser.clearAllTrips()
         nowPlayingNotificationKey = null
         lastNowPlayingText = null
         dismissedNowPlayingText = null
@@ -795,6 +855,16 @@ constructor(
 
     fun clearCall(key: String) {
         _callEvents.value = _callEvents.value.filter { it.sbn.key != key }
+    }
+
+    fun clearTrip(key: String) {
+        dismissedTripKeys.add(key)
+        IslandTripAndOtpParser.forgetTrip(key)
+        _tripEvents.value = _tripEvents.value.filter { it.sbn.key != key }
+    }
+
+    fun clearOtp() {
+        _otpEvent.value = null
     }
 
     private fun handleTimer(

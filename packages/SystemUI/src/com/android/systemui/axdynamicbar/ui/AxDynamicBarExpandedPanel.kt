@@ -61,6 +61,9 @@ import com.android.systemui.shared.recents.utilities.Utilities
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.shared.DynamicIslandTheme
 import com.android.systemui.axdynamicbar.shared.ExpandedMaxWidth
+import com.android.systemui.axdynamicbar.shared.IslandNotifStyle
+import com.android.systemui.axdynamicbar.shared.IslandOpenAnimStyle
+import com.android.systemui.axdynamicbar.shared.LocalExpressiveMedia
 import com.android.systemui.axdynamicbar.shared.LocalIslandTheme
 import com.android.systemui.axdynamicbar.ui.compose.ExpandedIslandContent
 import com.android.systemui.axdynamicbar.ui.compose.NotificationAlertCard
@@ -349,6 +352,14 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
     val isOnKeyguard by viewModel.isOnKeyguard.collectAsStateWithLifecycle()
     val notifAlert = uiState.notificationAlert
     val compactNotifs by viewModel.interactor.settings.compactNotifications.collectAsStateWithLifecycle()
+    val notifStyleId by viewModel.interactor.settings.notifAlertStyle.collectAsStateWithLifecycle()
+    val openAnimStyleId by viewModel.interactor.settings.openAnimStyle.collectAsStateWithLifecycle()
+    val expressiveMedia by viewModel.interactor.settings.expressiveMedia.collectAsStateWithLifecycle()
+    val alertCornerDp by viewModel.interactor.settings.alertCornerRadiusDp.collectAsStateWithLifecycle()
+    val alertShowActions by viewModel.interactor.settings.alertShowActions.collectAsStateWithLifecycle()
+    val alertShowAppName by viewModel.interactor.settings.alertShowAppName.collectAsStateWithLifecycle()
+    val notifStyle = remember(notifStyleId) { IslandNotifStyle.fromId(notifStyleId) }
+    val openAnimStyle = remember(openAnimStyleId) { IslandOpenAnimStyle.fromId(openAnimStyleId) }
     val islandThemeId by viewModel.islandTheme.collectAsStateWithLifecycle()
     val islandTheme = remember(islandThemeId) { DynamicIslandTheme.fromId(islandThemeId) }
 
@@ -375,24 +386,81 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
     }
 
     val origin = TransformOrigin(0.5f, 0f)
+    val panelEnter = remember(openAnimStyle) {
+        when (openAnimStyle) {
+            IslandOpenAnimStyle.LIQUID_DROP ->
+                fadeIn(tween(80)) +
+                    slideInVertically(
+                        animationSpec = spring(dampingRatio = 0.60f, stiffness = 320f),
+                        initialOffsetY = { -it * 3 / 5 },
+                    ) +
+                    scaleIn(
+                        animationSpec = spring(dampingRatio = 0.56f, stiffness = 310f),
+                        initialScale = 0.30f,
+                        transformOrigin = origin,
+                    )
+            IslandOpenAnimStyle.SOFT_BOUNCE ->
+                fadeIn(tween(120)) +
+                    slideInVertically(
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 280f),
+                        initialOffsetY = { -it / 4 },
+                    ) +
+                    scaleIn(
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 280f),
+                        initialScale = 0.78f,
+                        transformOrigin = origin,
+                    )
+            IslandOpenAnimStyle.MORPH ->
+                fadeIn(tween(95)) +
+                    scaleIn(
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 390f),
+                        initialScale = 0.46f,
+                        transformOrigin = origin,
+                    )
+        }
+    }
+    val panelExit = remember(openAnimStyle) {
+        when (openAnimStyle) {
+            IslandOpenAnimStyle.LIQUID_DROP ->
+                fadeOut(tween(120)) +
+                    slideOutVertically(
+                        animationSpec = tween(160),
+                        targetOffsetY = { -it / 2 },
+                    ) +
+                    scaleOut(
+                        animationSpec = tween(160),
+                        targetScale = 0.36f,
+                        transformOrigin = origin,
+                    )
+            IslandOpenAnimStyle.SOFT_BOUNCE ->
+                fadeOut(tween(130)) +
+                    slideOutVertically(
+                        animationSpec = tween(150),
+                        targetOffsetY = { -it / 5 },
+                    ) +
+                    scaleOut(
+                        animationSpec = tween(150),
+                        targetScale = 0.82f,
+                        transformOrigin = origin,
+                    )
+            IslandOpenAnimStyle.MORPH ->
+                fadeOut(tween(130)) +
+                    scaleOut(
+                        animationSpec = tween(160),
+                        targetScale = 0.52f,
+                        transformOrigin = origin,
+                    )
+        }
+    }
 
-    CompositionLocalProvider(LocalIslandTheme provides islandTheme) {
+    CompositionLocalProvider(
+        LocalIslandTheme provides islandTheme,
+        LocalExpressiveMedia provides expressiveMedia,
+    ) {
     AnimatedVisibility(
         visibleState = expandedVisible,
-        enter =
-            fadeIn(tween(95)) +
-                scaleIn(
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 390f),
-                    initialScale = 0.46f,
-                    transformOrigin = origin,
-                ),
-        exit =
-            fadeOut(tween(130)) +
-                scaleOut(
-                    animationSpec = tween(160),
-                    targetScale = 0.52f,
-                    transformOrigin = origin,
-                ),
+        enter = panelEnter,
+        exit = panelExit,
     ) {
         
         Box(
@@ -446,20 +514,8 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
 
     AnimatedVisibility(
         visibleState = notifVisible,
-        enter =
-            fadeIn(tween(100)) +
-                scaleIn(
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 390f),
-                    initialScale = 0.50f,
-                    transformOrigin = origin,
-                ),
-        exit =
-            fadeOut(tween(130)) +
-                scaleOut(
-                    animationSpec = tween(160),
-                    targetScale = 0.56f,
-                    transformOrigin = origin,
-                ),
+        enter = panelEnter,
+        exit = panelExit,
     ) {
         Box(
             modifier = Modifier
@@ -475,6 +531,10 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
                     interactor = viewModel.interactor,
                     onDismiss = { viewModel.interactor.dismissNotificationAlert() },
                     initiallyCompact = compactNotifs,
+                    notifStyle = notifStyle,
+                    customCornerDp = alertCornerDp,
+                    showActions = alertShowActions,
+                    showAppName = alertShowAppName,
                     modifier =
                         Modifier.widthIn(max = ExpandedMaxWidth)
                             .fillMaxWidth()

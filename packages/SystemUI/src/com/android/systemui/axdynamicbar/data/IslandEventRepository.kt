@@ -7,6 +7,7 @@ import com.android.systemui.axdynamicbar.data.source.BiometricIslandManager
 import com.android.systemui.axdynamicbar.data.source.ConnectivityIslandManager
 import com.android.systemui.axdynamicbar.data.source.MediaIslandManager
 import com.android.systemui.axdynamicbar.data.source.NotificationIslandManager
+import com.android.systemui.axdynamicbar.data.source.PrivacyIslandManager
 import com.android.systemui.axdynamicbar.data.source.SystemIslandManager
 import com.android.systemui.axdynamicbar.data.source.TorchIslandManager
 import com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings
@@ -31,6 +32,7 @@ constructor(
     val appTracking: AppTrackingIslandManager,
     val torch: TorchIslandManager,
     val biometric: BiometricIslandManager,
+    val privacy: PrivacyIslandManager,
     val aospChip: AospChipIslandManager,
     private val settings: AxDynamicBarSettings,
 ) {
@@ -86,6 +88,7 @@ constructor(
             if (isTypeEnabled("app_switch")) appTracking.startListening()
             if (isTypeEnabled("torch")) torch.startListening()
             if (isTypeEnabled("biometric_unlock")) biometric.startListening()
+            if (isTypeEnabled("privacy")) privacy.startListening()
         } else {
             if (isLockscreenMediaEnabled || isLockscreenMediaLyricsEnabled) {
                 media.startListening()
@@ -107,6 +110,7 @@ constructor(
         torch.stopListening()
         appTracking.stopListening()
         biometric.stopListening()
+        privacy.stopListening()
     }
 
     fun refreshListeners() {
@@ -144,6 +148,8 @@ constructor(
             else torch.stopListening()
             if (isTypeEnabled("biometric_unlock")) biometric.startListening()
             else biometric.stopListening()
+            if (isTypeEnabled("privacy")) privacy.startListening()
+            else privacy.stopListening()
 
         } else {
             connectivity.stopListening()
@@ -151,6 +157,7 @@ constructor(
             torch.stopListening()
             appTracking.stopListening()
             biometric.stopListening()
+            privacy.stopListening()
 
             if (isLockscreenMediaEnabled || isLockscreenMediaLyricsEnabled) {
                 media.startListening()
@@ -175,12 +182,22 @@ constructor(
         val sportsGroup = notification.sportsEvents.map { sports ->
             if (!isTypeEnabled("sports")) emptyList() else sports
         }
+        val tripAndOtpGroup = combine(
+            notification.tripEvents,
+            notification.otpEvent,
+        ) { trips, otp ->
+            (if (isTypeEnabled("trip")) trips else emptyList()) +
+                listOfNotNull(otp?.takeIf { isTypeEnabled("otp") })
+        }
         val promotedGroup = combine(
             notification.promotedOngoingEvents,
             sportsGroup,
+            tripAndOtpGroup,
             settings.isDynamicIslandOngoingActive,
-        ) { promoted, sports, isDynamicIslandOngoingActive ->
-            (if (isTypeEnabled("promoted_ongoing") || isDynamicIslandOngoingActive) promoted else emptyList()) + sports
+        ) { promoted, sports, tripAndOtp, isDynamicIslandOngoingActive ->
+            (if (isTypeEnabled("promoted_ongoing") || isDynamicIslandOngoingActive) promoted else emptyList()) +
+                sports +
+                tripAndOtp
         }
         val highGroup = combine(
             notification.callEvents,
@@ -253,10 +270,12 @@ constructor(
                 lowGroupA,
                 appTracking.appSwitchEvent,
                 notification.audioRecordingEvent,
-            ) { a, appSwitch, audioRec ->
+                privacy.privacyEvent,
+            ) { a, appSwitch, audioRec, priv ->
                 a + listOfNotNull(
                     appSwitch?.takeIf { isTypeEnabled("app_switch") },
                     audioRec?.takeIf { isTypeEnabled("audio_recording") },
+                    priv?.takeIf { isTypeEnabled("privacy") },
                 )
             }
         val transientGroup = combine(midGroup, lowGroup) { mid, low -> mid + low }

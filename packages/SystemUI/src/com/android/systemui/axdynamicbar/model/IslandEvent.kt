@@ -122,6 +122,9 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val isCharging: Boolean = true,
         val isPowerSave: Boolean = false,
         val timeRemaining: String? = null,
+        val wattage: Float = 0f,
+        val temperatureC: Float = 0f,
+        val speedLabel: String = "",
     ) : IslandEvent(priority = 50, id = "charging") {
         override val behavior = EventBehavior(autoDismissMs = 3000L)
     }
@@ -197,6 +200,50 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
     }
 
     enum class GameStatus { PRE_GAME, LIVE, HALFTIME, FINAL }
+
+    enum class TripType { RIDE, FOOD, PACKAGE }
+
+    data class Trip(
+        val type: TripType,
+        val appName: String,
+        val title: String,
+        val text: String,
+        val eta: String? = null,
+        val stage: Int = 0,
+        val driver: String? = null,
+        val plate: String? = null,
+        val vehicle: String? = null,
+        val appIcon: Drawable? = null,
+        val sbn: StatusBarNotification,
+        val actions: List<NotificationAction> = emptyList(),
+    ) : IslandEvent(priority = 76, id = "trip_${sbn.key}") {
+        override fun withoutDrawables() = copy(appIcon = null)
+    }
+
+    data class Otp(
+        val code: String,
+        val sender: String,
+        val appName: String = "",
+        val appIcon: Drawable? = null,
+        val key: String,
+        val sbn: StatusBarNotification? = null,
+    ) : IslandEvent(priority = 78, id = "otp_$key") {
+        override val behavior = EventBehavior(autoDismissMs = 12_000L)
+        override fun withoutDrawables() = copy(appIcon = null)
+    }
+
+    data class PrivacyApp(
+        val packageName: String,
+        val label: String,
+        val usesCamera: Boolean,
+        val usesMic: Boolean,
+    )
+
+    data class Privacy(
+        val camera: Boolean,
+        val mic: Boolean,
+        val apps: List<PrivacyApp> = emptyList(),
+    ) : IslandEvent(priority = 38, id = "privacy")
 
     data class NowPlaying(
         val songTitle: String,
@@ -365,6 +412,8 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
                 AudioRecording::class.java,
                 PromotedOngoing::class.java,
                 Sports::class.java,
+                Trip::class.java,
+                Privacy::class.java,
                 Media::class.java,
                 Call::class.java,
                 Timer::class.java,

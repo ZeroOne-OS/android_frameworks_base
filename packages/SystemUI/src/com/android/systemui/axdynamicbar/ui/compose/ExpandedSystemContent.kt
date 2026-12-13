@@ -155,6 +155,60 @@ internal fun ChargingExpanded(event: IslandEvent.Charging) {
                             ),
                 )
             }
+
+            if (event.wattage > 0f || event.temperatureC > 0f || event.speedLabel.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (event.speedLabel.isNotEmpty()) {
+                        Surface(
+                            shape = ShapeChip,
+                            color = emerald.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = event.speedLabel,
+                                color = emerald,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    if (event.wattage > 0f) {
+                        Surface(
+                            shape = ShapeChip,
+                            color = ObsidianPillBg,
+                        ) {
+                            Text(
+                                text = String.format(java.util.Locale.US, "%.1f W", event.wattage),
+                                color = ObsidianOnCard,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    if (event.temperatureC > 0f) {
+                        val tempColor = if (event.temperatureC >= 40f) ObsidianAmber else ObsidianSecondary
+                        Surface(
+                            shape = ShapeChip,
+                            color = ObsidianPillBg,
+                        ) {
+                            Text(
+                                text = String.format(java.util.Locale.US, "%.1f°C", event.temperatureC),
+                                color = tempColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
         return
     }
