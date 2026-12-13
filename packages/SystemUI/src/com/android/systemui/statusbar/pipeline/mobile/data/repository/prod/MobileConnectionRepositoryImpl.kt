@@ -39,6 +39,7 @@ import android.telephony.TelephonyManager
 import android.telephony.TelephonyManager.ERI_FLASH
 import android.telephony.TelephonyManager.ERI_ON
 import android.telephony.TelephonyManager.EXTRA_SUBSCRIPTION_ID
+import android.telephony.TelephonyManager.NETWORK_TYPE_NR
 import android.telephony.TelephonyManager.NETWORK_TYPE_UNKNOWN
 import android.telephony.TelephonyManager.UNKNOWN_CARRIER_ID
 import android.telephony.satellite.NtnSignalStrength
@@ -310,18 +311,31 @@ class MobileConnectionRepositoryImpl(
 
     override val resolvedNetworkType =
         callbackEvents
-            .mapNotNull { it.onDisplayInfoChanged }
-            .map {
-                if (it.telephonyDisplayInfo.overrideNetworkType != OVERRIDE_NETWORK_TYPE_NONE) {
+            .mapNotNull { state ->
+                val displayInfo = state.onDisplayInfoChanged?.telephonyDisplayInfo
+                val serviceState = state.onServiceStateChanged?.serviceState
+                if (displayInfo == null && serviceState == null) {
+                    null
+                } else if (
+                    displayInfo != null &&
+                        displayInfo.overrideNetworkType != OVERRIDE_NETWORK_TYPE_NONE
+                ) {
                     OverrideNetworkType(
-                        mobileMappingsProxy.toIconKeyOverride(
-                            it.telephonyDisplayInfo.overrideNetworkType
-                        )
+                        mobileMappingsProxy.toIconKeyOverride(displayInfo.overrideNetworkType)
                     )
-                } else if (it.telephonyDisplayInfo.networkType != NETWORK_TYPE_UNKNOWN) {
-                    DefaultNetworkType(
-                        mobileMappingsProxy.toIconKey(it.telephonyDisplayInfo.networkType)
-                    )
+                } else if (
+                    displayInfo != null && displayInfo.networkType != NETWORK_TYPE_UNKNOWN
+                ) {
+                    DefaultNetworkType(mobileMappingsProxy.toIconKey(displayInfo.networkType))
+                } else if (
+                    serviceState != null &&
+                        serviceState.voiceRegState == ServiceState.STATE_IN_SERVICE &&
+                        serviceState.rilVoiceRadioTechnology ==
+                            ServiceState.RIL_RADIO_TECHNOLOGY_NR
+                ) {
+                    // Some vendor RILs (e.g. onyx on 5G SA) report data RAT as UNKNOWN while
+                    // voice RAT is reliably NR; keep the 5G status bar icon visible.
+                    DefaultNetworkType(mobileMappingsProxy.toIconKey(NETWORK_TYPE_NR))
                 } else {
                     UnknownNetworkType
                 }

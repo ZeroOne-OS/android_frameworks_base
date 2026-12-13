@@ -39,6 +39,7 @@ import android.telephony.TelephonyManager
 import android.telephony.TelephonyManager.ERI_FLASH
 import android.telephony.TelephonyManager.ERI_ON
 import android.telephony.TelephonyManager.EXTRA_SUBSCRIPTION_ID
+import android.telephony.TelephonyManager.NETWORK_TYPE_NR
 import android.telephony.TelephonyManager.NETWORK_TYPE_UNKNOWN
 import android.telephony.TelephonyManager.UNKNOWN_CARRIER_ID
 import android.telephony.satellite.NtnSignalStrength
@@ -52,6 +53,7 @@ import com.android.systemui.kairos.State
 import com.android.systemui.kairos.Transactional
 import com.android.systemui.kairos.awaitClose
 import com.android.systemui.kairos.coalescingEvents
+import com.android.systemui.kairos.combine
 import com.android.systemui.kairos.conflatedEvents
 import com.android.systemui.kairos.map
 import com.android.systemui.kairos.mapNotNull
@@ -330,7 +332,7 @@ constructor(
     }
 
     override val resolvedNetworkType: State<ResolvedNetworkType> =
-        telephonyDisplayInfo.map { displayInfo ->
+        combine(telephonyDisplayInfo, serviceState) { displayInfo, ss ->
             displayInfo
                 ?.overrideNetworkType
                 ?.takeIf { it != OVERRIDE_NETWORK_TYPE_NONE }
@@ -339,6 +341,11 @@ constructor(
                     ?.networkType
                     ?.takeIf { it != NETWORK_TYPE_UNKNOWN }
                     ?.let { DefaultNetworkType(mobileMappingsProxy.toIconKey(it)) }
+                ?: ss?.takeIf {
+                        it.voiceRegState == ServiceState.STATE_IN_SERVICE &&
+                            it.rilVoiceRadioTechnology == ServiceState.RIL_RADIO_TECHNOLOGY_NR
+                    }
+                    ?.let { DefaultNetworkType(mobileMappingsProxy.toIconKey(NETWORK_TYPE_NR)) }
                 ?: UnknownNetworkType
         }
 
