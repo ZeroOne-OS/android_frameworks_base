@@ -24,6 +24,7 @@ import com.android.compose.animation.scene.UserActionResult.HideOverlay
 import com.android.compose.animation.scene.UserActionResult.ReplaceByOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
+import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.TransitionKeys
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.EndHalf
@@ -31,20 +32,34 @@ import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.TopEdgeEndHalf
 import com.android.systemui.scene.ui.viewmodel.UserActionsViewModel
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode
+import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.flow.combine
 
 /** Models the UI state for the user actions for navigating to other scenes or overlays. */
 class NotificationsShadeOverlayActionsViewModel
 @AssistedInject
-constructor(private val shadeModeInteractor: ShadeModeInteractor) : UserActionsViewModel() {
+constructor(
+    private val shadeModeInteractor: ShadeModeInteractor,
+    private val deviceEntryInteractor: DeviceEntryInteractor,
+    private val systemSettingsRepository: SystemSettingsRepository,
+) : UserActionsViewModel() {
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
-        shadeModeInteractor.shadeMode.collect { shadeMode ->
-            setActions(
-                buildMap {
-                    put(Swipe.Up, HideOverlay(Overlays.NotificationsShade))
-                    put(Back, HideOverlay(Overlays.NotificationsShade))
+        combine(
+            shadeModeInteractor.shadeMode,
+            deviceEntryInteractor.isUnlocked,
+            systemSettingsRepository.boolSetting(
+                name = "secure_lockscreen_qs_disabled",
+                defaultValue = false,
+            ),
+        ) { shadeMode, isDeviceUnlocked, secureQsDisabled ->
+            val blockQs = !isDeviceUnlocked && secureQsDisabled
+            buildMap {
+                put(Swipe.Up, HideOverlay(Overlays.NotificationsShade))
+                put(Back, HideOverlay(Overlays.NotificationsShade))
+                if (!blockQs) {
                     put(
                         Swipe.Down(fromSource = EndHalf),
                         ShowOverlay(
@@ -82,8 +97,8 @@ constructor(private val shadeModeInteractor: ShadeModeInteractor) : UserActionsV
                         )
                     }
                 }
-            )
-        }
+            }
+        }.collect { setActions(it) }
     }
 
     @AssistedFactory

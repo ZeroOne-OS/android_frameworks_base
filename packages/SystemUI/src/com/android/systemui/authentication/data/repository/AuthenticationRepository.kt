@@ -275,10 +275,21 @@ constructor(
 
     override val isAutoConfirmFeatureEnabled: StateFlow<Boolean> =
         refreshingFlow(
-            initialValue =
-                lockPatternUtils.isAutoPinConfirmEnabled(userRepository.getSelectedUserInfo().id),
-            getFreshValue = lockPatternUtils::isAutoPinConfirmEnabled,
+            initialValue = isAutoConfirmOrQuickUnlockEnabled(userRepository.getSelectedUserInfo().id),
+            getFreshValue = ::isAutoConfirmOrQuickUnlockEnabled,
         )
+
+    private fun isAutoConfirmOrQuickUnlockEnabled(@UserIdInt userId: Int): Boolean {
+        if (lockPatternUtils.isAutoPinConfirmEnabled(userId)) return true
+        val quickUnlock = android.provider.Settings.System.getIntForUser(
+            context.contentResolver,
+            "lockscreen_quick_unlock_control",
+            0,
+            userId,
+        ) != 0
+        return quickUnlock &&
+            lockPatternUtils.getPinLength(userId) != LockPatternUtils.PIN_LENGTH_UNAVAILABLE
+    }
 
     override val authenticationMethod: StateFlow<AuthenticationMethodModel> =
         combine(userRepository.selectedUserInfo, mobileConnectionsRepository.isAnySimSecure) {

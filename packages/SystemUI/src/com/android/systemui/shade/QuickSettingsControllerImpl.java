@@ -307,6 +307,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
 
     private int mOneFingerQuickSettingsIntercept;
     private final ContentObserver mOneFingerQuickSettingsInterceptObserver;
+    private volatile boolean mSecureLockscreenQsDisabled = false;
 
     private final Region mInterceptRegion = new Region();
     /** The end bounds of a clipping animation. */
@@ -438,6 +439,10 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                         mPanelView.getContext().getContentResolver(),
                         LineageSettings.System.STATUS_BAR_QUICK_QS_PULLDOWN, 0,
                         selectedUserInteractor.getSelectedUserId());
+                mSecureLockscreenQsDisabled = android.provider.Settings.System.getIntForUser(
+                        mPanelView.getContext().getContentResolver(),
+                        "secure_lockscreen_qs_disabled", 0,
+                        selectedUserInteractor.getSelectedUserId()) != 0;
             }
         };
 
@@ -563,6 +568,11 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     }
 
     boolean isExpansionEnabled() {
+        if (mSecureLockscreenQsDisabled && mBarState == KEYGUARD
+                && mKeyguardStateController.isShowing()
+                && mKeyguardStateController.isMethodSecure()) {
+            return false;
+        }
         return mExpansionEnabledPolicy && mExpansionEnabledAmbient
             && !isRemoteInputActiveWithKeyboardUp();
     }
@@ -2338,6 +2348,10 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
             mPanelView.getContext().getContentResolver().registerContentObserver(
                     LineageSettings.System.getUriFor(
                             LineageSettings.System.STATUS_BAR_QUICK_QS_PULLDOWN),
+                    false, mOneFingerQuickSettingsInterceptObserver,
+                    UserHandle.USER_ALL);
+            mPanelView.getContext().getContentResolver().registerContentObserver(
+                    android.provider.Settings.System.getUriFor("secure_lockscreen_qs_disabled"),
                     false, mOneFingerQuickSettingsInterceptObserver,
                     UserHandle.USER_ALL);
             mOneFingerQuickSettingsInterceptObserver.onChange(true);

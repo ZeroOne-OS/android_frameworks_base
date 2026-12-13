@@ -573,7 +573,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
      */
     @UiThread
     public void setBlurBackgroundEnabled(boolean enabled) {
-        if (!lockscreenBlurForNotifications()) {
+        if (!lockscreenBlurForNotifications() && !HeadsUpBlurSetting.isEnabled()
+                && mBackgroundBlurDrawable == null) {
             return;
         }
         // Async row inflation runs onFinishInflate off the main thread before the view has a

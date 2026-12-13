@@ -30,6 +30,7 @@ import com.android.systemui.shade.shared.model.ShadeMode
 import com.android.systemui.shade.ui.viewmodel.dualShadeActions
 import com.android.systemui.shade.ui.viewmodel.singleShadeActions
 import com.android.systemui.shade.ui.viewmodel.splitShadeActions
+import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,6 +47,7 @@ constructor(
     private val communalInteractor: CommunalInteractor,
     private val shadeInteractor: ShadeInteractor,
     private val shadeModeInteractor: ShadeModeInteractor,
+    private val systemSettingsRepository: SystemSettingsRepository,
 ) : UserActionsViewModel() {
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
@@ -59,7 +61,12 @@ constructor(
                     deviceEntryInteractor.isUnlocked,
                     communalInteractor.isCommunalAvailable,
                     shadeModeInteractor.shadeMode,
-                ) { isDeviceUnlocked, isCommunalAvailable, shadeMode ->
+                    systemSettingsRepository.boolSetting(
+                        name = "secure_lockscreen_qs_disabled",
+                        defaultValue = false,
+                    ),
+                ) { isDeviceUnlocked, isCommunalAvailable, shadeMode, secureQsDisabled ->
+                    val blockQs = !isDeviceUnlocked && secureQsDisabled
                     buildList {
                             if (isCommunalAvailable) {
                                 add(Swipe.Start to Scenes.Communal)
@@ -71,11 +78,27 @@ constructor(
                                 add(Swipe.Up to Overlays.Bouncer)
                             }
 
-                            addAll(
+                            val shadeActions =
                                 when (shadeMode) {
                                     ShadeMode.Single -> singleShadeActions()
                                     ShadeMode.Split -> splitShadeActions()
                                     ShadeMode.Dual -> dualShadeActions()
+                                }
+                            addAll(
+                                if (!blockQs) {
+                                    shadeActions.asList()
+                                } else {
+                                    shadeActions.filterNot { (_, result) ->
+                                        val dest =
+                                            when (result) {
+                                                is UserActionResult.ChangeScene -> result.toScene
+                                                is UserActionResult.ShowOverlay -> result.overlay
+                                                is UserActionResult.ReplaceByOverlay -> result.overlay
+                                                else -> null
+                                            }
+                                        dest == Scenes.QuickSettings ||
+                                            dest == Overlays.QuickSettingsShade
+                                    }
                                 }
                             )
                         }

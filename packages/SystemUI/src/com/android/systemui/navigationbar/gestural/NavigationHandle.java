@@ -19,11 +19,17 @@ package com.android.systemui.navigationbar.gestural;
 import android.animation.ArgbEvaluator;
 import android.animation.ObjectAnimator;
 import android.annotation.ColorInt;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.res.Resources;
+import android.database.ContentObserver;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.AttributeSet;
 import android.util.FloatProperty;
 import android.view.ContextThemeWrapper;
@@ -50,6 +56,22 @@ public class NavigationHandle extends View implements ButtonInterface {
 
     private ObjectAnimator mPulseAnimator = null;
     private float mPulseAnimationProgress;
+
+    private static final String KEY_PILL_HIDDEN = "zeroone_gesture_pill_hidden";
+    private static final String KEY_PILL_WIDTH_SCALE = "zeroone_gesture_pill_width_scale";
+    private static final String KEY_PILL_THICKNESS_SCALE = "zeroone_gesture_pill_thickness_scale";
+
+    private boolean mPillHidden = false;
+    private float mPillWidthScale = 1f;
+    private float mPillThicknessScale = 1f;
+    private final ContentObserver mPillObserver = new ContentObserver(
+            new Handler(Looper.getMainLooper())) {
+        @Override
+        public void onChange(boolean selfChange) {
+            updatePillSettings();
+            invalidate();
+        }
+    };
 
     private static final FloatProperty<NavigationHandle> PULSE_ANIMATION_PROGRESS =
             new FloatProperty<>("pulseAnimationProgress") {
@@ -88,6 +110,38 @@ public class NavigationHandle extends View implements ButtonInterface {
         mDarkColor = Utils.getColorAttrDefaultColor(darkContext, R.attr.homeHandleColor);
         mPaint.setAntiAlias(true);
         setFocusable(false);
+        updatePillSettings();
+    }
+
+    private void updatePillSettings() {
+        ContentResolver cr = mContext.getContentResolver();
+        mPillHidden = Settings.System.getIntForUser(
+                cr, KEY_PILL_HIDDEN, 0, UserHandle.USER_CURRENT) != 0;
+        int widthPct = Settings.System.getIntForUser(
+                cr, KEY_PILL_WIDTH_SCALE, 100, UserHandle.USER_CURRENT);
+        int thicknessPct = Settings.System.getIntForUser(
+                cr, KEY_PILL_THICKNESS_SCALE, 100, UserHandle.USER_CURRENT);
+        mPillWidthScale = Math.max(0.5f, Math.min(1.5f, widthPct / 100f));
+        mPillThicknessScale = Math.max(0.5f, Math.min(2.0f, thicknessPct / 100f));
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        ContentResolver cr = mContext.getContentResolver();
+        cr.registerContentObserver(Settings.System.getUriFor(KEY_PILL_HIDDEN),
+                false, mPillObserver, UserHandle.USER_ALL);
+        cr.registerContentObserver(Settings.System.getUriFor(KEY_PILL_WIDTH_SCALE),
+                false, mPillObserver, UserHandle.USER_ALL);
+        cr.registerContentObserver(Settings.System.getUriFor(KEY_PILL_THICKNESS_SCALE),
+                false, mPillObserver, UserHandle.USER_ALL);
+        updatePillSettings();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        mContext.getContentResolver().unregisterContentObserver(mPillObserver);
     }
 
     @Override
@@ -102,6 +156,9 @@ public class NavigationHandle extends View implements ButtonInterface {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        if (mPillHidden) {
+            return;
+        }
 
         // Draw that bar
         int navHeight = getHeight();
@@ -115,12 +172,15 @@ public class NavigationHandle extends View implements ButtonInterface {
             additionalWidth = mAdditionalWidthForAnimation * mPulseAnimationProgress;
         }
 
-        float height = mRadius * 2 + additionalHeight;
-        float width = getWidth() + additionalWidth;
-        float x = -additionalWidth;
+        float height = (mRadius * 2 * mPillThicknessScale) + additionalHeight;
+        float viewWidth = getWidth();
+        float scaledWidth = viewWidth * mPillWidthScale;
+        float horizontalInset = (viewWidth - scaledWidth) * 0.5f;
+        float x = horizontalInset - additionalWidth;
+        float right = viewWidth - horizontalInset + additionalWidth;
         float y = navHeight - mBottom - height + (additionalHeight / 2);
         float adjustedRadius = height / 2;
-        canvas.drawRoundRect(x, y, width, y + height, adjustedRadius, adjustedRadius, mPaint);
+        canvas.drawRoundRect(x, y, right, y + height, adjustedRadius, adjustedRadius, mPaint);
     }
 
     @Override

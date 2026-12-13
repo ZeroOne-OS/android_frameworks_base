@@ -36,6 +36,8 @@ public final class SurfaceBlurSettings {
 
     private static final CopyOnWriteArrayList<Runnable> sShadeListeners =
             new CopyOnWriteArrayList<>();
+    private static final CopyOnWriteArrayList<Runnable> sHeadsUpListeners =
+            new CopyOnWriteArrayList<>();
     private static final CopyOnWriteArrayList<Runnable> sVolumeListeners =
             new CopyOnWriteArrayList<>();
 
@@ -92,6 +94,14 @@ public final class SurfaceBlurSettings {
         sShadeListeners.remove(listener);
     }
 
+    public static void addHeadsUpBlurListener(Runnable listener) {
+        sHeadsUpListeners.addIfAbsent(listener);
+    }
+
+    public static void removeHeadsUpBlurListener(Runnable listener) {
+        sHeadsUpListeners.remove(listener);
+    }
+
     public static void addVolumeBlurListener(Runnable listener) {
         sVolumeListeners.addIfAbsent(listener);
     }
@@ -113,6 +123,7 @@ public final class SurfaceBlurSettings {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
                 boolean notifyShade = false;
+                boolean notifyHeadsUp = false;
                 boolean notifyVolume = false;
 
                 if (uri == null || uri.equals(shadeOpacityUri)) {
@@ -125,19 +136,31 @@ public final class SurfaceBlurSettings {
                     }
                 }
                 if (uri == null || uri.equals(headsUpBlurUri)) {
-                    sHeadsUpBlurIntensity = clampIntensity(Settings.System.getIntForUser(
+                    int val = clampIntensity(Settings.System.getIntForUser(
                             resolver, Settings.System.HEADS_UP_BLUR_INTENSITY,
                             DEFAULT_INTENSITY, UserHandle.USER_CURRENT));
+                    if (val != sHeadsUpBlurIntensity) {
+                        sHeadsUpBlurIntensity = val;
+                        notifyHeadsUp = true;
+                    }
                 }
                 if (uri == null || uri.equals(headsUpOpacityUri)) {
-                    sHeadsUpOpacity = clampOpacity(Settings.System.getIntForUser(
+                    int val = clampOpacity(Settings.System.getIntForUser(
                             resolver, Settings.System.HEADS_UP_BLUR_OPACITY,
                             DEFAULT_OPACITY, UserHandle.USER_CURRENT));
+                    if (val != sHeadsUpOpacity) {
+                        sHeadsUpOpacity = val;
+                        notifyHeadsUp = true;
+                    }
                 }
                 if (uri == null || uri.equals(headsUpCornerUri)) {
-                    sHeadsUpCornerRadiusDp = clampCornerRadiusDp(Settings.System.getIntForUser(
+                    int val = clampCornerRadiusDp(Settings.System.getIntForUser(
                             resolver, Settings.System.HEADS_UP_CORNER_RADIUS,
                             DEFAULT_CORNER_RADIUS_DP, UserHandle.USER_CURRENT));
+                    if (val != sHeadsUpCornerRadiusDp) {
+                        sHeadsUpCornerRadiusDp = val;
+                        notifyHeadsUp = true;
+                    }
                 }
                 if (uri == null || uri.equals(volumeBlurUri)) {
                     int val = clampIntensity(Settings.System.getIntForUser(
@@ -160,6 +183,11 @@ public final class SurfaceBlurSettings {
 
                 if (notifyShade && !selfChange) {
                     for (Runnable r : sShadeListeners) {
+                        r.run();
+                    }
+                }
+                if (notifyHeadsUp && !selfChange) {
+                    for (Runnable r : sHeadsUpListeners) {
                         r.run();
                     }
                 }

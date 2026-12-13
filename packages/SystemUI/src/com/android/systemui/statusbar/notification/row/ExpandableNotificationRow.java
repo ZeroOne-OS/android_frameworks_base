@@ -4832,9 +4832,11 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     @Override
     protected boolean usesBlurredBackground() {
         boolean isHeadsUp = mustStayOnScreen() || mHeadsupDisappearRunning;
-        if (isHeadsUp && com.android.systemui.statusbar.SurfaceBlurSettings
-                .getHeadsUpBlurIntensity() <= 0) {
-            return false;
+        if (isHeadsUp) {
+            return usesTransparentBackground()
+                    && HeadsUpBlurSetting.isEnabled()
+                    && com.android.systemui.statusbar.SurfaceBlurSettings
+                            .getHeadsUpBlurIntensity() > 0;
         }
         return super.usesBlurredBackground();
     }

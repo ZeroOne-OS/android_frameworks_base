@@ -34,6 +34,8 @@ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.common.ui.view.BackgroundBlurAlphaSync
 import com.android.systemui.res.R
 import com.android.systemui.shared.system.BlurUtils
+import com.android.systemui.statusbar.SurfaceBlurSettings
+import com.android.systemui.statusbar.notification.row.HeadsUpBlurSetting
 import java.util.function.Consumer
 
 /**
@@ -136,6 +138,88 @@ internal fun Modifier.surfaceBlurTinted(
     return clipped.drawBehind {
         drawable.setColor(blurFillColor.toArgb())
         drawable.setBlurRadius(with(density) { blurRadius.roundToPx() })
+        drawable.setCornerRadius(cornerRadius.toPx())
+        drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+        drawIntoCanvas { canvas -> drawable.draw(canvas.nativeCanvas) }
+    }
+}
+
+internal data class HeadsUpBlurConfig(
+    val enabled: Boolean,
+    val intensityPct: Int,
+    val opacityPct: Int,
+) {
+    val shouldBlur: Boolean
+        get() = enabled && intensityPct > 0
+}
+
+@Composable
+internal fun rememberHeadsUpBlurConfig(): HeadsUpBlurConfig {
+    var config by remember {
+        mutableStateOf(
+            HeadsUpBlurConfig(
+                enabled = HeadsUpBlurSetting.isEnabled(),
+                intensityPct = SurfaceBlurSettings.getHeadsUpBlurIntensity(),
+                opacityPct = SurfaceBlurSettings.getHeadsUpOpacity(),
+            )
+        )
+    }
+    DisposableEffect(Unit) {
+        val update = Runnable {
+            config = HeadsUpBlurConfig(
+                enabled = HeadsUpBlurSetting.isEnabled(),
+                intensityPct = SurfaceBlurSettings.getHeadsUpBlurIntensity(),
+                opacityPct = SurfaceBlurSettings.getHeadsUpOpacity(),
+            )
+        }
+        HeadsUpBlurSetting.addListener(update)
+        SurfaceBlurSettings.addHeadsUpBlurListener(update)
+        update.run()
+        onDispose {
+            HeadsUpBlurSetting.removeListener(update)
+            SurfaceBlurSettings.removeHeadsUpBlurListener(update)
+        }
+    }
+    return config
+}
+
+/**
+ * Clips to [shape] and applies live heads-up cross-window backdrop blur controlled by
+ * ZeroOneHub's HEADS_UP_BLUR / HEADS_UP_BLUR_INTENSITY / HEADS_UP_BLUR_OPACITY settings.
+ */
+@Composable
+internal fun Modifier.headsUpSurfaceBlur(
+    shape: Shape,
+    cornerRadius: Dp,
+    config: HeadsUpBlurConfig,
+    defaultBlurFillColor: Color,
+    fallbackFillColor: Color,
+): Modifier {
+    val active = rememberSurfaceBlurActive() && config.shouldBlur
+    val drawable = rememberBackgroundBlurDrawable()
+    val baseBlurRadius = dimensionResource(R.dimen.notification_background_blur_radius)
+    val density = LocalDensity.current
+    val clipped = clip(shape)
+    val scaledRadiusPx = remember(baseBlurRadius, config.intensityPct, density) {
+        val basePx = with(density) { baseBlurRadius.roundToPx() }
+        SurfaceBlurSettings.scaleRadius(basePx, config.intensityPct)
+    }
+    val blurTintColor = remember(defaultBlurFillColor, config.opacityPct) {
+        if (config.opacityPct >= 0) {
+            defaultBlurFillColor.copy(alpha = (config.opacityPct / 100f).coerceIn(0f, 1f))
+        } else {
+            defaultBlurFillColor
+        }
+    }
+    SideEffect {
+        if (!active || scaledRadiusPx <= 0) drawable?.setBlurRadius(0)
+    }
+    if (!active || drawable == null || scaledRadiusPx <= 0) {
+        return clipped.background(fallbackFillColor)
+    }
+    return clipped.drawBehind {
+        drawable.setColor(blurTintColor.toArgb())
+        drawable.setBlurRadius(scaledRadiusPx)
         drawable.setCornerRadius(cornerRadius.toPx())
         drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
         drawIntoCanvas { canvas -> drawable.draw(canvas.nativeCanvas) }

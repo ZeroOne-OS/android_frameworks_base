@@ -27,7 +27,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
-import android.os.UserHandle
 import android.security.Flags.secureLockDevice
 import android.telecom.TelecomManager
 import com.android.internal.R

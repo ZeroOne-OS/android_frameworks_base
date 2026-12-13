@@ -1741,7 +1741,9 @@ public class NotificationStackScrollLayout
 
     /** Drop child blur regions while faded out (they ignore ancestor alpha), restore when visible. */
     private void updateChildrenBlurRegionSuppression(float alpha) {
-        if (!lockscreenBlurForNotifications()) {
+        if (!lockscreenBlurForNotifications()
+                && !com.android.systemui.statusbar.notification.row.HeadsUpBlurSetting.isEnabled()
+                && !mBlurRegionsSuppressed) {
             return;
         }
         boolean suppressed = alpha < 0.01f;

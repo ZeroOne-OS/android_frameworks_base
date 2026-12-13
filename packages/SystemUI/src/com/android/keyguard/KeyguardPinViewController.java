@@ -209,9 +209,11 @@ public class KeyguardPinViewController
      * saved on device)
      */
     private boolean isAutoPinConfirmEnabledInSettings() {
-        //Checks if user has enabled the auto confirm in Settings
-        return mLockPatternUtils.isAutoPinConfirmEnabled(
-                mSelectedUserInteractor.getSelectedUserId())
+        int userId = mSelectedUserInteractor.getSelectedUserId();
+        boolean quickUnlock = android.provider.Settings.System.getIntForUser(
+                getContext().getContentResolver(),
+                "lockscreen_quick_unlock_control", 0, userId) != 0;
+        return (quickUnlock || mLockPatternUtils.isAutoPinConfirmEnabled(userId))
                 && mPinLength != LockPatternUtils.PIN_LENGTH_UNAVAILABLE;
     }
 

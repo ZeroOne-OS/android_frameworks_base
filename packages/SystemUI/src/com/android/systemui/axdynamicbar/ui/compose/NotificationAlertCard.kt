@@ -91,7 +91,8 @@ import com.android.systemui.axdynamicbar.shared.AlphaIconBg
 import com.android.systemui.axdynamicbar.shared.AlphaSubtle
 import com.android.systemui.axdynamicbar.shared.CardCorner
 import com.android.systemui.axdynamicbar.shared.DarkCard
-import com.android.systemui.axdynamicbar.shared.surfaceBlur
+import com.android.systemui.axdynamicbar.shared.headsUpSurfaceBlur
+import com.android.systemui.axdynamicbar.shared.rememberHeadsUpBlurConfig
 import com.android.systemui.axdynamicbar.shared.GreenAccent
 import com.android.systemui.axdynamicbar.shared.LocalObsidianIsland
 import com.android.systemui.axdynamicbar.shared.ObsidianAccent
@@ -252,6 +253,7 @@ fun NotificationAlertCard(
     }
 
     val isDark = isSystemInDarkTheme()
+    val blurConfig = rememberHeadsUpBlurConfig()
     val resolvedCornerDp =
         if (customCornerDp >= 0) customCornerDp.dp
         else if (notifStyle == IslandNotifStyle.MINIMAL_TICKER) 26.dp
@@ -264,10 +266,16 @@ fun NotificationAlertCard(
     val cardSurfaceModifier: Modifier = when (notifStyle) {
         IslandNotifStyle.EXPRESSIVE_CARD -> {
             val baseBg = if (isDark) Color(0xFF1A1922) else Color(0xFFF6F2FA)
+            val blurFill = baseBg.copy(alpha = if (isDark) 0.74f else 0.80f)
             val tintOverlay = accent.copy(alpha = if (isDark) 0.16f else 0.10f)
             Modifier
-                .clip(resolvedShape)
-                .background(baseBg)
+                .headsUpSurfaceBlur(
+                    shape = resolvedShape,
+                    cornerRadius = resolvedCornerDp,
+                    config = blurConfig,
+                    defaultBlurFillColor = blurFill,
+                    fallbackFillColor = baseBg,
+                )
                 .background(
                     Brush.linearGradient(
                         listOf(tintOverlay, Color.Transparent),
@@ -276,7 +284,8 @@ fun NotificationAlertCard(
                 .border(1.25.dp, accent.copy(alpha = if (isDark) 0.42f else 0.30f), resolvedShape)
         }
         IslandNotifStyle.LIQUID_GLASS -> {
-            val glassFill = if (isDark) Color(0xB8141722) else Color(0xD8F2F6FF)
+            val glassBlurFill = if (isDark) Color(0xA6141722) else Color(0xCCF2F6FF)
+            val glassFallback = if (isDark) Color(0xE6141722) else Color(0xF0F2F6FF)
             val rimBrush = Brush.linearGradient(
                 colorStops = arrayOf(
                     0.0f to Color.White.copy(alpha = if (isDark) 0.48f else 0.78f),
@@ -285,13 +294,33 @@ fun NotificationAlertCard(
                 ),
             )
             Modifier
-                .clip(resolvedShape)
-                .surfaceBlur(resolvedShape, resolvedCornerDp)
-                .background(glassFill)
+                .headsUpSurfaceBlur(
+                    shape = resolvedShape,
+                    cornerRadius = resolvedCornerDp,
+                    config = blurConfig,
+                    defaultBlurFillColor = glassBlurFill,
+                    fallbackFillColor = glassFallback,
+                )
                 .border(1.dp, rimBrush, resolvedShape)
         }
         else -> {
-            if (customCornerDp >= 0) {
+            if (blurConfig.shouldBlur) {
+                val islandBlurFill = if (isDark) Color(0xB80E1016) else Color(0xC8131620)
+                val islandFallback = Color(0xFF0E1016)
+                Modifier
+                    .headsUpSurfaceBlur(
+                        shape = resolvedShape,
+                        cornerRadius = resolvedCornerDp,
+                        config = blurConfig,
+                        defaultBlurFillColor = islandBlurFill,
+                        fallbackFillColor = islandFallback,
+                    )
+                    .border(
+                        width = 0.75.dp,
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = resolvedShape,
+                    )
+            } else if (customCornerDp >= 0) {
                 Modifier
                     .clip(resolvedShape)
                     .dynamicIslandSurface(accent, showShadow = isDark)
@@ -326,8 +355,20 @@ fun NotificationAlertCard(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(CircleShape)
-                        .dynamicIslandSurface(accent, showShadow = isDark)
+                        .let { base ->
+                            if (blurConfig.shouldBlur) {
+                                base.headsUpSurfaceBlur(
+                                    shape = CircleShape,
+                                    cornerRadius = 24.dp,
+                                    config = blurConfig,
+                                    defaultBlurFillColor = Color(0xB80E1016),
+                                    fallbackFillColor = Color(0xFF0E1016),
+                                )
+                            } else {
+                                base.clip(CircleShape)
+                                    .dynamicIslandSurface(accent, showShadow = isDark)
+                            }
+                        }
                         .border(1.5.dp, accent.copy(alpha = 0.55f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
