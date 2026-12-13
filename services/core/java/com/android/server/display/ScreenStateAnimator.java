@@ -30,6 +30,8 @@ public interface ScreenStateAnimator {
 
     public boolean prepare(Context context, int mode);
 
+    public default void setAnimationStyles(int screenOffStyle, int screenOnStyle) {}
+
     public default void dismissResources() {}
 
     public void dismiss();

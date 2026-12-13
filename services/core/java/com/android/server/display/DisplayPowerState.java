@@ -119,14 +119,17 @@ final class DisplayPowerState {
     }
 
     public void setScreenStateAnimator(int mode) {
-        if (mColorFade != null) {
-            mColorFade.dismiss();
-        }
-        if (mode == DisplayPowerController.SCREEN_OFF_FADE) {
+        setScreenStateAnimator(mode, 0);
+    }
+
+    public void setScreenStateAnimator(int screenOffStyle, int screenOnStyle) {
+        if (mColorFade == null || !(mColorFade instanceof ColorFade)) {
+            if (mColorFade != null) {
+                mColorFade.dismiss();
+            }
             mColorFade = new ColorFade(Display.DEFAULT_DISPLAY);
-        } else {
-            mColorFade = new ElectronBeam(Display.DEFAULT_DISPLAY);
         }
+        mColorFade.setAnimationStyles(screenOffStyle, screenOnStyle);
     }
 
     public static final FloatProperty<DisplayPowerState> COLOR_FADE_LEVEL =

@@ -443,13 +443,16 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
 
     // Animators.
     private ObjectAnimator mColorFadeOffAnimator;
+    private ObjectAnimator mColorFadeOnAnimator;
     private DualRampAnimator<DisplayPowerState> mScreenBrightnessRampAnimator;
 
-    // Screen-off animation
+    // Screen-off & screen-on animations (0..11)
     private int mScreenOffAnimation;
+    private int mScreenOnAnimation;
     static final int SCREEN_OFF_FADE = 0;
     static final int SCREEN_OFF_CRT = 1;
     static final int SCREEN_OFF_SCALE = 2;
+    private static final int COLOR_FADE_ON_ANIMATION_DURATION_MILLIS = 320;
 
     // True if this DisplayPowerController has been stopped and should no longer be running.
     private boolean mStopped;
@@ -988,25 +991,14 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     }
 
     private int getScreenAnimationModeForDisplayState(int displayState) {
-        switch (mScreenOffAnimation) {
-            case SCREEN_OFF_FADE:
-                return ScreenStateAnimator.MODE_FADE;
-            case SCREEN_OFF_CRT:
-                if (displayState == Display.STATE_OFF) {
-                    return ScreenStateAnimator.MODE_COOL_DOWN;
-                } else {
-                    return mColorFadeEnabled ? ScreenStateAnimator.MODE_WARM_UP
-                            : ScreenStateAnimator.MODE_FADE;
-                }
-            case SCREEN_OFF_SCALE:
-                if (displayState == Display.STATE_OFF) {
-                    return ScreenStateAnimator.MODE_SCALE_DOWN;
-                } else {
-                    return ScreenStateAnimator.MODE_FADE;
-                }
-            default:
-                return ScreenStateAnimator.MODE_FADE;
+        if (displayState == Display.STATE_ON) {
+            return mScreenOnAnimation > 0
+                    ? ScreenStateAnimator.MODE_WARM_UP
+                    : ScreenStateAnimator.MODE_FADE;
         }
+        return mScreenOffAnimation == SCREEN_OFF_FADE
+                ? ScreenStateAnimator.MODE_FADE
+                : ScreenStateAnimator.MODE_COOL_DOWN;
     }
 
     private void initialize(int displayState) {
@@ -1017,25 +1009,58 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 mScreenOffAnimation = Settings.System.getIntForUser(cr,
                         Settings.System.SCREEN_OFF_ANIMATION,
                         SCREEN_OFF_FADE, UserHandle.USER_CURRENT);
+                mScreenOnAnimation = Settings.System.getIntForUser(cr,
+                        Settings.System.SCREEN_ON_ANIMATION,
+                        0, UserHandle.USER_CURRENT);
                 if (mPowerState != null) {
-                    mPowerState.setScreenStateAnimator(mScreenOffAnimation);
+                    mPowerState.setScreenStateAnimator(mScreenOffAnimation, mScreenOnAnimation);
                 }
             }
         };
         cr.registerContentObserver(Settings.System.getUriFor(
                 Settings.System.SCREEN_OFF_ANIMATION),
                 false, observer, UserHandle.USER_ALL);
+        cr.registerContentObserver(Settings.System.getUriFor(
+                Settings.System.SCREEN_ON_ANIMATION),
+                false, observer, UserHandle.USER_ALL);
         mScreenOffAnimation = Settings.System.getIntForUser(cr,
                 Settings.System.SCREEN_OFF_ANIMATION,
                 SCREEN_OFF_FADE, UserHandle.USER_CURRENT);
+        mScreenOnAnimation = Settings.System.getIntForUser(cr,
+                Settings.System.SCREEN_ON_ANIMATION,
+                0, UserHandle.USER_CURRENT);
 
         mPowerState = mInjector.getDisplayPowerState(mBlanker, mScreenOffAnimation, mDisplayId, displayState);
+        mPowerState.setScreenStateAnimator(mScreenOffAnimation, mScreenOnAnimation);
 
         if (mColorFadeEnabled) {
             mColorFadeOffAnimator = ObjectAnimator.ofFloat(
                     mPowerState, DisplayPowerState.COLOR_FADE_LEVEL, 1.0f, 0.0f);
             mColorFadeOffAnimator.setDuration(COLOR_FADE_OFF_ANIMATION_DURATION_MILLIS);
             mColorFadeOffAnimator.addListener(mAnimatorListener);
+
+            mColorFadeOnAnimator = ObjectAnimator.ofFloat(
+                    mPowerState, DisplayPowerState.COLOR_FADE_LEVEL, 0.0f, 1.0f);
+            mColorFadeOnAnimator.setDuration(COLOR_FADE_ON_ANIMATION_DURATION_MILLIS);
+            mColorFadeOnAnimator.setInterpolator(
+                    new android.view.animation.DecelerateInterpolator(1.2f));
+            mColorFadeOnAnimator.addListener(new Animator.AnimatorListener() {
+                @Override
+                public void onAnimationStart(Animator animation) {}
+
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    mPowerState.setColorFadeLevel(1.0f);
+                    mPowerState.dismissColorFade();
+                    sendUpdatePowerState();
+                }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {}
+
+                @Override
+                public void onAnimationRepeat(Animator animation) {}
+            });
         }
 
         mScreenBrightnessRampAnimator = mInjector.getDualRampAnimator(mPowerState,
@@ -2328,6 +2353,12 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
 
     private void animateScreenStateChange(
             int target, @Display.StateReason int reason, boolean performScreenOffTransition) {
+        // Cancel any in-flight screen-on reveal if leaving STATE_ON.
+        if (mColorFadeOnAnimator != null && mColorFadeOnAnimator.isStarted()
+                && target != Display.STATE_ON) {
+            mColorFadeOnAnimator.cancel();
+        }
+
         // If there is already an animation in progress, don't interfere with it.
         if (mColorFadeEnabled && mColorFadeOffAnimator.isStarted()) {
             if (target != Display.STATE_ON) {
@@ -2378,11 +2409,26 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
             // Want screen on.  The contents of the screen may not yet
             // be visible if the color fade has not been dismissed because
             // its last frame of animation is solid black.
+            final boolean wasOffOrDoze = mPowerState.getScreenState() != Display.STATE_ON;
             if (!setScreenState(Display.STATE_ON, reason)) {
                 return; // screen on blocked
             }
-            mPowerState.setColorFadeLevel(1.0f);
-            mPowerState.dismissColorFade();
+            if (mColorFadeEnabled && wasOffOrDoze && mScreenOnAnimation > 0
+                    && mColorFadeOnAnimator != null) {
+                if (!mColorFadeOnAnimator.isStarted()) {
+                    mPowerState.dismissColorFade();
+                    if (mPowerState.prepareColorFade(mContext, ScreenStateAnimator.MODE_WARM_UP)) {
+                        mPowerState.setColorFadeLevel(0.0f);
+                        mColorFadeOnAnimator.start();
+                    } else {
+                        mPowerState.setColorFadeLevel(1.0f);
+                        mPowerState.dismissColorFade();
+                    }
+                }
+            } else if (mColorFadeOnAnimator == null || !mColorFadeOnAnimator.isStarted()) {
+                mPowerState.setColorFadeLevel(1.0f);
+                mPowerState.dismissColorFade();
+            }
         } else if (target == Display.STATE_DOZE) {
             // Want screen dozing.
             // Wait for brightness animation to complete beforehand when entering doze

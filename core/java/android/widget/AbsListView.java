@@ -803,6 +803,12 @@ public abstract class AbsListView extends AdapterView<ListAdapter> implements Te
      */
     private int mLastPositionDistanceGuess;
 
+    // ZeroOne RR8-style ListView scrolling animation cache
+    private int mZeroOneListAnimMode = 0;
+    private int mZeroOneListAnimInterp = 0;
+    private int mZeroOneLastAnimPos = -1;
+    private long mZeroOneListAnimRefreshMs = 0L;
+
     /**
      * Used for determining when to cancel out of overscroll.
      */
@@ -2588,7 +2594,116 @@ public abstract class AbsListView extends AdapterView<ListAdapter> implements Te
 
         Trace.traceEnd(Trace.TRACE_TAG_VIEW);
 
+        applyZeroOneScrollAnimation(child, position);
+
         return child;
+    }
+
+    private void refreshZeroOneScrollAnimPrefs() {
+        final long now = android.os.SystemClock.uptimeMillis();
+        if (now - mZeroOneListAnimRefreshMs < 2000L) return;
+        mZeroOneListAnimRefreshMs = now;
+        try {
+            final android.content.ContentResolver cr = mContext.getContentResolver();
+            mZeroOneListAnimMode = android.provider.Settings.System.getInt(
+                    cr, android.provider.Settings.System.LISTVIEW_ANIMATION, 0);
+            mZeroOneListAnimInterp = android.provider.Settings.System.getInt(
+                    cr, android.provider.Settings.System.LISTVIEW_INTERPOLATOR, 0);
+        } catch (Throwable ignored) {
+            mZeroOneListAnimMode = 0;
+            mZeroOneListAnimInterp = 0;
+        }
+    }
+
+    private void applyZeroOneScrollAnimation(View child, int position) {
+        if (child == null || mZeroOneListAnimMode <= 0) return;
+        if (mTouchMode != TOUCH_MODE_SCROLL && mTouchMode != TOUCH_MODE_FLING
+                && mTouchMode != TOUCH_MODE_OVERSCROLL && mTouchMode != TOUCH_MODE_OVERFLING) {
+            mZeroOneLastAnimPos = position;
+            return;
+        }
+        if (position == mZeroOneLastAnimPos) return;
+        final boolean scrollingDown = position > mZeroOneLastAnimPos;
+        mZeroOneLastAnimPos = position;
+
+        final int w = Math.max(getWidth(), 1);
+        final int h = Math.max(child.getHeight(), 120);
+        final float dir = scrollingDown ? 1f : -1f;
+        final android.view.animation.AnimationSet set = new android.view.animation.AnimationSet(true);
+        final long dur = 360L;
+
+        switch (mZeroOneListAnimMode) {
+            case 1: // Wave (Left)
+                set.addAnimation(new android.view.animation.TranslateAnimation(-w * 0.45f, 0f, 0f, 0f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.25f, 1f));
+                break;
+            case 2: // Wave (Right)
+                set.addAnimation(new android.view.animation.TranslateAnimation(w * 0.45f, 0f, 0f, 0f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.25f, 1f));
+                break;
+            case 3: // Scale
+                set.addAnimation(new android.view.animation.ScaleAnimation(
+                        0.72f, 1f, 0.72f, 1f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.2f, 1f));
+                break;
+            case 4: // Alpha
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.0f, 1f));
+                break;
+            case 5: // Stack (Top)
+                set.addAnimation(new android.view.animation.TranslateAnimation(0f, 0f, -h * 1.15f, 0f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.3f, 1f));
+                break;
+            case 6: // Stack (Bottom)
+                set.addAnimation(new android.view.animation.TranslateAnimation(0f, 0f, h * 1.15f, 0f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.3f, 1f));
+                break;
+            case 7: // Unfold
+                set.addAnimation(new android.view.animation.ScaleAnimation(
+                        1f, 1f, 0.25f, 1f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, scrollingDown ? 0f : 1f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.2f, 1f));
+                break;
+            case 8: // Fold
+                set.addAnimation(new android.view.animation.ScaleAnimation(
+                        0.45f, 1f, 1.15f, 1f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.2f, 1f));
+                break;
+            case 9: // Translate (Left)
+                set.addAnimation(new android.view.animation.TranslateAnimation(-w, 0f, 0f, 0f));
+                break;
+            case 10: // Translate (Right)
+                set.addAnimation(new android.view.animation.TranslateAnimation(w, 0f, 0f, 0f));
+                break;
+            default: // 11: Rotate
+                set.addAnimation(new android.view.animation.RotateAnimation(
+                        dir * 12f, 0f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+                        android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f));
+                set.addAnimation(new android.view.animation.TranslateAnimation(0f, 0f, dir * h * 0.4f, 0f));
+                set.addAnimation(new android.view.animation.AlphaAnimation(0.3f, 1f));
+                break;
+        }
+
+        set.setDuration(dur);
+        final android.view.animation.Interpolator interp;
+        switch (mZeroOneListAnimInterp) {
+            case 1: interp = new android.view.animation.AccelerateInterpolator(); break;
+            case 2: interp = new android.view.animation.DecelerateInterpolator(); break;
+            case 3: interp = new android.view.animation.AccelerateDecelerateInterpolator(); break;
+            case 4: interp = new android.view.animation.AnticipateInterpolator(); break;
+            case 5: interp = new android.view.animation.OvershootInterpolator(); break;
+            case 6: interp = new android.view.animation.AnticipateOvershootInterpolator(); break;
+            case 7: interp = new android.view.animation.BounceInterpolator(); break;
+            default: interp = new android.view.animation.DecelerateInterpolator(1.5f); break;
+        }
+        set.setInterpolator(interp);
+        child.clearAnimation();
+        child.startAnimation(set);
     }
 
     private void setItemViewLayoutParams(View child, int position) {
@@ -3158,6 +3273,8 @@ public abstract class AbsListView extends AdapterView<ListAdapter> implements Te
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        mZeroOneListAnimRefreshMs = 0L;
+        refreshZeroOneScrollAnimPrefs();
 
         final ViewTreeObserver treeObserver = getViewTreeObserver();
         treeObserver.addOnTouchModeChangeListener(this);

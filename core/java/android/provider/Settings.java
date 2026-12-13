@@ -5525,6 +5525,41 @@ public final class Settings {
         public static final String SYSTEM_ANIMATION_PRESET = "system_animation_preset";
 
         /**
+         * App opening transition style override (0=default, 1..11=OEM & custom styles).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_ANIM_APP_OPEN = "zeroone_anim_app_open";
+
+        /**
+         * App closing transition style override (0=default, 1..11=OEM & custom styles).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_ANIM_APP_CLOSE = "zeroone_anim_app_close";
+
+        /**
+         * Activity open/close transition style override (0=default, 1..9=OEM & custom styles).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_ANIM_ACTIVITY = "zeroone_anim_activity";
+
+        /**
+         * ListView scrolling animation style (0=off, 1..11=RR8-style animations).
+         * @hide
+         */
+        @Readable
+        public static final String LISTVIEW_ANIMATION = "listview_animation";
+
+        /**
+         * ListView scrolling animation interpolator (0=default, 1..7).
+         * @hide
+         */
+        @Readable
+        public static final String LISTVIEW_INTERPOLATOR = "listview_interpolator";
+
+        /**
          * System-wide blur intensity setting (0-200%, default 100% for system default).
          * Controls the intensity of blur effects throughout the system UI.
          * 0% = no blur, 100% = system default, 200% = double intensity.
@@ -7555,6 +7590,13 @@ public final class Settings {
          * @hide
          */
         public static final String SCREEN_OFF_ANIMATION = "screen_off_animation";
+
+        /**
+         * Defines the screen-on reveal animation to display (0=off/instant, 1..11=variants).
+         * @hide
+         */
+        @Readable
+        public static final String SCREEN_ON_ANIMATION = "screen_on_animation";
 
         /**
          * Whether to show the battery info on the lockscreen while charging

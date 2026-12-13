@@ -117,7 +117,10 @@ final class ColorFade implements ScreenStateAnimator {
     private final int[] mGLBuffers = new int[2];
     private int mTexCoordLoc, mVertexLoc, mTexUnitLoc, mProjMatrixLoc, mTexMatrixLoc;
     private int mOpacityLoc;
+    private int mStyleLoc, mDirectionLoc, mAspectLoc;
     private int mProgram;
+    private int mScreenOffStyle = 0;
+    private int mScreenOnStyle = 0;
 
     // Vertex and corresponding texture coordinates.
     // We have 4 2D vertices, so 8 elements.  The vertices form a quad.
@@ -151,6 +154,12 @@ final class ColorFade implements ScreenStateAnimator {
         mDisplayManagerInternal = displayManagerInternal;
     }
 
+    @Override
+    public void setAnimationStyles(int screenOffStyle, int screenOnStyle) {
+        mScreenOffStyle = Math.max(0, screenOffStyle);
+        mScreenOnStyle = Math.max(0, screenOnStyle);
+    }
+
     /**
      * Warms up the color fade in preparation for turning on or off.
      * This method prepares a GL context, and captures a screen shot.
@@ -160,9 +169,15 @@ final class ColorFade implements ScreenStateAnimator {
      */
     public boolean prepare(Context context, int mode) {
         if (DEBUG) {
-            Slog.d(TAG, "prepare: mode=" + mode);
+            Slog.d(TAG, "prepare: mode=" + mode
+                    + " offStyle=" + mScreenOffStyle + " onStyle=" + mScreenOnStyle);
         }
 
+        if (mode == MODE_COOL_DOWN && mScreenOffStyle == 0) {
+            mode = MODE_FADE;
+        } else if (mode == MODE_WARM_UP && mScreenOnStyle <= 1) {
+            mode = MODE_FADE;
+        }
         mMode = mode;
 
         DisplayInfo displayInfo = mDisplayManagerInternal.getDisplayInfo(mDisplayId);
@@ -181,6 +196,54 @@ final class ColorFade implements ScreenStateAnimator {
         final boolean isWideColor = displayInfo.colorMode == Display.COLOR_MODE_DISPLAY_P3;
         // Set mPrepared here so if initialization fails, resources can be cleaned up.
         mPrepared = true;
+
+        // Screen-on reveal masks animate a translucent overlay over live content, so no
+        // screenshot capture is needed (and capturing while waking from OFF would fail/blank).
+        if (mMode == MODE_WARM_UP) {
+            if (!createSurfaceControl(false)) {
+                dismiss();
+                return false;
+            }
+            if (!(createEglContext(false) && createEglSurface(false, isWideColor))) {
+                dismiss();
+                return false;
+            }
+            if (!attachEglContext()) {
+                dismiss();
+                return false;
+            }
+            try {
+                if (!initGLShaders(context)) {
+                    detachEglContext();
+                    dismiss();
+                    mMode = MODE_FADE;
+                    mPrepared = true;
+                    return createSurfaceControl(false);
+                }
+                android.opengl.Matrix.setIdentityM(mTexMatrix, 0);
+                mTexCoordBuffer.put(0, 0f);
+                mTexCoordBuffer.put(1, 0f);
+                mTexCoordBuffer.put(2, 0f);
+                mTexCoordBuffer.put(3, 1f);
+                mTexCoordBuffer.put(4, 1f);
+                mTexCoordBuffer.put(5, 1f);
+                mTexCoordBuffer.put(6, 1f);
+                mTexCoordBuffer.put(7, 0f);
+                GLES20.glViewport(0, 0, mDisplayWidth, mDisplayHeight);
+                ortho(0, mDisplayWidth, 0, mDisplayHeight, -1, 1);
+                if (!initGLBuffers() || checkGlErrors("prepareWarmUp")) {
+                    detachEglContext();
+                    dismiss();
+                    return false;
+                }
+            } finally {
+                detachEglContext();
+            }
+            mCreatedResources = true;
+            mLastWasProtectedContent = false;
+            mLastWasWideColor = isWideColor;
+            return true;
+        }
 
         final ScreenCaptureInternal.ScreenshotHardwareBuffer hardwareBuffer = captureScreen();
         if (hardwareBuffer == null) {
@@ -225,12 +288,6 @@ final class ColorFade implements ScreenStateAnimator {
         mLastWasWideColor = isWideColor;
 
         // Dejanking optimization.
-        // Some GL drivers can introduce a lot of lag in the first few frames as they
-        // initialize their state and allocate graphics buffers for rendering.
-        // Work around this problem by rendering the first frame of the animation a few
-        // times.  The rest of the animation should run smoothly thereafter.
-        // The frames we draw here aren't visible because we are essentially just
-        // painting the screenshot as-is.
         if (mode == MODE_COOL_DOWN) {
             for (int i = 0; i < DEJANK_FRAMES; i++) {
                 draw(1.0f);
@@ -295,6 +352,9 @@ final class ColorFade implements ScreenStateAnimator {
         mTexMatrixLoc = GLES20.glGetUniformLocation(mProgram, "tex_matrix");
 
         mOpacityLoc = GLES20.glGetUniformLocation(mProgram, "opacity");
+        mStyleLoc = GLES20.glGetUniformLocation(mProgram, "style");
+        mDirectionLoc = GLES20.glGetUniformLocation(mProgram, "direction");
+        mAspectLoc = GLES20.glGetUniformLocation(mProgram, "aspect");
         mTexUnitLoc = GLES20.glGetUniformLocation(mProgram, "texUnit");
 
         GLES20.glUseProgram(mProgram);
@@ -313,17 +373,19 @@ final class ColorFade implements ScreenStateAnimator {
         //Fill vertices
         setQuad(mVertexBuffer, 0, 0, mDisplayWidth, mDisplayHeight);
 
-        // Setup GL Textures
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexNames[0]);
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER,
-                GLES20.GL_NEAREST);
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER,
-                GLES20.GL_NEAREST);
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S,
-                GLES20.GL_CLAMP_TO_EDGE);
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T,
-                GLES20.GL_CLAMP_TO_EDGE);
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
+        if (mTexNamesGenerated) {
+            // Setup GL Textures
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexNames[0]);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER,
+                    GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER,
+                    GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S,
+                    GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T,
+                    GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
+        }
 
         // Setup GL Buffers
         GLES20.glGenBuffers(2, mGLBuffers, 0);
@@ -460,8 +522,12 @@ final class ColorFade implements ScreenStateAnimator {
             return false;
         }
         try {
-            // Clear frame to solid black.
-            GLES20.glClearColor(0f, 0f, 0f, 1f);
+            GLES20.glDisable(GLES20.GL_BLEND);
+            if (mMode == MODE_WARM_UP) {
+                GLES20.glClearColor(0f, 0f, 0f, 0f);
+            } else {
+                GLES20.glClearColor(0f, 0f, 0f, 1f);
+            }
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
 
             // Draw the frame.
@@ -486,12 +552,28 @@ final class ColorFade implements ScreenStateAnimator {
 
         // Set Uniforms
         GLES20.glUniformMatrix4fv(mProjMatrixLoc, 1, false, mProjMatrix, 0);
-        GLES20.glUniformMatrix4fv(mTexMatrixLoc, 1, false, mTexMatrix, 0);
+        if (mTexMatrixLoc >= 0) {
+            GLES20.glUniformMatrix4fv(mTexMatrixLoc, 1, false, mTexMatrix, 0);
+        }
         GLES20.glUniform1f(mOpacityLoc, opacity);
+        if (mStyleLoc >= 0) {
+            GLES20.glUniform1f(mStyleLoc,
+                    (float) (mMode == MODE_WARM_UP ? mScreenOnStyle : mScreenOffStyle));
+        }
+        if (mDirectionLoc >= 0) {
+            GLES20.glUniform1f(mDirectionLoc, mMode == MODE_WARM_UP ? 1.0f : 0.0f);
+        }
+        if (mAspectLoc >= 0) {
+            float aspect = mDisplayHeight > 0
+                    ? ((float) mDisplayWidth / (float) mDisplayHeight) : 0.5f;
+            GLES20.glUniform1f(mAspectLoc, aspect);
+        }
 
         // Use textures
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexNames[0]);
+        if (mTexNamesGenerated) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexNames[0]);
+        }
 
         // draw the plane
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mGLBuffers[0]);
@@ -505,7 +587,9 @@ final class ColorFade implements ScreenStateAnimator {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_FAN, 0, 4);
 
         // clean up
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
+        if (mTexNamesGenerated) {
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0);
+        }
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
     }
 

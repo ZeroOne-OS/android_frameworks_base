@@ -1861,6 +1861,41 @@ public class KeyguardViewMediator implements CoreStartable,
             Log.w(TAG, "failed to load trusted sound from " + soundPath);
         }
 
+        // Observe live changes to LOCK_SOUND / UNLOCK_SOUND so ZeroOneHub sound presets
+        // apply immediately without restarting SystemUI.
+        android.database.ContentObserver lockSoundObserver =
+                new android.database.ContentObserver(mHandler) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        if (mLockSounds == null) return;
+                        String newLock = Settings.Global.getString(cr, Settings.Global.LOCK_SOUND);
+                        if (newLock != null && new java.io.File(newLock).canRead()) {
+                            int oldId = mLockSoundId;
+                            int loaded = mLockSounds.load(newLock, 1);
+                            if (loaded != 0) {
+                                mLockSoundId = loaded;
+                                if (oldId != 0) mLockSounds.unload(oldId);
+                            }
+                        }
+                        String newUnlock = Settings.Global.getString(
+                                cr, Settings.Global.UNLOCK_SOUND);
+                        if (newUnlock != null && new java.io.File(newUnlock).canRead()) {
+                            int oldId = mUnlockSoundId;
+                            int loaded = mLockSounds.load(newUnlock, 1);
+                            if (loaded != 0) {
+                                mUnlockSoundId = loaded;
+                                if (oldId != 0) mLockSounds.unload(oldId);
+                            }
+                        }
+                    }
+                };
+        cr.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.LOCK_SOUND),
+                false, lockSoundObserver);
+        cr.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.UNLOCK_SOUND),
+                false, lockSoundObserver);
+
         int lockSoundDefaultAttenuation = mContext.getResources().getInteger(
                 com.android.internal.R.integer.config_lockSoundVolumeDb);
         mLockSoundVolume = (float)Math.pow(10, (float)lockSoundDefaultAttenuation/20);

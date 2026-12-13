@@ -1,12 +1,10 @@
 uniform mat4 proj_matrix;
-uniform mat4 tex_matrix;
 attribute vec2 position;
 attribute vec2 uv;
-varying vec2 UV;
+varying vec2 vUv;
 
 void main()
 {
-    vec4 transformed_uv = tex_matrix * vec4(uv.x, uv.y, 1.0, 1.0);
-    UV = transformed_uv.st / transformed_uv.q;
+    vUv = uv;
     gl_Position = proj_matrix * vec4(position.x, position.y, 0.0, 1.0);
 }
