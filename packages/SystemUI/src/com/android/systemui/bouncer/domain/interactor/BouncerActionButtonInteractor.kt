@@ -21,6 +21,12 @@ import android.app.ActivityOptions
 import android.app.ActivityTaskManager
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
 import android.os.UserHandle
 import android.security.Flags.secureLockDevice
 import android.telecom.TelecomManager
@@ -47,7 +53,9 @@ import com.android.systemui.util.EmergencyDialerConstants
 import dagger.Lazy
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -78,6 +86,24 @@ constructor(
     private val dozeLogger: DozeLogger,
     private val sceneInteractor: Lazy<SceneInteractor>,
 ) {
+    private val showEmergencyButtonSettingChanges: Flow<Unit> = callbackFlow {
+        val cr = applicationContext.contentResolver
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    trySend(Unit)
+                }
+            }
+        cr.registerContentObserver(
+            Settings.System.getUriFor("lockscreen_show_emergency_button"),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        trySend(Unit)
+        awaitClose { cr.unregisterContentObserver(observer) }
+    }
+
     /** The bouncer action button. If `null`, the button should not be shown. */
     val actionButton: Flow<BouncerActionButtonModel?> =
         if (telecomManager == null || !telephonyInteractor.hasTelephonyRadio) {
@@ -88,6 +114,7 @@ constructor(
                     mobileConnectionsRepository.isAnySimSecure.asUnitFlow,
                     authenticationInteractor.authenticationMethod.asUnitFlow,
                     repository.enableEmergencyCallWhileSimLocked.asUnitFlow,
+                    showEmergencyButtonSettingChanges,
                 )
                 .map {
                     when {
@@ -197,6 +224,16 @@ constructor(
     private fun isReturnToCallButton() = telephonyInteractor.isInCall.value
 
     private fun isEmergencyCallButton(): Boolean {
+        val showEmergency =
+            Settings.System.getIntForUser(
+                applicationContext.contentResolver,
+                "lockscreen_show_emergency_button",
+                1,
+                selectedUserInteractor.getSelectedUserId(),
+            ) != 0
+        if (!showEmergency) {
+            return false
+        }
         return if (mobileConnectionsRepository.getIsAnySimSecure()) {
             // Some countries can't handle emergency calls while SIM is locked.
             repository.enableEmergencyCallWhileSimLocked.value

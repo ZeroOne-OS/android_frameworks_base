@@ -25,9 +25,14 @@ import android.app.ActivityTaskManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.database.ContentObserver;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.UserHandle;
+import android.provider.Settings;
 import android.telecom.TelecomManager;
 import android.util.Log;
 
@@ -93,6 +98,14 @@ public class EmergencyButtonController extends ViewController<EmergencyButton> {
         }
     };
 
+    private final ContentObserver mShowEmergencyObserver =
+            new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override
+        public void onChange(boolean selfChange, Uri uri) {
+            updateEmergencyCallButton();
+        }
+    };
+
     @VisibleForTesting
     public EmergencyButtonController(@Nullable EmergencyButton view,
             ConfigurationController configurationController,
@@ -130,13 +143,18 @@ public class EmergencyButtonController extends ViewController<EmergencyButton> {
     protected void onViewAttached() {
         mKeyguardUpdateMonitor.registerCallback(mInfoCallback);
         mConfigurationController.addCallback(mConfigurationListener);
+        getContext().getContentResolver().registerContentObserver(
+                Settings.System.getUriFor("lockscreen_show_emergency_button"),
+                false, mShowEmergencyObserver, UserHandle.USER_ALL);
         mView.setOnClickListener(v -> takeEmergencyCallAction());
+        updateEmergencyCallButton();
     }
 
     @Override
     protected void onViewDetached() {
         mKeyguardUpdateMonitor.removeCallback(mInfoCallback);
         mConfigurationController.removeCallback(mConfigurationListener);
+        getContext().getContentResolver().unregisterContentObserver(mShowEmergencyObserver);
     }
 
     /**

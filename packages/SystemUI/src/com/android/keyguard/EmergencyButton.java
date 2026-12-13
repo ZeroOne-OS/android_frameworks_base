@@ -19,6 +19,8 @@ package com.android.keyguard;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
@@ -118,6 +120,11 @@ public class EmergencyButton extends Button {
             // Emergency calling requires a telephony radio.
             if (isInCall) {
                 visible = true; // always show "return to call" if phone is off-hook
+            } else if (Settings.System.getIntForUser(
+                    mContext.getContentResolver(),
+                    "lockscreen_show_emergency_button",
+                    1, UserHandle.USER_CURRENT) == 0) {
+                visible = false;
             } else {
                 if (simLocked) {
                     // Some countries can't handle emergency calls while SIM is locked.
