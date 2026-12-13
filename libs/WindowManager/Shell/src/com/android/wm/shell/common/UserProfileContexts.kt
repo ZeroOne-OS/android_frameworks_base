@@ -18,6 +18,7 @@ package com.android.wm.shell.common
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.pm.PackageManager.NameNotFoundException
 import android.content.pm.UserInfo
 import android.os.UserHandle
 import android.os.UserManager
@@ -27,13 +28,12 @@ import com.android.wm.shell.sysui.ShellController
 import com.android.wm.shell.sysui.ShellInit
 import com.android.wm.shell.sysui.UserChangeListener
 
-/** Creates and manages contexts for all the profiles of the current user. */
+/** Manages contexts for the current user's profiles that have the Shell package. */
 class UserProfileContexts(
     private val baseContext: Context,
     private val shellController: ShellController,
     shellInit: ShellInit,
 ) {
-    // Contexts for all the profiles of the current user.
     private val currentProfilesContext = SparseArray<Context>()
 
     private val shellUserId = baseContext.userId
@@ -69,11 +69,7 @@ class UserProfileContexts(
     }
 
     private fun updateProfilesContexts(profiles: List<UserInfo>) {
-        for (profile in profiles) {
-            if (profile.id in currentProfilesContext) continue
-            val profileContext = baseContext.createContextAsUser(profile.userHandle, /* flags= */ 0)
-            currentProfilesContext.put(profile.id, profileContext)
-        }
+        profiles.forEach { getOrCreate(it.id) }
         val profilesToRemove =
             buildList<Int> {
                 for (i in 0..<currentProfilesContext.size) {
@@ -88,11 +84,21 @@ class UserProfileContexts(
 
     operator fun get(userId: Int): Context? = currentProfilesContext.get(userId)
 
-    fun getOrCreate(userId: Int): Context {
+    /** Returns null when the Shell package is unavailable to this user, such as a clone profile. */
+    fun getOrCreate(userId: Int): Context? {
         val context = currentProfilesContext[userId]
         if (context != null) return context
-        return baseContext.createContextAsUser(UserHandle.of(userId), /* flags= */ 0).also {
-            currentProfilesContext[userId] = it
-        }
+        val profileContext =
+            try {
+                baseContext.createPackageContextAsUser(
+                    baseContext.packageName,
+                    /* flags= */ 0,
+                    UserHandle.of(userId),
+                )
+            } catch (_: NameNotFoundException) {
+                return null
+            }
+        currentProfilesContext[userId] = profileContext
+        return profileContext
     }
 }

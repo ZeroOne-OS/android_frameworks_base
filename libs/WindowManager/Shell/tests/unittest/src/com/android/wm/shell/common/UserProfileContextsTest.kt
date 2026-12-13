@@ -18,6 +18,7 @@ package com.android.wm.shell.common
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.pm.PackageManager.NameNotFoundException
 import android.content.pm.UserInfo
 import android.os.UserHandle
 import android.os.UserManager
@@ -36,6 +37,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
@@ -67,6 +69,13 @@ class UserProfileContextsTest : ShellTestCase() {
             }
             .whenever(baseContext)
             .createContextAsUser(any<UserHandle>(), anyInt())
+        doReturn(SHELL_PACKAGE).whenever(baseContext).packageName
+        doAnswer { invocation ->
+                val userHandle = invocation.getArgument<UserHandle>(2)
+                createContextForUser(userHandle.identifier)
+            }
+            .whenever(baseContext)
+            .createPackageContextAsUser(eq(SHELL_PACKAGE), anyInt(), any<UserHandle>())
         doReturn(DEFAULT_USER).whenever(baseContext).userId
         // Define users and profiles
         val currentUser = ActivityManager.getCurrentUser()
@@ -148,6 +157,25 @@ class UserProfileContextsTest : ShellTestCase() {
     }
 
     @Test
+    fun onUserProfilesChanged_profileWithoutShellPackage_doesNotBlockOtherProfiles() {
+        doThrow(NameNotFoundException(SHELL_PACKAGE))
+            .whenever(baseContext)
+            .createPackageContextAsUser(eq(SHELL_PACKAGE), anyInt(), eq(UserHandle.of(CLONE_USER)))
+        val userChangeListener = retrieveUserChangeListener()
+        val newUserContext = createContextForUser(SECOND_USER)
+        userChangeListener.onUserChanged(SECOND_USER, newUserContext)
+
+        userChangeListener.onUserProfilesChanged(
+            listOf(UserInfo(CLONE_USER, "Clone", 0)) + SECOND_PROFILES
+        )
+
+        assertThat(userProfilesContexts[CLONE_USER]).isNull()
+        assertThat(userProfilesContexts.getOrCreate(CLONE_USER)).isNull()
+        assertThat(userProfilesContexts[SECOND_USER]).isEqualTo(newUserContext)
+        assertThat(userProfilesContexts[SECOND_PROFILE]?.userId).isEqualTo(SECOND_PROFILE)
+    }
+
+    @Test
     fun getOrCreate_newUser_shouldCreateTheUser() {
         val newContext = userProfilesContexts.getOrCreate(SECOND_USER)
 
@@ -170,8 +198,10 @@ class UserProfileContextsTest : ShellTestCase() {
     }
 
     private companion object {
+        const val SHELL_PACKAGE = "com.android.systemui"
         const val SECOND_USER = 3
         const val MAIN_PROFILE = 11
+        const val CLONE_USER = 13
         const val SECOND_PROFILE = 15
         const val SECOND_PROFILE_2 = 17
         const val DEFAULT_USER = 25

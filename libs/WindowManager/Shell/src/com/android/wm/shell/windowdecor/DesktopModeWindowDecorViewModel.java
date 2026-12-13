@@ -643,8 +643,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
             SurfaceControl.Transaction startT,
             SurfaceControl.Transaction finishT) {
         if (!shouldCreateWindowDecor(taskInfo)) return false;
-        createWindowDecoration(taskInfo, taskSurface, startT, finishT);
-        return true;
+        return createWindowDecoration(taskInfo, taskSurface, startT, finishT);
     }
 
     @Override
@@ -696,8 +695,9 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         }
 
         if (decoration == null) {
-            createWindowDecoration(taskInfo, taskSurface, startT, finishT);
-            initializeTiling(taskInfo);
+            if (createWindowDecoration(taskInfo, taskSurface, startT, finishT)) {
+                initializeTiling(taskInfo);
+            }
         } else {
             decoration.relayout(taskInfo, startT, finishT, false /* applyStartTransactionOnDraw */,
                     false /* shouldSetTaskPositionAndCrop */,
@@ -1815,11 +1815,13 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                 /* isKeyguardVisAndOccluded */ false);
     }
 
-    private void createWindowDecoration(
+    private boolean createWindowDecoration(
             ActivityManager.RunningTaskInfo taskInfo,
             SurfaceControl taskSurface,
             SurfaceControl.Transaction startT,
             SurfaceControl.Transaction finishT) {
+        final Context userContext = mUserProfileContexts.getOrCreate(taskInfo.userId);
+        if (userContext == null) return false;
         final WindowDecorationWrapper oldDecoration = mWindowDecorByTaskId.get(taskInfo.taskId);
         if (oldDecoration != null) {
             // close the old decoration if it exists to avoid two window decorations being added
@@ -1835,8 +1837,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                     taskInfo,
                     taskSurface,
                     context,
-                    mContext.createContextAsUser(UserHandle.of(taskInfo.userId),
-                            0 /* flags */),
+                    userContext,
                     mDisplayController,
                     mTaskResourceLoader,
                     mSplitScreenController,
@@ -1875,7 +1876,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
             final DesktopModeWindowDecoration desktopModeWindowDecoration =
                     new DesktopModeWindowDecoration(
                             context,
-                            mUserProfileContexts.getOrCreate(taskInfo.userId),
+                            userContext,
                             mDisplayController,
                             mTaskResourceLoader,
                             mSplitScreenController,
@@ -1955,6 +1956,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         if (!DesktopModeFlags.ENABLE_HANDLE_INPUT_FIX.isTrue()) {
             incrementEventReceiverTasks(taskInfo.displayId);
         }
+        return true;
     }
 
     private Context getDisplayContext(RunningTaskInfo taskInfo) {

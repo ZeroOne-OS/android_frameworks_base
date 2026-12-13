@@ -2783,9 +2783,9 @@ class DesktopTasksController(
         val rememberedBounds =
             calculateRememberedBounds(
                 repository,
-                pendingIntent.intent.resolveActivity(
-                    userProfileContexts.getOrCreate(userId).packageManager
-                ),
+                userProfileContexts.getOrCreate(userId)?.packageManager?.let {
+                    pendingIntent.intent.resolveActivity(it)
+                },
                 displayLayout,
                 /* taskInfo= */ null,
             )
@@ -4095,8 +4095,8 @@ class DesktopTasksController(
         val fillIn: Intent =
             userProfileContexts
                 .getOrCreate(userId)
-                .packageManager
-                .getLaunchIntentForPackage(baseActivity.packageName) ?: return
+                ?.packageManager
+                ?.getLaunchIntentForPackage(baseActivity.packageName) ?: return
         fillIn.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         val launchIntent =
             PendingIntent.getActivityAsUser(

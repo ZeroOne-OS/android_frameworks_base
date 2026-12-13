@@ -120,7 +120,7 @@ class PackageUpdateController(
     ) {
         val userId = task.userId
         val userHandle = UserHandle.of(userId)
-        val userContext = userProfileContexts.getOrCreate(userId)
+        val userContext = userProfileContexts.getOrCreate(userId) ?: return
         val intent =
             PackageUpdateActivity.createIntent(userContext, userId, task.taskId, icon, name)
 

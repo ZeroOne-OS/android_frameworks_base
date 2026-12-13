@@ -195,39 +195,45 @@ class WindowDecorTaskResourceLoaderImpl(
         withContext(bgDispatcher) {
             Trace.beginSection("$TAG#loadAppResources")
             try {
-                val pm = userProfilesContexts.getOrCreate(taskInfo.userId).packageManager
-                val activityInfo = getActivityInfo(taskInfo, pm)
-                val appName = pm.getApplicationLabel(activityInfo.applicationInfo)
-                val appIconDrawable = iconProvider.getIcon(activityInfo)
-                val badgedAppIconDrawable =
-                    pm.getUserBadgedIcon(appIconDrawable, taskInfo.userHandle())
-                val appIcon =
-                    headerIconFactory.createIconBitmap(badgedAppIconDrawable, /* scale= */ 1f)
-                val veilIcon = veilIconFactory.createScaledBitmap(appIconDrawable, MODE_DEFAULT)
-                return@withContext AppResources(
-                    appName = appName,
-                    appIcon = appIcon,
-                    veilIcon = veilIcon,
-                    shouldCacheResult = true,
-                )
-            } catch (e: NameNotFoundException) {
-                Slog.e(TAG, "Failed to get app resources")
-                val pm = userProfilesContexts.getOrCreate(taskInfo.userId).packageManager
-                val defaultIconDrawable = pm.getDefaultActivityIcon()
-                val appIcon =
-                    headerIconFactory.createIconBitmap(defaultIconDrawable, /* scale= */ 1f)
-                val veilIcon = veilIconFactory.createScaledBitmap(defaultIconDrawable, MODE_DEFAULT)
-                // Do not cache the result when loading failed.
-                return@withContext AppResources(
-                    appName = "",
-                    appIcon = appIcon,
-                    veilIcon = veilIcon,
-                    shouldCacheResult = false,
-                )
+                val pm =
+                    userProfilesContexts.getOrCreate(taskInfo.userId)?.packageManager
+                        ?: return@withContext loadDefaultAppResources(
+                            userProfilesContexts.userContext.packageManager
+                        )
+                loadAppResources(taskInfo, pm)
             } finally {
                 Trace.endSection()
             }
         }
+
+    private fun loadAppResources(taskInfo: RunningTaskInfo, pm: PackageManager): AppResources =
+        try {
+            val activityInfo = getActivityInfo(taskInfo, pm)
+            val appName = pm.getApplicationLabel(activityInfo.applicationInfo)
+            val appIconDrawable = iconProvider.getIcon(activityInfo)
+            val badgedAppIconDrawable = pm.getUserBadgedIcon(appIconDrawable, taskInfo.userHandle())
+            val appIcon = headerIconFactory.createIconBitmap(badgedAppIconDrawable, /* scale= */ 1f)
+            val veilIcon = veilIconFactory.createScaledBitmap(appIconDrawable, MODE_DEFAULT)
+            AppResources(
+                appName = appName,
+                appIcon = appIcon,
+                veilIcon = veilIcon,
+                shouldCacheResult = true,
+            )
+        } catch (e: NameNotFoundException) {
+            Slog.e(TAG, "Failed to get app resources")
+            loadDefaultAppResources(pm)
+        }
+
+    private fun loadDefaultAppResources(pm: PackageManager): AppResources {
+        val defaultIconDrawable = pm.defaultActivityIcon
+        return AppResources(
+            appName = "",
+            appIcon = headerIconFactory.createIconBitmap(defaultIconDrawable, /* scale= */ 1f),
+            veilIcon = veilIconFactory.createScaledBitmap(defaultIconDrawable, MODE_DEFAULT),
+            shouldCacheResult = false,
+        )
+    }
 
     private fun getActivityInfo(taskInfo: RunningTaskInfo, pm: PackageManager): ActivityInfo {
         return pm.getActivityInfo(taskInfo.component(), /* flags= */ 0)
