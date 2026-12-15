@@ -18,6 +18,7 @@ import android.content.res.Resources
 import android.graphics.Typeface
 import android.os.Vibrator
 import android.view.LayoutInflater
+import androidx.annotation.StringRes
 import com.android.systemui.customization.R
 import com.android.systemui.customization.clocks.ClockContextImpl
 import com.android.systemui.customization.clocks.ClockLogger
@@ -36,12 +37,28 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
 import com.android.systemui.shared.clocks.controller.FlexClockController
 import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.buildPresetGroup
 import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.getDefaultAxes
+import java.io.File
 
 private val TAG = DefaultClockProvider::class.simpleName
 const val DEFAULT_CLOCK_ID = "DEFAULT"
 const val FLEX_CLOCK_ID = "DIGITAL_CLOCK_FLEX"
+const val ZEROONE_CLOCK_SF_PRO_ID = "ZEROONE_SF_PRO"
+const val ZEROONE_CLOCK_EDITORIAL_ID = "ZEROONE_EDITORIAL"
+const val ZEROONE_CLOCK_CONDENSED_ID = "ZEROONE_CONDENSED"
+const val ZEROONE_CLOCK_MONO_ID = "ZEROONE_MONO"
+const val ZEROONE_CLOCK_GEOMETRIC_ID = "ZEROONE_GEOMETRIC"
+const val ZEROONE_CLOCK_CYBER_ID = "ZEROONE_CYBER"
 
-/** Provides the default system clock */
+private data class ZeroOneClockStyle(
+    val clockId: String,
+    @StringRes val nameRes: Int,
+    @StringRes val descRes: Int,
+    val fontFilePath: String?,
+    val fallbackFamily: String,
+    val fallbackStyle: Int = Typeface.BOLD,
+)
+
+/** Provides the default system clock and built-in ZeroOne lockscreen clock styles */
 class DefaultClockProvider
 @JvmOverloads
 constructor(
@@ -57,23 +74,33 @@ constructor(
     }
 
     override fun getClocks(): List<ClockMetadata> {
-        return listOf(
-            ClockMetadata(DEFAULT_CLOCK_ID),
-            ClockMetadata(FLEX_CLOCK_ID, isDeprecated = true, replacementTarget = DEFAULT_CLOCK_ID),
-        )
+        return buildList {
+            add(ClockMetadata(DEFAULT_CLOCK_ID))
+            add(
+                ClockMetadata(
+                    FLEX_CLOCK_ID,
+                    isDeprecated = true,
+                    replacementTarget = DEFAULT_CLOCK_ID,
+                )
+            )
+            ZEROONE_CLOCK_STYLES.forEach { style -> add(ClockMetadata(style.clockId)) }
+        }
     }
 
     override fun createClock(ctx: Context, settings: ClockSettings): ClockController {
-        if (getClocks().all { it.clockId != settings.clockId }) {
+        val targetId = settings.clockId ?: DEFAULT_CLOCK_ID
+        val customStyle = ZEROONE_CLOCK_STYLES.firstOrNull { it.clockId == targetId }
+        if (customStyle == null && targetId != DEFAULT_CLOCK_ID && targetId != FLEX_CLOCK_ID) {
             throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
         }
 
         val buffers = messageBuffers ?: ClockMessageBuffers(ClockLogger.DEFAULT_MESSAGE_BUFFER)
         val fontAxes = getDefaultAxes(settings).merge(settings.axes)
         val clockSettings = settings.copy(axes = ClockAxisStyle(fontAxes))
+        val typeface = customStyle?.let { resolveCustomTypeface(it) } ?: FLEX_TYPEFACE
         val typefaceCache =
             TypefaceCache<Unit>(buffers.infraMessageBuffer, NUM_CLOCK_FONT_ANIMATION_STEPS) {
-                FLEX_TYPEFACE
+                typeface
             }
         return FlexClockController(
             FlexClockContext(
@@ -89,17 +116,33 @@ constructor(
                 ),
             ),
             buffers,
+            customClockId = customStyle?.clockId ?: DEFAULT_CLOCK_ID,
+            customName = customStyle?.let { resources.getString(it.nameRes) },
+            customDescription = customStyle?.let { resources.getString(it.descRes) },
         )
     }
 
     override fun getClockPickerConfig(settings: ClockSettings): ClockPickerConfig {
-        if (getClocks().all { it.clockId != settings.clockId }) {
+        val targetId = settings.clockId ?: DEFAULT_CLOCK_ID
+        val customStyle = ZEROONE_CLOCK_STYLES.firstOrNull { it.clockId == targetId }
+        if (customStyle != null) {
+            return ClockPickerConfig(
+                id = customStyle.clockId,
+                name = resources.getString(customStyle.nameRes),
+                description = resources.getString(customStyle.descRes),
+                thumbnail = resources.getDrawable(R.drawable.clock_default_thumbnail, null),
+                isReactiveToTone = true,
+                axes = emptyList(),
+                presetConfig = null,
+            )
+        }
+        if (targetId != DEFAULT_CLOCK_ID && targetId != FLEX_CLOCK_ID) {
             throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
         }
 
         val fontAxes = getDefaultAxes(settings).merge(settings.axes)
         return ClockPickerConfig(
-            settings.clockId ?: DEFAULT_CLOCK_ID,
+            targetId,
             resources.getString(R.string.clock_default_name),
             resources.getString(R.string.clock_default_description),
             resources.getDrawable(R.drawable.clock_default_thumbnail, null),
@@ -124,6 +167,79 @@ constructor(
         val FLEX_TYPEFACE: Typeface by lazy {
             // TODO(b/364680873): Move constant to config_clockFontFamily when shipping
             Typeface.create("google-sans-flex-clock", Typeface.NORMAL)
+        }
+
+        private val ZEROONE_CLOCK_STYLES =
+            listOf(
+                ZeroOneClockStyle(
+                    clockId = ZEROONE_CLOCK_SF_PRO_ID,
+                    nameRes = R.string.clock_zeroone_sf_pro_name,
+                    descRes = R.string.clock_zeroone_sf_pro_description,
+                    fontFilePath = "/product/fonts/SanFranciscoDisplayPro.ttf",
+                    fallbackFamily = "sans-serif",
+                    fallbackStyle = Typeface.BOLD,
+                ),
+                ZeroOneClockStyle(
+                    clockId = ZEROONE_CLOCK_EDITORIAL_ID,
+                    nameRes = R.string.clock_zeroone_editorial_name,
+                    descRes = R.string.clock_zeroone_editorial_description,
+                    fontFilePath = null,
+                    fallbackFamily = "serif",
+                    fallbackStyle = Typeface.BOLD,
+                ),
+                ZeroOneClockStyle(
+                    clockId = ZEROONE_CLOCK_CONDENSED_ID,
+                    nameRes = R.string.clock_zeroone_condensed_name,
+                    descRes = R.string.clock_zeroone_condensed_description,
+                    fontFilePath = "/product/fonts/RobotoCondensed-Bold.ttf",
+                    fallbackFamily = "sans-serif-condensed",
+                    fallbackStyle = Typeface.BOLD,
+                ),
+                ZeroOneClockStyle(
+                    clockId = ZEROONE_CLOCK_MONO_ID,
+                    nameRes = R.string.clock_zeroone_mono_name,
+                    descRes = R.string.clock_zeroone_mono_description,
+                    fontFilePath = "/product/fonts/JetBrainsMono-Bold.ttf",
+                    fallbackFamily = "monospace",
+                    fallbackStyle = Typeface.BOLD,
+                ),
+                ZeroOneClockStyle(
+                    clockId = ZEROONE_CLOCK_GEOMETRIC_ID,
+                    nameRes = R.string.clock_zeroone_geometric_name,
+                    descRes = R.string.clock_zeroone_geometric_description,
+                    fontFilePath = "/product/fonts/MADE_Evolve_Sans_Bold.ttf",
+                    fallbackFamily = "sans-serif-medium",
+                    fallbackStyle = Typeface.BOLD,
+                ),
+                ZeroOneClockStyle(
+                    clockId = ZEROONE_CLOCK_CYBER_ID,
+                    nameRes = R.string.clock_zeroone_cyber_name,
+                    descRes = R.string.clock_zeroone_cyber_description,
+                    fontFilePath = "/product/fonts/Play-Bold.ttf",
+                    fallbackFamily = "sans-serif",
+                    fallbackStyle = Typeface.BOLD,
+                ),
+            )
+
+        private val customTypefaceCache = mutableMapOf<String, Typeface>()
+
+        private fun resolveCustomTypeface(style: ZeroOneClockStyle): Typeface {
+            synchronized(customTypefaceCache) {
+                customTypefaceCache[style.clockId]?.let { return it }
+                val loaded =
+                    style.fontFilePath
+                        ?.let { path ->
+                            val file = File(path)
+                            if (file.isFile && file.canRead()) {
+                                runCatching { Typeface.createFromFile(file) }.getOrNull()
+                            } else {
+                                null
+                            }
+                        }
+                        ?: Typeface.create(style.fallbackFamily, style.fallbackStyle)
+                customTypefaceCache[style.clockId] = loaded
+                return loaded
+            }
         }
     }
 }

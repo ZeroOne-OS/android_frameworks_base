@@ -99,11 +99,11 @@ object DynamicIslandFeatureSettings {
     fun observeDynamicIslandEnabled(context: Context): Flow<Boolean> =
         observeDynamicIslandFeatureEnabled(context, SHOW_DYNAMIC_ISLAND, defaultValue = false)
 
-    fun ContentResolver.readDynamicIslandWidth(defaultValue: Int = 110): Int {
+    fun ContentResolver.readDynamicIslandWidth(defaultValue: Int = 96): Int {
         return Settings.System.getIntForUser(this, WIDTH, defaultValue, UserHandle.USER_CURRENT)
     }
 
-    fun observeDynamicIslandWidth(context: Context, defaultValue: Int = 110): Flow<Int> =
+    fun observeDynamicIslandWidth(context: Context, defaultValue: Int = 96): Flow<Int> =
         callbackFlow {
             val observer =
                 object : ContentObserver(Handler(Looper.getMainLooper())) {

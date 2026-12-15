@@ -1103,13 +1103,14 @@ private fun ZeroOneBentoMediaCard(
                 val pagerState = rememberPagerState(initialPage = 0) { cards.size }
                 LaunchedEffect(mediaViewModel.currentIndex, cards.size) {
                     val idx = mediaViewModel.currentIndex.coerceIn(0, (cards.size - 1).coerceAtLeast(0))
-                    if (pagerState.currentPage != idx) {
+                    if (!pagerState.isScrollInProgress && pagerState.currentPage != idx) {
                         pagerState.scrollToPage(idx)
                     }
                 }
-                LaunchedEffect(pagerState.currentPage, cards.size) {
-                    if (pagerState.currentPage < cards.size) {
-                        mediaViewModel.onCardSelected(pagerState.currentPage)
+                LaunchedEffect(pagerState.settledPage, cards.size) {
+                    val settled = pagerState.settledPage
+                    if (settled < cards.size && settled != mediaViewModel.currentIndex) {
+                        mediaViewModel.onCardSelected(settled)
                     }
                 }
 
@@ -1520,11 +1521,11 @@ private fun ZeroOneLegacyOrIdleMediaCard(
         val listener =
             object : MediaSessionTrackHelper.MediaMetadataListener {
                 override fun onMediaMetadataChanged() {
-                    revision++
+                    view.post { revision++ }
                 }
 
                 override fun onPlaybackStateChanged() {
-                    revision++
+                    view.post { revision++ }
                 }
             }
         helper.addMediaMetadataListener(listener)

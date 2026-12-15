@@ -91,6 +91,9 @@ import com.android.systemui.axdynamicbar.shared.AlphaIconBg
 import com.android.systemui.axdynamicbar.shared.AlphaSubtle
 import com.android.systemui.axdynamicbar.shared.CardCorner
 import com.android.systemui.axdynamicbar.shared.DarkCard
+import com.android.systemui.axdynamicbar.shared.DynamicIslandTheme
+import com.android.systemui.axdynamicbar.shared.LocalIslandTheme
+import com.android.systemui.axdynamicbar.shared.currentIslandPalette
 import com.android.systemui.axdynamicbar.shared.headsUpSurfaceBlur
 import com.android.systemui.axdynamicbar.shared.rememberHeadsUpBlurConfig
 import com.android.systemui.axdynamicbar.shared.GreenAccent
@@ -254,6 +257,13 @@ fun NotificationAlertCard(
 
     val isDark = isSystemInDarkTheme()
     val blurConfig = rememberHeadsUpBlurConfig()
+    val activeIslandTheme = LocalIslandTheme.current
+    val activePalette = currentIslandPalette(activeIslandTheme)
+    val effectiveContentTheme = when (notifStyle) {
+        IslandNotifStyle.EXPRESSIVE_CARD -> DynamicIslandTheme.MATERIAL_YOU
+        IslandNotifStyle.LIQUID_GLASS -> DynamicIslandTheme.LIQUID_GLASS
+        else -> activeIslandTheme
+    }
     val resolvedCornerDp =
         if (customCornerDp >= 0) customCornerDp.dp
         else if (notifStyle == IslandNotifStyle.MINIMAL_TICKER) 26.dp
@@ -265,8 +275,8 @@ fun NotificationAlertCard(
 
     val cardSurfaceModifier: Modifier = when (notifStyle) {
         IslandNotifStyle.EXPRESSIVE_CARD -> {
-            val baseBg = if (isDark) Color(0xFF1A1922) else Color(0xFFF6F2FA)
-            val blurFill = baseBg.copy(alpha = if (isDark) 0.74f else 0.80f)
+            val baseBg = MaterialTheme.colorScheme.surfaceContainerHigh
+            val blurFill = baseBg.copy(alpha = if (isDark) 0.78f else 0.84f)
             val tintOverlay = accent.copy(alpha = if (isDark) 0.16f else 0.10f)
             Modifier
                 .headsUpSurfaceBlur(
@@ -305,20 +315,31 @@ fun NotificationAlertCard(
         }
         else -> {
             if (blurConfig.shouldBlur) {
-                val islandBlurFill = if (isDark) Color(0xB80E1016) else Color(0xC8131620)
-                val islandFallback = Color(0xFF0E1016)
+                val themeBlurFill =
+                    if (activePalette.blurBg.alpha < 0.99f) activePalette.blurBg
+                    else activePalette.bg.copy(alpha = 0.78f)
+                val themeFallback = activePalette.bg
+                val borderColor =
+                    if (activePalette.hasBorder) activePalette.border
+                    else Color.Transparent
                 Modifier
                     .headsUpSurfaceBlur(
                         shape = resolvedShape,
                         cornerRadius = resolvedCornerDp,
                         config = blurConfig,
-                        defaultBlurFillColor = islandBlurFill,
-                        fallbackFillColor = islandFallback,
+                        defaultBlurFillColor = themeBlurFill,
+                        fallbackFillColor = themeFallback,
                     )
-                    .border(
-                        width = 0.75.dp,
-                        color = Color.White.copy(alpha = 0.14f),
-                        shape = resolvedShape,
+                    .then(
+                        if (activePalette.hasBorder) {
+                            Modifier.border(
+                                width = activePalette.borderWidth.coerceAtLeast(0.75.dp),
+                                color = borderColor,
+                                shape = resolvedShape,
+                            )
+                        } else {
+                            Modifier
+                        }
                     )
             } else if (customCornerDp >= 0) {
                 Modifier
@@ -339,7 +360,10 @@ fun NotificationAlertCard(
         modifier = modifier,
         allowUpDismiss = true,
     ) {
-        CompositionLocalProvider(LocalObsidianIsland provides true) {
+        CompositionLocalProvider(
+            LocalObsidianIsland provides true,
+            LocalIslandTheme provides effectiveContentTheme,
+        ) {
         if (notifStyle == IslandNotifStyle.SPLIT_BUBBLE && !isCall) {
             Row(
                 modifier = Modifier.fillMaxWidth()
@@ -357,12 +381,15 @@ fun NotificationAlertCard(
                         .size(48.dp)
                         .let { base ->
                             if (blurConfig.shouldBlur) {
+                                val bubbleBlurFill =
+                                    if (activePalette.blurBg.alpha < 0.99f) activePalette.blurBg
+                                    else activePalette.bg.copy(alpha = 0.78f)
                                 base.headsUpSurfaceBlur(
                                     shape = CircleShape,
                                     cornerRadius = 24.dp,
                                     config = blurConfig,
-                                    defaultBlurFillColor = Color(0xB80E1016),
-                                    fallbackFillColor = Color(0xFF0E1016),
+                                    defaultBlurFillColor = bubbleBlurFill,
+                                    fallbackFillColor = activePalette.bg,
                                 )
                             } else {
                                 base.clip(CircleShape)

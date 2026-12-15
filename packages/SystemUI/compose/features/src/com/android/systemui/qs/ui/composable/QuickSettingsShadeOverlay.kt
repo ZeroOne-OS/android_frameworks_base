@@ -210,10 +210,21 @@ constructor(
                 notificationsPlaceholderViewModelFactory.create(Overlays.QuickSettingsShade)
             }
 
+        val isOverlayVisible = isAlwaysComposedContentVisible()
         val showBrightnessMirror =
-            quickSettingsContainerViewModel.brightnessSliderViewModel.showMirror
+            isOverlayVisible && quickSettingsContainerViewModel.brightnessSliderViewModel.showMirror
         val contentAlphaFromBrightnessMirror by
             animateFloatAsState(if (showBrightnessMirror) 0f else 1f)
+
+        // Ensure transient drag/edit states never survive across overlay dismissal and freeze QS.
+        LaunchedEffectWithLifecycle(isOverlayVisible) {
+            if (!isOverlayVisible) {
+                quickSettingsContainerViewModel.brightnessSliderViewModel.setIsDragging(false)
+                if (quickSettingsContainerViewModel.editModeViewModel.isEditing.value) {
+                    quickSettingsContainerViewModel.editModeViewModel.stopEditing()
+                }
+            }
+        }
 
         val targetBlurRadiusPx: Float by
             remember(layoutState) {
@@ -246,11 +257,12 @@ constructor(
                 (zeroOnePreset != ZeroOneQsPreset.DEFAULT ||
                     (isDualShadeMode && contentViewModel.isTransparencyEnabled))
 
+        val blurRadiusDp = with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }
         Box(
             modifier =
                 modifier
                     .graphicsLayer { alpha = contentAlphaFromBrightnessMirror }
-                    .blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() })
+                    .thenIf(animatedBlurRadiusPx > 0.5f) { Modifier.blur(blurRadiusDp) }
                     .thenIf(showBrightnessMirror) { Modifier.gesturesDisabled() }
         ) {
             OverlayShade(

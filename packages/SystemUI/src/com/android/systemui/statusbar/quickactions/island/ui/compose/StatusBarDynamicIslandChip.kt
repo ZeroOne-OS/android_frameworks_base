@@ -150,8 +150,13 @@ fun StatusBarDynamicIslandChip(
             themedPalette.accentBorder -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
             else -> themedPalette.border
         }
-    // Every chip takes the same width, so the island does not change size between pages or apps.
-    val islandWidth = sharedIslandWidth(rememberDynamicIslandWidth(), cutoutSpec, pageCount)
+    val islandWidth =
+        islandWidthFor(
+            popupContent = viewModel.popupContent,
+            configuredWidth = rememberDynamicIslandWidth(),
+            cutoutSpec = cutoutSpec,
+            pageCount = pageCount,
+        )
     if (viewModel.popupContent.isUtilityStatusContent() && viewModel.icons.isNotEmpty()) {
         UtilityStatusIslandChip(
             viewModel = viewModel,
@@ -212,7 +217,10 @@ fun StatusBarDynamicIslandChip(
                     onClick = hapticOnTap,
                     onLongClick = mediaOpenApp?.let { { hapticOnLongPress() } },
                 )
-                .padding(horizontal = 12.dp, vertical = 7.dp * heightScale)
+                .padding(
+                    horizontal = if (isMediaChip) 9.dp else 11.dp,
+                    vertical = 7.dp * heightScale,
+                )
                 .graphicsLayer { alpha = collapseState.contentAlpha },
         horizontalArrangement =
             if (isMediaChip) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp),
@@ -646,8 +654,8 @@ private fun CameraSplitRow(
     }
 }
 
-private val CameraSplitSpacing = 8.dp
-private val CompactUtilityStartTextWidth = 36.dp
+private val CameraSplitSpacing = 6.dp
+private val CompactUtilityStartTextWidth = 28.dp
 private const val AlarmCountdownTickMs = 30_000L
 private const val MaxPageDots = 5
 private val PageDotSize = 4.dp
@@ -655,15 +663,15 @@ private val PageDotActiveWidth = 10.dp
 private val PageDotSpacing = 3.dp
 private val PageDotsTapPadding = 4.dp
 internal val CallExtraHeight = 10.dp
-internal val CallMinWidth = 150.dp
-private val MinDynamicIslandWidth = 80.dp
-private val MaxDynamicIslandWidth = 200.dp
-private val UtilitySideChromeWidth = 36.dp
-private val UtilityTextMinWidth = 48.dp
-private val DynamicIslandEmbeddedGapFallbackWidth = 38.dp
-private val DynamicIslandEmbeddedGapMinWidth = 34.dp
-private val DynamicIslandEmbeddedGapMaxWidth = 88.dp
-private val DynamicIslandEmbeddedGapSidePadding = 10.dp
+internal val CallMinWidth = 124.dp
+private val MinDynamicIslandWidth = 72.dp
+private val MaxDynamicIslandWidth = 180.dp
+private val UtilitySideChromeWidth = 30.dp
+private val UtilityTextMinWidth = 38.dp
+private val DynamicIslandEmbeddedGapFallbackWidth = 34.dp
+private val DynamicIslandEmbeddedGapMinWidth = 28.dp
+private val DynamicIslandEmbeddedGapMaxWidth = 76.dp
+private val DynamicIslandEmbeddedGapSidePadding = 6.dp
 
 data class DynamicIslandCutoutSpec(
     val embeddedGapWidth: Dp,
@@ -815,29 +823,37 @@ private fun PopupContentModel.isUtilityStatusContent(): Boolean {
 }
 
 /**
- * The width every chip of the island takes: the configured width, raised to what a call and the
- * widest utility chip (icon, start label, camera gap, text and page dots) need. The page count is
- * the same for all chips on screen, so paging through them keeps the size.
+ * Content-aware width for the centered status bar Dynamic Island pill so compact media pills stay
+ * sleek around the punch hole and leave room for status bar and notification icons on both sides.
  */
-private fun sharedIslandWidth(
+private fun islandWidthFor(
+    popupContent: PopupContentModel,
     configuredWidth: Dp,
     cutoutSpec: DynamicIslandCutoutSpec,
     pageCount: Int,
 ): Dp {
-    val utilityFloor =
-        UtilitySideChromeWidth +
-            cutoutSpec.embeddedGapWidth +
-            UtilityTextMinWidth +
-            CompactUtilityStartTextWidth +
-            pageDotsWidth(pageCount)
-    return maxOf(configuredWidth, CallMinWidth, utilityFloor)
+    val compactFloor = cutoutSpec.embeddedGapWidth + 52.dp
+    return when {
+        popupContent is PopupContentModel.Media -> maxOf(configuredWidth, compactFloor)
+        popupContent is PopupContentModel.OngoingCall -> maxOf(configuredWidth, CallMinWidth)
+        popupContent.isUtilityStatusContent() -> {
+            val utilityFloor =
+                UtilitySideChromeWidth +
+                    cutoutSpec.embeddedGapWidth +
+                    UtilityTextMinWidth +
+                    CompactUtilityStartTextWidth +
+                    pageDotsWidth(pageCount)
+            maxOf(configuredWidth, utilityFloor)
+        }
+        else -> maxOf(configuredWidth, compactFloor)
+    }
 }
 
 @Composable
 private fun rememberDynamicIslandWidth(): Dp {
     val context = LocalContext.current
     val widthDp by
-        remember { observeDynamicIslandWidth(context) }.collectAsState(initial = 110)
+        remember { observeDynamicIslandWidth(context) }.collectAsState(initial = 96)
     return widthDp.dp.coerceIn(MinDynamicIslandWidth, MaxDynamicIslandWidth)
 }
 

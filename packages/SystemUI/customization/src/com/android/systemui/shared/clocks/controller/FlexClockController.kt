@@ -43,10 +43,13 @@ import com.android.systemui.shared.clocks.FlexClockContext
 import java.io.PrintWriter
 import java.util.Locale
 
-/** Controller for the default flex clock */
+/** Controller for the default flex clock and built-in custom typeface clock styles */
 class FlexClockController(
     private val clockCtx: FlexClockContext,
     messageBuffers: ClockMessageBuffers,
+    private val customClockId: String = DEFAULT_CLOCK_ID,
+    private val customName: String? = null,
+    private val customDescription: String? = null,
 ) : ClockController {
     override val smallClock =
         FlexClockFaceController(
@@ -62,9 +65,9 @@ class FlexClockController(
 
     override val config: ClockConfig by lazy {
         ClockConfig(
-            DEFAULT_CLOCK_ID,
-            clockCtx.resources.getString(R.string.clock_default_name),
-            clockCtx.resources.getString(R.string.clock_default_description),
+            customClockId,
+            customName ?: clockCtx.resources.getString(R.string.clock_default_name),
+            customDescription ?: clockCtx.resources.getString(R.string.clock_default_description),
         )
     }
 

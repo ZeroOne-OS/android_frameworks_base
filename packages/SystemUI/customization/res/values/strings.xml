@@ -22,4 +22,18 @@
 
     <!-- default clock face description [CHAR LIMIT=NONE]-->
     <string name="clock_default_description">Digital default</string>
+
+    <!-- ZeroOne built-in lockscreen clock styles -->
+    <string name="clock_zeroone_sf_pro_name">Cupertino</string>
+    <string name="clock_zeroone_sf_pro_description">Clean Cupertino display numerals</string>
+    <string name="clock_zeroone_editorial_name">Editorial Serif</string>
+    <string name="clock_zeroone_editorial_description">Classic bold serif typography</string>
+    <string name="clock_zeroone_condensed_name">Tall Condensed</string>
+    <string name="clock_zeroone_condensed_description">Bold poster condensed numerals</string>
+    <string name="clock_zeroone_mono_name">Terminal Mono</string>
+    <string name="clock_zeroone_mono_description">Crisp JetBrains monospace clock</string>
+    <string name="clock_zeroone_geometric_name">Evolve</string>
+    <string name="clock_zeroone_geometric_description">Modern geometric display numerals</string>
+    <string name="clock_zeroone_cyber_name">Cyber Play</string>
+    <string name="clock_zeroone_cyber_description">Angular tech display numerals</string>
 </resources>

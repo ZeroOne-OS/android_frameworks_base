@@ -898,6 +898,7 @@ fun ZeroOneHorizontalBrightnessSlider(
 
     val shape = CircleShape
     val currentRestricted by rememberUpdatedState(isRestricted)
+    val currentAutoMode by rememberUpdatedState(autoMode)
 
     Box(
         modifier =
@@ -915,7 +916,7 @@ fun ZeroOneHorizontalBrightnessSlider(
                         if (hasAutoBrightness && offset.x <= 56.dp.toPx()) {
                             view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                             val next =
-                                if (autoMode) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                                if (currentAutoMode) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
                                 else Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
                             Settings.System.putInt(
                                 context.contentResolver,
@@ -1045,6 +1046,9 @@ fun ZeroOneHorizontalVolumeSlider(
             }
         }
 
+        val latestSliderState by rememberUpdatedState(sliderState)
+        val latestEmitFraction by rememberUpdatedState<(Float) -> Unit>({ f -> emitFraction(f) })
+
         Box(
             modifier =
                 modifier
@@ -1054,19 +1058,20 @@ fun ZeroOneHorizontalVolumeSlider(
                     .clip(shape)
                     .background(spec.sliderTrackBg, shape)
                     .onSizeChanged { sizePx = it }
-                    .pointerInput(sliderState) {
+                    .pointerInput(viewModel) {
                         detectTapGestures(
                             onTap = { offset ->
-                                if (!sliderState.isEnabled) return@detectTapGestures
+                                val st = latestSliderState
+                                if (!st.isEnabled) return@detectTapGestures
                                 val w = sizePx.width.toFloat().coerceAtLeast(1f)
-                                if (offset.x <= 56.dp.toPx() && sliderState !is SliderState.Empty) {
+                                if (offset.x <= 56.dp.toPx() && st !is SliderState.Empty) {
                                     if (hapticsEnabled) {
                                         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                     }
-                                    viewModel.toggleMuted(sliderState)
+                                    viewModel.toggleMuted(st)
                                 } else {
                                     lastStep = -1
-                                    emitFraction((offset.x / w).coerceIn(0f, 1f))
+                                    latestEmitFraction((offset.x / w).coerceIn(0f, 1f))
                                     viewModel.onValueChangeFinished()
                                 }
                             },
@@ -1078,24 +1083,24 @@ fun ZeroOneHorizontalVolumeSlider(
                             },
                         )
                     }
-                    .pointerInput(sliderState) {
+                    .pointerInput(viewModel) {
                         detectHorizontalDragGestures(
                             onDragStart = { startOffset ->
-                                if (!sliderState.isEnabled) return@detectHorizontalDragGestures
+                                if (!latestSliderState.isEnabled) return@detectHorizontalDragGestures
                                 val w = sizePx.width.toFloat().coerceAtLeast(1f)
                                 val f = (startOffset.x / w).coerceIn(0f, 1f)
                                 isDragging = true
                                 dragFraction = f
                                 lastStep = -1
-                                emitFraction(f)
+                                latestEmitFraction(f)
                             },
                             onHorizontalDrag = { change, _ ->
-                                if (!isDragging || !sliderState.isEnabled) return@detectHorizontalDragGestures
+                                if (!isDragging || !latestSliderState.isEnabled) return@detectHorizontalDragGestures
                                 change.consume()
                                 val w = sizePx.width.toFloat().coerceAtLeast(1f)
                                 val f = (change.position.x / w).coerceIn(0f, 1f)
                                 dragFraction = f
-                                emitFraction(f)
+                                latestEmitFraction(f)
                             },
                             onDragEnd = {
                                 if (!isDragging) return@detectHorizontalDragGestures

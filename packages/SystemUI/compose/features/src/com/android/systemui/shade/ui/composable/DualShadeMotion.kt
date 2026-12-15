@@ -131,7 +131,7 @@ class DualShadeMotionState(private val overlay: OverlayKey, initial: Float) {
         target = to
         settleStart = clockMillis
         settling = true
-        parts.values.forEach { schedule(it, to, settleStart) }
+        parts.values.toList().forEach { schedule(it, to, settleStart) }
     }
 
     private fun advance(part: Part) {
@@ -145,7 +145,7 @@ class DualShadeMotionState(private val overlay: OverlayKey, initial: Float) {
         initialProgress = to
         target = to
         settling = false
-        parts.values.forEach {
+        parts.values.toList().forEach {
             it.progress = to
             it.animating = false
         }
@@ -199,16 +199,18 @@ class DualShadeMotionState(private val overlay: OverlayKey, initial: Float) {
                         break
                     }
                     val now = withFrameNanos { it }
-                    val dt =
+                    val rawDt =
                         if (previousNanos == 0L) 0f else (now - previousNanos) / 1_000_000f / scale
+                    val dt = rawDt.coerceIn(0f, 100f)
                     previousNanos = now
                     clockMillis += dt
+                    val partsSnapshot = parts.values.toList()
                     if (signal.dragging && transition != null) {
                         val p =
                             if (transition.toContent == overlay) transition.progress
                             else 1f - transition.progress
                         initialProgress = p.coerceIn(-0.2f, 1.2f)
-                        parts.values.forEach { part ->
+                        partsSnapshot.forEach { part ->
                             val lag = 24f + minOf(80f, part.rank * stagger)
                             part.progress +=
                                 (initialProgress - part.progress) * (1f - exp(-dt / lag))
@@ -216,9 +218,15 @@ class DualShadeMotionState(private val overlay: OverlayKey, initial: Float) {
                         }
                         updateRows?.invoke()
                     } else {
-                        parts.values.forEach(::advance)
+                        var anyAnimating = false
+                        partsSnapshot.forEach { part ->
+                            if (part.animating) {
+                                advance(part)
+                                if (part.animating) anyAnimating = true
+                            }
+                        }
                         updateRows?.invoke()
-                        if (parts.values.none { it.animating } && transition == null) {
+                        if (!anyAnimating) {
                             initialProgress = target
                             settling = false
                             previousNanos = 0L

@@ -176,7 +176,7 @@ fun StatusBarDynamicIslandContainer(
     Box(
         modifier =
             modifier
-                .padding(horizontal = if (sideEdge != null) 0.dp else 8.dp)
+                .padding(horizontal = if (sideEdge != null) 0.dp else 4.dp)
                 .then(
                     if (cutoutCenterX != null) {
                         // The status bar's centred area has uneven side paddings, so its centre is

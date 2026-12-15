@@ -16,8 +16,10 @@
 
 package com.android.server.accessibility;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.os.Binder;
+import android.os.Process;
 import android.provider.Settings;
 import android.view.accessibility.CaptioningManager;
 
@@ -76,8 +78,27 @@ public class CaptioningManagerImpl implements CaptioningManager.SystemAudioCapti
      */
     @Override
     public void setSystemAudioCaptioningUiEnabled(boolean isEnabled, int userId) {
+        final int callingUid = Binder.getCallingUid();
         final long identity = Binder.clearCallingIdentity();
         try {
+            // Prevent background services (e.g. Android System Intelligence on boot)
+            // from re-enabling the Live Caption volume button after the user explicitly
+            // disabled it. Interactive foreground UI toggles (Live Caption settings)
+            // and system/shell callers are still allowed to re-enable it.
+            if (isEnabled && callingUid != Process.SYSTEM_UID && callingUid != Process.SHELL_UID) {
+                final String current = Settings.Secure.getStringForUser(
+                        mContext.getContentResolver(),
+                        Settings.Secure.ODI_CAPTIONS_VOLUME_UI_ENABLED, userId);
+                if ("0".equals(current)) {
+                    final ActivityManager am = mContext.getSystemService(ActivityManager.class);
+                    final int importance = am != null
+                            ? am.getUidImportance(callingUid)
+                            : ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE;
+                    if (importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                        return;
+                    }
+                }
+            }
             Settings.Secure.putIntForUser(mContext.getContentResolver(),
                     Settings.Secure.ODI_CAPTIONS_VOLUME_UI_ENABLED, isEnabled ? 1 : 0, userId);
         } finally {
