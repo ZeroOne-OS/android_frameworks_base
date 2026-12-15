@@ -16,6 +16,7 @@
 
 package com.android.systemui.shade.data.repository
 
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.provider.Settings
 import androidx.annotation.BoolRes
@@ -135,6 +136,25 @@ constructor(
                 }
             }
             .distinctUntilChanged()
+
+    /**
+     * Whether the device is a phone currently in landscape orientation. Used to automatically
+     * fall back from Dual Shade (separate left/right pull-down overlays) to the combined
+     * landscape shade layout where QS and Notifications appear together.
+     */
+    val isLandscapePhone: Flow<Boolean> =
+        configurationRepository.onConfigurationChange
+            .emitOnStart()
+            .map { isLandscapePhone() }
+            .flowOn(backgroundDispatcher)
+            .distinctUntilChanged()
+
+    /** @see isLandscapePhone (the `val` above) */
+    fun isLandscapePhone(): Boolean {
+        val config = resources.configuration
+        return config.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+            config.screenHeightDp < 600
+    }
 
     /** @see isFullWidthShade (the `val` above) */
     fun isFullWidthShade(): Boolean = resources.getBoolean(R.bool.config_isFullWidthShade)

@@ -149,24 +149,33 @@ constructor(
                 initialValue = shadeConfigRepository.isFullWidthShade(),
             )
 
+    private val isLandscapePhone: StateFlow<Boolean> =
+        shadeConfigRepository.isLandscapePhone.stateIn(
+            applicationScope,
+            SharingStarted.Eagerly,
+            initialValue = shadeConfigRepository.isLandscapePhone(),
+        )
+
     private val shadeModeInitialValue: ShadeMode
         get() =
             determineShadeMode(
                 isDualShadeEnabled = isDualShadeEnabled.value,
                 isFullWidthShade = isFullWidthShade.value,
+                isLandscapePhone = isLandscapePhone.value,
             )
 
     override val shadeMode: StateFlow<ShadeMode> =
-        combine(isDualShadeEnabled, isFullWidthShade, ::determineShadeMode)
+        combine(isDualShadeEnabled, isFullWidthShade, isLandscapePhone, ::determineShadeMode)
             .logDiffsForTable(tableLogBuffer = tableLogBuffer, initialValue = shadeModeInitialValue)
             .stateIn(applicationScope, SharingStarted.Eagerly, initialValue = shadeModeInitialValue)
 
     private fun determineShadeMode(
         isDualShadeEnabled: Boolean,
         isFullWidthShade: Boolean,
+        isLandscapePhone: Boolean,
     ): ShadeMode {
         return when {
-            DualShadeFlag.isEnabled && isDualShadeEnabled -> ShadeMode.Dual
+            DualShadeFlag.isEnabled && isDualShadeEnabled && !isLandscapePhone -> ShadeMode.Dual
             isFullWidthShade -> ShadeMode.Single
             else -> ShadeMode.Split
         }

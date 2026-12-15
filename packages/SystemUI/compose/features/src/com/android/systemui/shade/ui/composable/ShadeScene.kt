@@ -205,6 +205,7 @@ constructor(
             }
         val animatedBlurRadiusPx: Float by
             animateFloatAsState(targetValue = targetBlur, label = "Shade-blurRadius")
+        val blurRadiusDp = with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }
         ShadeScene(
             notificationStackScrollView.get(),
             viewModel = viewModel,
@@ -212,7 +213,7 @@ constructor(
             notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
             notificationRulesParentViewModel = notificationRulesParentViewModel,
             jankMonitor = jankMonitor,
-            modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
+            modifier = modifier.thenIf(animatedBlurRadiusPx > 0.5f) { Modifier.blur(blurRadiusDp) },
             shadeSession = shadeSession,
         )
     }
@@ -575,6 +576,8 @@ private fun ContentScope.SplitShade(
     jankMonitor: InteractionJankMonitor,
     onEmptySpaceClick: (() -> Unit)?,
 ) {
+
+    LaunchedEffectWithLifecycle(Unit) { viewModel.detectShadeModeChanges() }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val footerActionsViewModel =
