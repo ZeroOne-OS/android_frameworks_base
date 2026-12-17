@@ -5,6 +5,7 @@
 
 package com.android.systemui.zeroone.lockstudio
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.database.ContentObserver
 import android.graphics.Bitmap
@@ -56,6 +57,8 @@ object LockStudioKeys {
     const val LAYOUT_ANALOG_HYBRID = 9
     const val LAYOUT_DOT_MATRIX = 10
     const val LAYOUT_WORD_CLOCK = 11
+    const val LAYOUT_MAGAZINE_FRAME = 12
+    const val LAYOUT_ORBIT_RINGS = 13
 
     const val FONT_SANS = 0
     const val FONT_SERIF = 1
@@ -73,6 +76,21 @@ object LockStudioKeys {
     const val MATERIAL_NEON = 5
     const val MATERIAL_DUOTONE = 6
     const val MATERIAL_GRADIENT = 7
+    const val MATERIAL_LIQUID_CHROME = 8
+    const val MATERIAL_AURORA_SILK = 9
+    const val MATERIAL_FROSTED_GLASS = 10
+
+    const val BACKDROP_ORIGINAL = 0
+    const val BACKDROP_COLOR_POP_BW = 1
+    const val BACKDROP_CINEMA = 2
+    const val BACKDROP_POSTER = 3
+    const val BACKDROP_MATTE_FRAME = 4
+
+    const val AMBIENT_NONE = 0
+    const val AMBIENT_BOKEH = 1
+    const val AMBIENT_STARLIGHT = 2
+    const val AMBIENT_AURORA = 3
+    const val AMBIENT_RAIN = 4
 
     const val COLOR_ADAPTIVE = 0
     const val COLOR_WHITE = 1
@@ -133,6 +151,8 @@ data class ZeroOneLockStudioConfig(
     val subjectCastShadow: Float = 0.45f,
     val bgDim: Float = 0f,
     val bgBlur: Float = 0f,
+    val backdropStyle: Int = LockStudioKeys.BACKDROP_ORIGINAL,
+    val ambientEffect: Int = LockStudioKeys.AMBIENT_NONE,
     val parallaxStrength: Float = 0.45f,
     val notifBehavior: Int = LockStudioKeys.NOTIF_FADE_AND_COMPACT,
 ) {
@@ -146,7 +166,7 @@ data class ZeroOneLockStudioConfig(
                 ZeroOneLockStudioConfig(
                     enabled = j.optBoolean("enabled", false),
                     presetName = j.optString("presetName", "Custom"),
-                    layout = j.optInt("layout", LockStudioKeys.LAYOUT_STACKED).coerceIn(0, 11),
+                    layout = j.optInt("layout", LockStudioKeys.LAYOUT_STACKED).coerceIn(0, 13),
                     fontFamily = j.optInt("fontFamily", LockStudioKeys.FONT_SANS).coerceIn(0, 6),
                     fontWeight = j.optInt("fontWeight", 700).coerceIn(100, 900),
                     hourWeight = j.optInt("hourWeight", -1).let { if (it < 0) -1 else it.coerceIn(100, 900) },
@@ -161,7 +181,7 @@ data class ZeroOneLockStudioConfig(
                     alignment = j.optInt("alignment", 0).coerceIn(0, 2),
                     use24h = j.optInt("use24h", 0).coerceIn(0, 2),
                     showSeconds = j.optBoolean("showSeconds", false),
-                    material = j.optInt("material", LockStudioKeys.MATERIAL_LIQUID_GLASS).coerceIn(0, 7),
+                    material = j.optInt("material", LockStudioKeys.MATERIAL_LIQUID_GLASS).coerceIn(0, 10),
                     colorMode = j.optInt("colorMode", LockStudioKeys.COLOR_ADAPTIVE).coerceIn(0, 2),
                     primaryColor = j.optInt("primaryColor", 0xFFFFFFFF.toInt()),
                     secondaryColor = j.optInt("secondaryColor", 0xFF7DD3FC.toInt()),
@@ -184,6 +204,8 @@ data class ZeroOneLockStudioConfig(
                     subjectCastShadow = j.optDouble("subjectCastShadow", 0.45).toFloat().coerceIn(0f, 1.0f),
                     bgDim = j.optDouble("bgDim", 0.0).toFloat().coerceIn(0f, 0.65f),
                     bgBlur = j.optDouble("bgBlur", 0.0).toFloat().coerceIn(0f, 24f),
+                    backdropStyle = j.optInt("backdropStyle", LockStudioKeys.BACKDROP_ORIGINAL).coerceIn(0, 4),
+                    ambientEffect = j.optInt("ambientEffect", LockStudioKeys.AMBIENT_NONE).coerceIn(0, 4),
                     parallaxStrength = j.optDouble("parallaxStrength", 0.45).toFloat().coerceIn(0f, 1.0f),
                     notifBehavior = j.optInt("notifBehavior", LockStudioKeys.NOTIF_FADE_AND_COMPACT).coerceIn(0, 2),
                 )
@@ -250,7 +272,11 @@ fun rememberZeroOneLockStudioConfig(): State<ZeroOneLockStudioConfig> {
 }
 
 @Composable
-fun rememberZeroOneLockStudioBitmaps(enabled: Boolean, depthEnabled: Boolean): LockStudioBitmaps {
+fun rememberZeroOneLockStudioBitmaps(
+    enabled: Boolean,
+    depthEnabled: Boolean,
+    needsBackdrop: Boolean = false,
+): LockStudioBitmaps {
     val context = LocalContext.current
     var rev by remember(context) { mutableIntStateOf(ZeroOneLockStudioConfig.readMaskRev(context)) }
     DisposableEffect(context) {
@@ -273,14 +299,23 @@ fun rememberZeroOneLockStudioBitmaps(enabled: Boolean, depthEnabled: Boolean): L
     }
 
     var bitmaps by remember { mutableStateOf(LockStudioBitmaps()) }
-    LaunchedEffect(enabled, depthEnabled, rev) {
-        if (!enabled || !depthEnabled) {
+    LaunchedEffect(enabled, depthEnabled, needsBackdrop, rev) {
+        if (!enabled || (!depthEnabled && !needsBackdrop)) {
             bitmaps = LockStudioBitmaps()
             return@LaunchedEffect
         }
         bitmaps = withContext(Dispatchers.IO) {
-            val subjectBmp = decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.SUBJECT_PNG), 1600)
-            val bgBmp = decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.BG_PNG), 1600)
+            val subjectBmp = if (depthEnabled) {
+                decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.SUBJECT_PNG), 1600)
+            } else {
+                null
+            }
+            val bgBmp = if (depthEnabled || needsBackdrop) {
+                decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.BG_PNG), 1600)
+                    ?: decodeWallpaperFallback(context, 1440)
+            } else {
+                null
+            }
             LockStudioBitmaps(
                 subject = subjectBmp?.asImageBitmap(),
                 subjectRaw = subjectBmp,
@@ -289,6 +324,30 @@ fun rememberZeroOneLockStudioBitmaps(enabled: Boolean, depthEnabled: Boolean): L
         }
     }
     return bitmaps
+}
+
+private fun decodeWallpaperFallback(context: Context, maxDim: Int): Bitmap? {
+    val wm = context.getSystemService(WallpaperManager::class.java) ?: return null
+    for (flag in intArrayOf(WallpaperManager.FLAG_LOCK, WallpaperManager.FLAG_SYSTEM)) {
+        val bmp = runCatching {
+            wm.getWallpaperFile(flag)?.use { pfd ->
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFileDescriptor(pfd.fileDescriptor, null, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
+                var sample = 1
+                while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+                    sample *= 2
+                }
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                BitmapFactory.decodeFileDescriptor(pfd.fileDescriptor, null, opts)
+            }
+        }.getOrNull()
+        if (bmp != null) return bmp
+    }
+    return null
 }
 
 private fun decodeSafeBitmap(file: File, maxDim: Int): Bitmap? {

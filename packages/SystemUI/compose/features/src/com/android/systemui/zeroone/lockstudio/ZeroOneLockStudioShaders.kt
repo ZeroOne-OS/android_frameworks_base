@@ -97,6 +97,72 @@ object ZeroOneLockStudioShaders {
         }
     """
 
+    // 4. Liquid Mercury Chrome: mirror-polished undulating chrome horizon reacting to gyro tilt
+    private const val LIQUID_CHROME_AGSL = """
+        uniform float2 uSize;
+        uniform float2 uTilt;
+        uniform float4 uTint;
+        uniform float4 uAccent;
+        uniform float uOpacity;
+
+        half4 main(float2 fragCoord) {
+            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+            float ripple = 0.055 * sin(uv.x * 9.0 + uTilt.x * 3.2) + 0.035 * cos(uv.y * 7.0 - uTilt.y * 2.5);
+            float horizon = uv.y + ripple - (0.48 + uTilt.y * 0.28);
+            float skyMask = smoothstep(-0.04, 0.04, -horizon);
+            float3 sky = mix(float3(0.96, 0.98, 1.0), uAccent.rgb, clamp(uv.y * 1.1, 0.0, 0.55));
+            float3 ground = mix(uTint.rgb * 0.22, uTint.rgb * 0.65, smoothstep(0.0, 0.42, horizon));
+            float3 col = mix(ground, sky, skyMask);
+            float ridge = exp(-horizon * horizon * 260.0);
+            float glint = pow(clamp(1.0 - abs(uv.x - (0.5 + uTilt.x * 0.45)), 0.0, 1.0), 6.0);
+            col = mix(col, float3(1.0), clamp(ridge * 0.95 + glint * 0.45, 0.0, 1.0));
+            return half4(half3(col * uOpacity), half(uOpacity));
+        }
+    """
+
+    // 5. Aurora Plasma Silk: live flowing northern-lights ribbons inside numerals
+    private const val AURORA_SILK_AGSL = """
+        uniform float2 uSize;
+        uniform float2 uTilt;
+        uniform float4 uTint;
+        uniform float4 uAccent;
+        uniform float uOpacity;
+        uniform float uTime;
+
+        half4 main(float2 fragCoord) {
+            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+            float t = uTime * 1.15;
+            float w1 = 0.5 + 0.5 * sin(uv.x * 4.2 + uv.y * 2.1 + t + uTilt.x * 2.0);
+            float w2 = 0.5 + 0.5 * cos(uv.x * 2.8 - uv.y * 4.6 - t * 0.8 + uTilt.y * 1.8);
+            float ribbon = smoothstep(0.25, 0.95, w1 * 0.6 + w2 * 0.4);
+            float3 thirdCol = float3(uAccent.b, uTint.r, max(uAccent.g, 0.72));
+            float3 col = mix(uTint.rgb, uAccent.rgb, w1);
+            col = mix(col, thirdCol, w2 * 0.45);
+            col = mix(col, float3(1.0), pow(ribbon, 3.0) * 0.35);
+            return half4(half3(col * uOpacity), half(uOpacity));
+        }
+    """
+
+    // 6. Frosted Acrylic Glass: VisionOS/HyperOS milky frosted bevel with soft key light
+    private const val FROSTED_GLASS_AGSL = """
+        uniform float2 uSize;
+        uniform float2 uTilt;
+        uniform float4 uTint;
+        uniform float4 uAccent;
+        uniform float uOpacity;
+
+        half4 main(float2 fragCoord) {
+            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+            float keyLight = clamp(1.0 - (uv.x * 0.65 + uv.y * 0.85) + uTilt.x * 0.25 + uTilt.y * 0.25, 0.0, 1.0);
+            float noise = 0.96 + 0.04 * sin(fragCoord.x * 1.7 + fragCoord.y * 2.3);
+            float3 milk = mix(uTint.rgb, float3(0.98, 0.99, 1.0), 0.58);
+            float3 col = mix(milk * 0.82, float3(1.0), pow(keyLight, 2.2) * 0.65) * noise;
+            col = mix(col, uAccent.rgb, (1.0 - keyLight) * 0.14);
+            float a = clamp((0.68 + keyLight * 0.24) * uOpacity, 0.24, 0.96);
+            return half4(half3(col * a), half(a));
+        }
+    """
+
     fun buildMaterialShader(
         material: Int,
         width: Float,
@@ -106,6 +172,7 @@ object ZeroOneLockStudioShaders {
         primaryArgb: Int,
         secondaryArgb: Int,
         opacity: Float,
+        timeSec: Float = 0f,
     ): Shader? {
         val w = width.coerceAtLeast(1f)
         val h = height.coerceAtLeast(1f)
@@ -118,6 +185,15 @@ object ZeroOneLockStudioShaders {
             )
             LockStudioKeys.MATERIAL_IRIDESCENT -> createAgslShader(
                 IRIDESCENT_AGSL, w, h, tiltX, tiltY, primaryArgb, secondaryArgb, opacity,
+            )
+            LockStudioKeys.MATERIAL_LIQUID_CHROME -> createAgslShader(
+                LIQUID_CHROME_AGSL, w, h, tiltX, tiltY, primaryArgb, secondaryArgb, opacity,
+            )
+            LockStudioKeys.MATERIAL_AURORA_SILK -> createAgslShader(
+                AURORA_SILK_AGSL, w, h, tiltX, tiltY, primaryArgb, secondaryArgb, opacity, timeSec,
+            )
+            LockStudioKeys.MATERIAL_FROSTED_GLASS -> createAgslShader(
+                FROSTED_GLASS_AGSL, w, h, tiltX, tiltY, primaryArgb, secondaryArgb, opacity,
             )
             LockStudioKeys.MATERIAL_GRADIENT -> LinearGradient(
                 0f, 0f, w * 0.85f, h,
@@ -138,6 +214,7 @@ object ZeroOneLockStudioShaders {
         primaryArgb: Int,
         secondaryArgb: Int,
         opacity: Float,
+        timeSec: Float? = null,
     ): Shader? = runCatching {
         RuntimeShader(src).apply {
             setFloatUniform("uSize", w, h)
@@ -157,6 +234,9 @@ object ZeroOneLockStudioShaders {
                 1f,
             )
             setFloatUniform("uOpacity", opacity.coerceIn(0.15f, 1f))
+            if (timeSec != null) {
+                setFloatUniform("uTime", timeSec)
+            }
         }
     }.getOrNull()
 

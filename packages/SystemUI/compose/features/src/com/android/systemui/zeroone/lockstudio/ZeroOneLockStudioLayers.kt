@@ -8,6 +8,7 @@ package com.android.systemui.zeroone.lockstudio
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.text.format.DateFormat
@@ -16,21 +17,32 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -43,6 +55,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -109,6 +122,16 @@ private fun estimateLocalClockExtents(
             val totalH = step * 3f
             topY = -totalH / 2f
             bottomY = totalH / 2f + ts * 0.24f
+        }
+        LockStudioKeys.LAYOUT_MAGAZINE_FRAME -> {
+            val ts = w * 0.24f * scale
+            topY = -0.58f * ts - 26f * density
+            bottomY = 0.58f * ts + 22f * density
+        }
+        LockStudioKeys.LAYOUT_ORBIT_RINGS -> {
+            val r = w * 0.26f * scale
+            topY = -r - 6f * density
+            bottomY = r + 6f * density
         }
         LockStudioKeys.LAYOUT_DIAGONAL -> {
             val ts = w * 0.34f * scale
@@ -177,7 +200,9 @@ fun computeLockStudioClockPlacement(
         LockStudioKeys.LAYOUT_ASYMMETRIC,
         LockStudioKeys.LAYOUT_SPLIT_BAR,
         LockStudioKeys.LAYOUT_DOT_MATRIX -> min(116f * density, h * 0.145f)
-        LockStudioKeys.LAYOUT_ANALOG_HYBRID -> min(140f * density, h * 0.175f)
+        LockStudioKeys.LAYOUT_ANALOG_HYBRID,
+        LockStudioKeys.LAYOUT_ORBIT_RINGS -> min(140f * density, h * 0.175f)
+        LockStudioKeys.LAYOUT_MAGAZINE_FRAME -> min(132f * density, h * 0.165f)
         else -> min(148f * density, h * 0.185f)
     }
 
@@ -257,14 +282,38 @@ fun ZeroOneLockStudioOverlay(
     if (!config.enabled) return
 
     val context = LocalContext.current
-    val bitmaps = rememberZeroOneLockStudioBitmaps(config.enabled, config.depthEnabled)
+    val needsBackdropBitmap = config.bgBlur > 0.5f || config.backdropStyle != LockStudioKeys.BACKDROP_ORIGINAL
+    val bitmaps = rememberZeroOneLockStudioBitmaps(
+        enabled = config.enabled,
+        depthEnabled = config.depthEnabled,
+        needsBackdrop = needsBackdropBitmap,
+    )
     val needsGyro = !isDozing && lockscreenAlpha > 0.05f && (
         (config.depthEnabled && config.parallaxStrength > 0.01f) ||
+            config.ambientEffect != LockStudioKeys.AMBIENT_NONE ||
             config.material == LockStudioKeys.MATERIAL_LIQUID_GLASS ||
             config.material == LockStudioKeys.MATERIAL_GYRO_METALLIC ||
-            config.material == LockStudioKeys.MATERIAL_IRIDESCENT
+            config.material == LockStudioKeys.MATERIAL_IRIDESCENT ||
+            config.material == LockStudioKeys.MATERIAL_LIQUID_CHROME ||
+            config.material == LockStudioKeys.MATERIAL_AURORA_SILK ||
+            config.material == LockStudioKeys.MATERIAL_FROSTED_GLASS
         )
     val gyro = rememberGyroTilt(active = needsGyro)
+
+    // Smooth GPU animation clock strictly gated to awake lockscreen when live FX or Aurora Plasma is active
+    val needsLiveAnim = !isDozing && lockscreenAlpha > 0.05f && (
+        config.ambientEffect != LockStudioKeys.AMBIENT_NONE ||
+            config.material == LockStudioKeys.MATERIAL_AURORA_SILK
+        )
+    var animTimeSec by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(needsLiveAnim) {
+        if (!needsLiveAnim) return@LaunchedEffect
+        val startNs = System.nanoTime()
+        while (true) {
+            animTimeSec = ((System.nanoTime() - startNs) / 1_000_000_000.0).toFloat()
+            delay(32L)
+        }
+    }
 
     // Tick every second when seconds are shown, else every 15s (cheap, exact minute transitions)
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -311,20 +360,71 @@ fun ZeroOneLockStudioOverlay(
             .fillMaxSize()
             .graphicsLayer { alpha = lockscreenAlpha },
     ) {
-        // Layer 1: Optional blurred/dimmed backdrop (only when user set bgBlur or bgDim)
-        if (!isDozing && (config.bgBlur > 0.5f || config.bgDim > 0.01f)) {
-            if (bitmaps.background != null && config.bgBlur > 0.5f) {
-                val blurEffect = remember(config.bgBlur) {
+        // Layer 1: Backdrop Art Filter (Color-Pop B&W, Cinema, Duotone Poster, Matte Frame) + Blur/Dim
+        val showBackdropLayer = !isDozing && (
+            config.bgBlur > 0.5f ||
+                config.bgDim > 0.01f ||
+                config.backdropStyle != LockStudioKeys.BACKDROP_ORIGINAL
+            )
+        if (showBackdropLayer) {
+            val backdropColorFilter = remember(config.backdropStyle, primaryArgb, secondaryArgb) {
+                buildBackdropColorFilter(config.backdropStyle, primaryArgb, secondaryArgb)
+            }
+            val blurEffect = remember(config.bgBlur) {
+                if (config.bgBlur > 0.5f) {
                     RenderEffect.createBlurEffect(
                         config.bgBlur * 1.6f,
                         config.bgBlur * 1.6f,
                         Shader.TileMode.CLAMP,
                     ).asComposeRenderEffect()
+                } else {
+                    null
                 }
+            }
+            if (config.backdropStyle == LockStudioKeys.BACKDROP_MATTE_FRAME) {
+                // HyperOS Magazine-style museum gallery mat frame
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(primaryArgb).copy(alpha = 0.18f),
+                                    Color(0xFF0E1118),
+                                    Color(secondaryArgb).copy(alpha = 0.16f),
+                                )
+                            )
+                        )
+                        .graphicsLayer { alpha = 1f - dozeFactor },
+                ) {
+                    if (bitmaps.background != null) {
+                        Image(
+                            bitmap = bitmaps.background,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 22.dp, vertical = 72.dp)
+                                .clip(RoundedCornerShape(30.dp))
+                                .border(
+                                    1.2.dp,
+                                    Color(primaryArgb).copy(alpha = 0.42f),
+                                    RoundedCornerShape(30.dp),
+                                )
+                                .graphicsLayer {
+                                    renderEffect = blurEffect
+                                    translationX = -gyro.x * maxShiftPx * 0.35f
+                                    translationY = -gyro.y * maxShiftPx * 0.35f
+                                },
+                        )
+                    }
+                }
+            } else if (bitmaps.background != null && (config.bgBlur > 0.5f || backdropColorFilter != null)) {
                 Image(
                     bitmap = bitmaps.background,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    colorFilter = backdropColorFilter,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
@@ -337,6 +437,18 @@ fun ZeroOneLockStudioOverlay(
                         },
                 )
             }
+            if (config.backdropStyle == LockStudioKeys.BACKDROP_CINEMA) {
+                // Subtle cinematic radial vignette
+                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - dozeFactor }) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.Transparent, Color(0x88080A10)),
+                            center = Offset(size.width * 0.5f, size.height * 0.45f),
+                            radius = size.maxDimension * 0.68f,
+                        ),
+                    )
+                }
+            }
             if (config.bgDim > 0.01f) {
                 Box(
                     Modifier
@@ -344,6 +456,20 @@ fun ZeroOneLockStudioOverlay(
                         .background(Color.Black.copy(alpha = config.bgDim * (1f - dozeFactor))),
                 )
             }
+        }
+
+        // Layer 1.5: Live Atmospheric Ambient Particles (behind clock & depth subject, auto-paused on AOD)
+        if (!isDozing && config.ambientEffect != LockStudioKeys.AMBIENT_NONE) {
+            ZeroOneAmbientEffectCanvas(
+                effect = config.ambientEffect,
+                timeSec = animTimeSec,
+                tiltX = gyro.x,
+                tiltY = gyro.y,
+                primaryArgb = primaryArgb,
+                secondaryArgb = secondaryArgb,
+                alpha = 1f - dozeFactor,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         // Layer 2: Custom Clock Maker Clock (rendered with AGSL shaders & variable typography)
@@ -358,6 +484,7 @@ fun ZeroOneLockStudioOverlay(
             tiltY = gyro.y,
             dozeFactor = dozeFactor,
             compactProgress = clockCompactProgress,
+            timeSec = animTimeSec,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -457,6 +584,7 @@ fun ZeroOneLockStudioClockCanvas(
     tiltY: Float,
     dozeFactor: Float,
     compactProgress: Float,
+    timeSec: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -532,6 +660,8 @@ fun ZeroOneLockStudioClockCanvas(
                 LockStudioKeys.LAYOUT_ANALOG_HYBRID -> w * 0.24f * effectiveScale
                 LockStudioKeys.LAYOUT_DOT_MATRIX -> w * 0.22f * effectiveScale
                 LockStudioKeys.LAYOUT_WORD_CLOCK -> w * 0.145f * effectiveScale
+                LockStudioKeys.LAYOUT_MAGAZINE_FRAME -> w * 0.24f * effectiveScale
+                LockStudioKeys.LAYOUT_ORBIT_RINGS -> w * 0.26f * effectiveScale
                 else -> w * 0.25f * effectiveScale // Horizontal
             }
 
@@ -587,6 +717,9 @@ fun ZeroOneLockStudioClockCanvas(
                     LockStudioKeys.MATERIAL_LIQUID_GLASS,
                     LockStudioKeys.MATERIAL_GYRO_METALLIC,
                     LockStudioKeys.MATERIAL_IRIDESCENT,
+                    LockStudioKeys.MATERIAL_LIQUID_CHROME,
+                    LockStudioKeys.MATERIAL_AURORA_SILK,
+                    LockStudioKeys.MATERIAL_FROSTED_GLASS,
                     LockStudioKeys.MATERIAL_GRADIENT -> {
                         p.style = Paint.Style.FILL
                         p.shader = ZeroOneLockStudioShaders.buildMaterialShader(
@@ -598,10 +731,93 @@ fun ZeroOneLockStudioClockCanvas(
                             primaryArgb = primaryArgb,
                             secondaryArgb = secondaryArgb,
                             opacity = effectiveOpacity,
+                            timeSec = timeSec,
                         )
                         p.color = finalArgb
                     }
-                    else -> {
+                    LockStudioKeys.LAYOUT_MAGAZINE_FRAME -> {
+                    // HyperOS Magazine Editorial Masthead with crisp framing rules & issue stamp
+                    val timeText = if (config.showSeconds && dozeFactor < 0.5f) "$hourStr:$minStr:$secStr" else "$hourStr:$minStr"
+                    val p = makePaint(hourWeight, false, baseTextSize)
+                    val fm = p.fontMetrics
+                    val baseline = -(fm.ascent + fm.descent) / 2f
+                    val halfRuleW = w * 0.38f
+                    val topRuleY = baseline + fm.ascent - 10f * density
+                    val botRuleY = baseline + fm.descent + 12f * density
+                    val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = ZeroOneLockStudioShaders.applyAlpha(primaryArgb, 0.55f * effectiveOpacity)
+                        strokeWidth = 1.1f * density
+                    }
+                    nc.drawLine(alignX - halfRuleW, topRuleY, alignX + halfRuleW, topRuleY, rulePaint)
+                    nc.drawLine(alignX - halfRuleW, botRuleY, alignX + halfRuleW, botRuleY, rulePaint)
+
+                    val issueLabel = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
+                        .format(Date(nowMs)).uppercase(Locale.getDefault())
+                    val mastPaint = Paint(metaPaint).apply {
+                        textSize = 11f * density * effectiveScale.coerceIn(0.8f, 1.25f)
+                        letterSpacing = 0.28f
+                        textAlign = Paint.Align.CENTER
+                        color = ZeroOneLockStudioShaders.applyAlpha(secondaryArgb, 0.92f * effectiveOpacity)
+                    }
+                    nc.drawText("EDITION · $issueLabel", alignX, topRuleY - 7f * density, mastPaint)
+                    nc.drawText(timeText, alignX, baseline, p)
+                    drawGlassSpecularRim(timeText, alignX, baseline, p)
+                    topY = topRuleY - 20f * density
+                    bottomY = botRuleY + 8f * density
+                }
+
+                LockStudioKeys.LAYOUT_ORBIT_RINGS -> {
+                    // Spatial Orbital Chronograph: 3 concentric glowing live progress arcs + crisp digital core
+                    val radius = baseTextSize
+                    val cx = alignX
+                    val cy = 0f
+                    val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 2.4f * density
+                        color = ZeroOneLockStudioShaders.applyAlpha(primaryArgb, 0.18f * effectiveOpacity)
+                    }
+                    val outerArc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeCap = Paint.Cap.ROUND
+                        strokeWidth = (if (aodMorphActive) 2.2f else 3.6f) * density
+                        color = ZeroOneLockStudioShaders.applyAlpha(primaryArgb, 0.92f * effectiveOpacity)
+                    }
+                    val midArc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeCap = Paint.Cap.ROUND
+                        strokeWidth = (if (aodMorphActive) 1.8f else 2.8f) * density
+                        color = ZeroOneLockStudioShaders.applyAlpha(secondaryArgb, 0.92f * effectiveOpacity)
+                    }
+                    val rOuter = radius * 0.96f
+                    val rMid = radius * 0.80f
+                    val rInner = radius * 0.66f
+                    nc.drawCircle(cx, cy, rOuter, trackPaint)
+                    nc.drawCircle(cx, cy, rMid, trackPaint)
+                    val hourSweep = ((cal.get(Calendar.HOUR) + minInt / 60f) / 12f) * 360f
+                    val minSweep = ((minInt + secInt / 60f) / 60f) * 360f
+                    nc.drawArc(RectF(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter), -90f, hourSweep.coerceAtLeast(8f), false, outerArc)
+                    nc.drawArc(RectF(cx - rMid, cy - rMid, cx + rMid, cy + rMid), -90f, minSweep.coerceAtLeast(6f), false, midArc)
+                    if (config.showSeconds && dozeFactor < 0.5f) {
+                        val secSweep = (secInt / 60f) * 360f
+                        val innerArc = Paint(midArc).apply {
+                            strokeWidth = 1.8f * density
+                            color = ZeroOneLockStudioShaders.applyAlpha(0xFFFFFFFF.toInt(), 0.78f * effectiveOpacity)
+                        }
+                        nc.drawArc(RectF(cx - rInner, cy - rInner, cx + rInner, cy + rInner), -90f, secSweep.coerceAtLeast(4f), false, innerArc)
+                    }
+                    val corePaint = makePaint(hourWeight, false, radius * 0.44f).apply {
+                        textAlign = Paint.Align.CENTER
+                    }
+                    val cfm = corePaint.fontMetrics
+                    val cBase = -(cfm.ascent + cfm.descent) / 2f
+                    val coreText = "$hourStr:$minStr"
+                    nc.drawText(coreText, cx, cBase, corePaint)
+                    drawGlassSpecularRim(coreText, cx, cBase, corePaint)
+                    topY = -radius - 6f * density
+                    bottomY = radius + 6f * density
+                }
+
+                else -> {
                         p.style = Paint.Style.FILL
                         p.color = finalArgb
                     }
@@ -618,7 +834,9 @@ fun ZeroOneLockStudioClockCanvas(
             }
 
             fun drawGlassSpecularRim(text: String, x: Float, y: Float, basePaint: Paint) {
-                if (effectiveMaterial != LockStudioKeys.MATERIAL_LIQUID_GLASS || aodMorphActive) return
+                if ((effectiveMaterial != LockStudioKeys.MATERIAL_LIQUID_GLASS &&
+                        effectiveMaterial != LockStudioKeys.MATERIAL_FROSTED_GLASS) || aodMorphActive
+                ) return
                 val rim = Paint(basePaint).apply {
                     shader = null
                     clearShadowLayer()
@@ -951,6 +1169,88 @@ fun ZeroOneLockStudioClockCanvas(
                     }
                 }
 
+                LockStudioKeys.LAYOUT_MAGAZINE_FRAME -> {
+                    // HyperOS Magazine Editorial Masthead with crisp framing rules & issue stamp
+                    val timeText = if (config.showSeconds && dozeFactor < 0.5f) "$hourStr:$minStr:$secStr" else "$hourStr:$minStr"
+                    val p = makePaint(hourWeight, false, baseTextSize)
+                    val fm = p.fontMetrics
+                    val baseline = -(fm.ascent + fm.descent) / 2f
+                    val halfRuleW = w * 0.38f
+                    val topRuleY = baseline + fm.ascent - 10f * density
+                    val botRuleY = baseline + fm.descent + 12f * density
+                    val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = ZeroOneLockStudioShaders.applyAlpha(primaryArgb, 0.55f * effectiveOpacity)
+                        strokeWidth = 1.1f * density
+                    }
+                    nc.drawLine(alignX - halfRuleW, topRuleY, alignX + halfRuleW, topRuleY, rulePaint)
+                    nc.drawLine(alignX - halfRuleW, botRuleY, alignX + halfRuleW, botRuleY, rulePaint)
+
+                    val issueLabel = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
+                        .format(Date(nowMs)).uppercase(Locale.getDefault())
+                    val mastPaint = Paint(metaPaint).apply {
+                        textSize = 11f * density * effectiveScale.coerceIn(0.8f, 1.25f)
+                        letterSpacing = 0.28f
+                        textAlign = Paint.Align.CENTER
+                        color = ZeroOneLockStudioShaders.applyAlpha(secondaryArgb, 0.92f * effectiveOpacity)
+                    }
+                    nc.drawText("EDITION · $issueLabel", alignX, topRuleY - 7f * density, mastPaint)
+                    nc.drawText(timeText, alignX, baseline, p)
+                    drawGlassSpecularRim(timeText, alignX, baseline, p)
+                    topY = topRuleY - 20f * density
+                    bottomY = botRuleY + 8f * density
+                }
+
+                LockStudioKeys.LAYOUT_ORBIT_RINGS -> {
+                    // Spatial Orbital Chronograph: 3 concentric glowing live progress arcs + crisp digital core
+                    val radius = baseTextSize
+                    val cx = alignX
+                    val cy = 0f
+                    val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 2.4f * density
+                        color = ZeroOneLockStudioShaders.applyAlpha(primaryArgb, 0.18f * effectiveOpacity)
+                    }
+                    val outerArc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeCap = Paint.Cap.ROUND
+                        strokeWidth = (if (aodMorphActive) 2.2f else 3.6f) * density
+                        color = ZeroOneLockStudioShaders.applyAlpha(primaryArgb, 0.92f * effectiveOpacity)
+                    }
+                    val midArc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeCap = Paint.Cap.ROUND
+                        strokeWidth = (if (aodMorphActive) 1.8f else 2.8f) * density
+                        color = ZeroOneLockStudioShaders.applyAlpha(secondaryArgb, 0.92f * effectiveOpacity)
+                    }
+                    val rOuter = radius * 0.96f
+                    val rMid = radius * 0.80f
+                    val rInner = radius * 0.66f
+                    nc.drawCircle(cx, cy, rOuter, trackPaint)
+                    nc.drawCircle(cx, cy, rMid, trackPaint)
+                    val hourSweep = ((cal.get(Calendar.HOUR) + minInt / 60f) / 12f) * 360f
+                    val minSweep = ((minInt + secInt / 60f) / 60f) * 360f
+                    nc.drawArc(RectF(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter), -90f, hourSweep.coerceAtLeast(8f), false, outerArc)
+                    nc.drawArc(RectF(cx - rMid, cy - rMid, cx + rMid, cy + rMid), -90f, minSweep.coerceAtLeast(6f), false, midArc)
+                    if (config.showSeconds && dozeFactor < 0.5f) {
+                        val secSweep = (secInt / 60f) * 360f
+                        val innerArc = Paint(midArc).apply {
+                            strokeWidth = 1.8f * density
+                            color = ZeroOneLockStudioShaders.applyAlpha(0xFFFFFFFF.toInt(), 0.78f * effectiveOpacity)
+                        }
+                        nc.drawArc(RectF(cx - rInner, cy - rInner, cx + rInner, cy + rInner), -90f, secSweep.coerceAtLeast(4f), false, innerArc)
+                    }
+                    val corePaint = makePaint(hourWeight, false, radius * 0.44f).apply {
+                        textAlign = Paint.Align.CENTER
+                    }
+                    val cfm = corePaint.fontMetrics
+                    val cBase = -(cfm.ascent + cfm.descent) / 2f
+                    val coreText = "$hourStr:$minStr"
+                    nc.drawText(coreText, cx, cBase, corePaint)
+                    drawGlassSpecularRim(coreText, cx, cBase, corePaint)
+                    topY = -radius - 6f * density
+                    bottomY = radius + 6f * density
+                }
+
                 else -> {
                     // STACKED (0), GIANT_BLEED (2), EDITORIAL (4)
                     val hp = makePaint(hourWeight, false, baseTextSize)
@@ -1053,5 +1353,156 @@ private fun buildWordClockLines(hour: Int, minute: Int, is24h: Boolean): List<St
         minute < 20 -> listOf(hourWord, ones[minute])
         minute % 10 == 0 -> listOf(hourWord, tens[minute / 10])
         else -> listOf(hourWord, tens[minute / 10], ones[minute % 10])
+    }
+}
+
+private fun buildBackdropColorFilter(style: Int, primaryArgb: Int, secondaryArgb: Int): ColorFilter? {
+    return when (style) {
+        LockStudioKeys.BACKDROP_COLOR_POP_BW -> {
+            // High-contrast Leica monochrome background while foreground depth subject stays full color
+            val m = ColorMatrix().apply { setToSaturation(0f) }
+            val contrast = ColorMatrix(
+                floatArrayOf(
+                    1.18f, 0f, 0f, 0f, -18f,
+                    0f, 1.18f, 0f, 0f, -18f,
+                    0f, 0f, 1.18f, 0f, -18f,
+                    0f, 0f, 0f, 1f, 0f,
+                )
+            )
+            m.timesAssign(contrast)
+            ColorFilter.colorMatrix(m)
+        }
+        LockStudioKeys.BACKDROP_CINEMA -> {
+            // Subtle warm film teal-and-amber cinematic color grade
+            ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.08f, 0.04f, 0f, 0f, 6f,
+                        0f, 1.02f, 0.03f, 0f, 0f,
+                        -0.03f, 0.02f, 0.94f, 0f, 8f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+        }
+        LockStudioKeys.BACKDROP_POSTER -> {
+            // Monet / accent duotone poster tint
+            val r = AndroidColor.red(secondaryArgb) / 255f
+            val g = AndroidColor.green(secondaryArgb) / 255f
+            val b = AndroidColor.blue(secondaryArgb) / 255f
+            val pr = AndroidColor.red(primaryArgb) / 255f
+            val pg = AndroidColor.green(primaryArgb) / 255f
+            val pb = AndroidColor.blue(primaryArgb) / 255f
+            ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        0.30f * (0.45f + pr * 0.55f), 0.59f * (0.45f + r * 0.55f), 0.11f, 0f, r * 28f,
+                        0.30f * (0.45f + pg * 0.55f), 0.59f * (0.45f + g * 0.55f), 0.11f, 0f, g * 28f,
+                        0.30f * (0.45f + pb * 0.55f), 0.59f * (0.45f + b * 0.55f), 0.11f, 0f, b * 28f,
+                        0f, 0f, 0f, 1f, 0f,
+                    )
+                )
+            )
+        }
+        else -> null
+    }
+}
+
+@Composable
+private fun ZeroOneAmbientEffectCanvas(
+    effect: Int,
+    timeSec: Float,
+    tiltX: Float,
+    tiltY: Float,
+    primaryArgb: Int,
+    secondaryArgb: Int,
+    alpha: Float,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 1f || h <= 1f || alpha <= 0.01f) return@Canvas
+        val primaryCol = Color(primaryArgb)
+        val accentCol = Color(secondaryArgb)
+
+        when (effect) {
+            LockStudioKeys.AMBIENT_BOKEH -> {
+                for (i in 0 until 14) {
+                    val seed = i * 1.618033f
+                    val baseX = ((seed * 3.7f) % 1f) * w
+                    val speed = 0.025f + (i % 4) * 0.012f
+                    val baseY = (1f - ((seed * 2.1f + timeSec * speed) % 1.15f)) * h
+                    val driftX = sin(timeSec * 0.7f + seed * 6f) * (16f + (i % 3) * 10f) + tiltX * (18f + i * 2f)
+                    val driftY = tiltY * (14f + i * 1.5f)
+                    val radius = (18f + (i % 5) * 16f) * (w / 412f)
+                    val col = if (i % 2 == 0) accentCol else primaryCol
+                    val orbAlpha = (0.14f + 0.10f * sin(timeSec * 1.2f + seed * 4f)) * alpha
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(col.copy(alpha = orbAlpha), Color.Transparent),
+                            center = Offset(baseX + driftX, baseY + driftY),
+                            radius = radius,
+                        ),
+                        radius = radius,
+                        center = Offset(baseX + driftX, baseY + driftY),
+                    )
+                }
+            }
+            LockStudioKeys.AMBIENT_STARLIGHT -> {
+                for (i in 0 until 28) {
+                    val seed = i * 2.39996f
+                    val x = ((seed * 4.13f) % 1f) * w + tiltX * (8f + (i % 4) * 4f)
+                    val y = (1f - ((seed * 1.73f + timeSec * (0.018f + (i % 3) * 0.008f)) % 1.05f)) * h + tiltY * 8f
+                    val twinkle = (0.25f + 0.75f * (0.5f + 0.5f * sin(timeSec * (1.8f + i % 4) + seed * 7f))) * alpha
+                    val r = (1.6f + (i % 3) * 1.2f) * (w / 412f)
+                    drawCircle(
+                        color = (if (i % 3 == 0) accentCol else Color.White).copy(alpha = twinkle * 0.78f),
+                        radius = r,
+                        center = Offset(x, y),
+                    )
+                }
+            }
+            LockStudioKeys.AMBIENT_AURORA -> {
+                for (band in 0 until 3) {
+                    val path = Path()
+                    val baseY = h * (0.20f + band * 0.13f) + tiltY * 22f
+                    val amp = h * (0.045f + band * 0.015f)
+                    val step = w / 16f
+                    path.moveTo(0f, baseY)
+                    for (s in 0..16) {
+                        val px = s * step
+                        val phase = (px / w) * 2f * PI.toFloat() + timeSec * (0.45f + band * 0.18f) + band * 1.7f + tiltX * 1.4f
+                        val py = baseY + sin(phase) * amp
+                        path.lineTo(px, py)
+                    }
+                    val col = when (band) {
+                        0 -> accentCol.copy(alpha = 0.24f * alpha)
+                        1 -> primaryCol.copy(alpha = 0.18f * alpha)
+                        else -> Color(0xFF38BDF8).copy(alpha = 0.16f * alpha)
+                    }
+                    drawPath(
+                        path = path,
+                        color = col,
+                        style = Stroke(width = (56f + band * 24f) * (w / 412f), cap = StrokeCap.Round),
+                    )
+                }
+            }
+            LockStudioKeys.AMBIENT_RAIN -> {
+                for (i in 0 until 24) {
+                    val seed = i * 1.913f
+                    val x = ((seed * 5.17f) % 1f) * w + tiltX * 14f
+                    val y = ((seed * 3.11f + timeSec * (0.48f + (i % 4) * 0.14f)) % 1.2f - 0.1f) * h
+                    val len = (24f + (i % 4) * 14f) * (w / 412f)
+                    drawLine(
+                        color = Color.White.copy(alpha = (0.16f + (i % 3) * 0.07f) * alpha),
+                        start = Offset(x, y),
+                        end = Offset(x - len * 0.14f, y + len),
+                        strokeWidth = 1.4f * (w / 412f),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
     }
 }
