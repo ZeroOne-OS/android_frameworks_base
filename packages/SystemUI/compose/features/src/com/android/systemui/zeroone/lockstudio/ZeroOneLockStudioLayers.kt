@@ -287,6 +287,7 @@ fun ZeroOneLockStudioOverlay(
         enabled = config.enabled,
         depthEnabled = config.depthEnabled,
         needsBackdrop = needsBackdropBitmap,
+        depthWallpaperId = config.depthWallpaperId,
     )
     val needsGyro = !isDozing && lockscreenAlpha > 0.05f && (
         (config.depthEnabled && config.parallaxStrength > 0.01f) ||

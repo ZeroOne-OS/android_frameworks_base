@@ -6,7 +6,10 @@
 package com.android.systemui.zeroone.lockstudio
 
 import android.app.WallpaperManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -143,6 +146,7 @@ data class ZeroOneLockStudioConfig(
     val tagline: String = "",
     // Depth & 3D Parallax
     val depthEnabled: Boolean = false,
+    val depthWallpaperId: Int = -1,
     val depthScale: Float = 1.0f,
     val depthOffsetX: Float = 0f,
     val depthOffsetY: Float = 0f,
@@ -196,6 +200,7 @@ data class ZeroOneLockStudioConfig(
                     dateFormat = j.optInt("dateFormat", 0).coerceIn(0, 3),
                     tagline = j.optString("tagline", "").take(48),
                     depthEnabled = j.optBoolean("depthEnabled", false),
+                    depthWallpaperId = j.optInt("depthWallpaperId", -1),
                     depthScale = j.optDouble("depthScale", 1.0).toFloat().coerceIn(0.80f, 1.30f),
                     depthOffsetX = j.optDouble("depthOffsetX", 0.0).toFloat().coerceIn(-0.25f, 0.25f),
                     depthOffsetY = j.optDouble("depthOffsetY", 0.0).toFloat().coerceIn(-0.25f, 0.25f),
@@ -276,13 +281,20 @@ fun rememberZeroOneLockStudioBitmaps(
     enabled: Boolean,
     depthEnabled: Boolean,
     needsBackdrop: Boolean = false,
+    depthWallpaperId: Int = -1,
 ): LockStudioBitmaps {
     val context = LocalContext.current
     var rev by remember(context) { mutableIntStateOf(ZeroOneLockStudioConfig.readMaskRev(context)) }
+    var wallpaperTick by remember(context) { mutableIntStateOf(0) }
     DisposableEffect(context) {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 rev = ZeroOneLockStudioConfig.readMaskRev(context)
+            }
+        }
+        val wallpaperReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                wallpaperTick++
             }
         }
         runCatching {
@@ -293,26 +305,43 @@ fun rememberZeroOneLockStudioBitmaps(
                 UserHandle.USER_ALL,
             )
         }
+        runCatching {
+            context.registerReceiver(
+                wallpaperReceiver,
+                IntentFilter(Intent.ACTION_WALLPAPER_CHANGED),
+                Context.RECEIVER_NOT_EXPORTED,
+            )
+        }
         onDispose {
             runCatching { context.contentResolver.unregisterContentObserver(observer) }
+            runCatching { context.unregisterReceiver(wallpaperReceiver) }
         }
     }
 
     var bitmaps by remember { mutableStateOf(LockStudioBitmaps()) }
-    LaunchedEffect(enabled, depthEnabled, needsBackdrop, rev) {
+    LaunchedEffect(enabled, depthEnabled, needsBackdrop, depthWallpaperId, rev, wallpaperTick) {
         if (!enabled || (!depthEnabled && !needsBackdrop)) {
             bitmaps = LockStudioBitmaps()
             return@LaunchedEffect
         }
         bitmaps = withContext(Dispatchers.IO) {
-            val subjectBmp = if (depthEnabled) {
+            val currentWpId = getCurrentLockWallpaperId(context)
+            val cutoutMatchesWallpaper =
+                depthWallpaperId <= 0 || currentWpId <= 0 || currentWpId == depthWallpaperId
+            val subjectBmp = if (depthEnabled && cutoutMatchesWallpaper) {
                 decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.SUBJECT_PNG), 1600)
             } else {
                 null
             }
             val bgBmp = if (depthEnabled || needsBackdrop) {
-                decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.BG_PNG), 1600)
-                    ?: decodeWallpaperFallback(context, 1440)
+                // Always prefer the live system lockscreen wallpaper when the user changed it
+                // in Wallpaper & Style, falling back to saved depth_bg.png when matched.
+                val savedBg = if (cutoutMatchesWallpaper) {
+                    decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.BG_PNG), 1600)
+                } else {
+                    null
+                }
+                savedBg ?: decodeWallpaperFallback(context, 1440)
             } else {
                 null
             }
@@ -324,6 +353,13 @@ fun rememberZeroOneLockStudioBitmaps(
         }
     }
     return bitmaps
+}
+
+private fun getCurrentLockWallpaperId(context: Context): Int {
+    val wm = context.getSystemService(WallpaperManager::class.java) ?: return -1
+    val lockId = runCatching { wm.getWallpaperId(WallpaperManager.FLAG_LOCK) }.getOrDefault(-1)
+    if (lockId > 0) return lockId
+    return runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
 }
 
 private fun decodeWallpaperFallback(context: Context, maxDim: Int): Bitmap? {
