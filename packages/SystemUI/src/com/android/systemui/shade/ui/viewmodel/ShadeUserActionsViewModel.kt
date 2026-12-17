@@ -21,6 +21,7 @@ import com.android.compose.animation.scene.Edge
 import com.android.compose.animation.scene.Swipe
 import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
+import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 import com.android.systemui.scene.domain.interactor.SceneBackInteractor
 import com.android.systemui.scene.shared.model.SceneFamilies
@@ -29,6 +30,7 @@ import com.android.systemui.scene.shared.model.TransitionKeys.ToSplitShade
 import com.android.systemui.scene.ui.viewmodel.UserActionsViewModel
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode
+import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.combine
@@ -46,6 +48,8 @@ constructor(
     private val editModeViewModel: EditModeViewModel,
     private val shadeModeInteractor: ShadeModeInteractor,
     private val sceneBackInteractor: SceneBackInteractor,
+    private val deviceEntryInteractor: DeviceEntryInteractor,
+    private val systemSettingsRepository: SystemSettingsRepository,
 ) : UserActionsViewModel() {
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
@@ -55,7 +59,13 @@ constructor(
                 sceneBackInteractor.backScene
                     .filter { it != Scenes.Shade }
                     .map { it ?: SceneFamilies.Home },
-            ) { shadeMode, isCustomizerShowing, backScene ->
+                deviceEntryInteractor.isUnlocked,
+                systemSettingsRepository.boolSetting(
+                    name = "secure_lockscreen_qs_disabled",
+                    defaultValue = false,
+                ),
+            ) { shadeMode, isCustomizerShowing, backScene, isDeviceUnlocked, secureQsDisabled ->
+                val blockQs = !isDeviceUnlocked && secureQsDisabled
                 buildMap<UserAction, UserActionResult> {
                     if (!isCustomizerShowing) {
                         val backSceneTransitionKey =
@@ -71,7 +81,7 @@ constructor(
 
                     // TODO(b/330200163) Add an else to be able to collapse the shade while
                     // customizing
-                    if (shadeMode is ShadeMode.Single) {
+                    if (shadeMode is ShadeMode.Single && !blockQs) {
                         set(Swipe.Down, UserActionResult(Scenes.QuickSettings))
                     }
                 }

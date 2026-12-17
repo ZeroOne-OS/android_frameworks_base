@@ -36,6 +36,8 @@ import com.android.systemui.scene.shared.model.TransitionKeys.ToSplitShade
 import com.android.systemui.shade.ShadeOverlayBoundsListener
 import com.android.systemui.shade.data.repository.ShadeRepository
 import com.android.systemui.shade.shared.model.ShadeMode
+import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
+import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.quickactions.popups.StatusBarPopupChips
 import com.android.systemui.utils.coroutines.flow.flatMapLatestConflated
 import javax.inject.Inject
@@ -60,7 +62,19 @@ constructor(
     private val shadeRepository: ShadeRepository,
     private val sceneInteractor: SceneInteractor,
     private val shadeModeInteractor: ShadeModeInteractor,
+    private val keyguardStateController: KeyguardStateController,
+    systemSettingsRepository: SystemSettingsRepository,
 ) : BaseShadeInteractor {
+    private val secureLockscreenQsDisabled: StateFlow<Boolean> =
+        systemSettingsRepository
+            .boolSetting(name = "secure_lockscreen_qs_disabled", defaultValue = false)
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
+    private fun isSecureLockscreenQsBlocked(): Boolean {
+        return secureLockscreenQsDisabled.value &&
+            keyguardStateController.isShowing &&
+            keyguardStateController.isMethodSecure
+    }
     init {
         SceneContainerFlag.unsafeAssertInNewMode()
     }
@@ -156,6 +170,7 @@ constructor(
                 transitionKey = transitionKey,
             )
         } else {
+            if (isSecureLockscreenQsBlocked()) return
             changeSingleShadeScene(Scenes.Shade, transitionKey, loggingReason)
         }
     }
@@ -178,6 +193,7 @@ constructor(
     }
 
     override fun expandQuickSettingsShade(loggingReason: String, transitionKey: TransitionKey?) {
+        if (isSecureLockscreenQsBlocked()) return
         if (shadeModeInteractor.isDualShade) {
             // Hide all overlays that cannot be displayed with the quick settings overlays.
             qsMutuallyExclusiveOverlays.forEach {

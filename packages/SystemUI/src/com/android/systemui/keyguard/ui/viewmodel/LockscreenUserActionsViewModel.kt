@@ -96,7 +96,8 @@ constructor(
                                                 is UserActionResult.ReplaceByOverlay -> result.overlay
                                                 else -> null
                                             }
-                                        dest == Scenes.QuickSettings ||
+                                        dest == Scenes.Shade ||
+                                            dest == Scenes.QuickSettings ||
                                             dest == Overlays.QuickSettingsShade
                                     }
                                 }

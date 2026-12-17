@@ -694,6 +694,13 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     }
 
     private void handleShow(@Nullable Expandable expandable, int displayId) {
+        if (mKeyguardStateController.isShowing()
+                && mKeyguardStateController.isMethodSecure()
+                && Settings.System.getIntForUser(mContext.getContentResolver(),
+                        Settings.System.LOCKSCREEN_ENABLE_POWER_MENU, 1,
+                        UserHandle.USER_CURRENT) == 0) {
+            return;
+        }
         SystemUIDialog dialog = createDialog(displayId);
         prepareDialog();
 
