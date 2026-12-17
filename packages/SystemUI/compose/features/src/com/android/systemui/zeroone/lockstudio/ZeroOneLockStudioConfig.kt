@@ -52,6 +52,10 @@ object LockStudioKeys {
     const val LAYOUT_ASYMMETRIC = 5
     const val LAYOUT_VERTICAL = 6
     const val LAYOUT_MINIMAL_PILL = 7
+    const val LAYOUT_SPLIT_BAR = 8
+    const val LAYOUT_ANALOG_HYBRID = 9
+    const val LAYOUT_DOT_MATRIX = 10
+    const val LAYOUT_WORD_CLOCK = 11
 
     const val FONT_SANS = 0
     const val FONT_SERIF = 1
@@ -142,7 +146,7 @@ data class ZeroOneLockStudioConfig(
                 ZeroOneLockStudioConfig(
                     enabled = j.optBoolean("enabled", false),
                     presetName = j.optString("presetName", "Custom"),
-                    layout = j.optInt("layout", LockStudioKeys.LAYOUT_STACKED).coerceIn(0, 7),
+                    layout = j.optInt("layout", LockStudioKeys.LAYOUT_STACKED).coerceIn(0, 11),
                     fontFamily = j.optInt("fontFamily", LockStudioKeys.FONT_SANS).coerceIn(0, 6),
                     fontWeight = j.optInt("fontWeight", 700).coerceIn(100, 900),
                     hourWeight = j.optInt("hourWeight", -1).let { if (it < 0) -1 else it.coerceIn(100, 900) },

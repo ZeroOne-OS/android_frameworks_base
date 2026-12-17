@@ -17,11 +17,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,12 +36,208 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 import kotlin.math.tan
 import kotlinx.coroutines.delay
+
+/**
+ * Shared runtime signal between SmallClockRegionElement and ZeroOneLockStudioOverlay so both
+ * notifications AND lockscreen media carousel trigger compact header mode seamlessly.
+ */
+object ZeroOneLockStudioRuntimeState {
+    val smallClockActive = mutableStateOf(false)
+}
+
+data class LockStudioClockPlacement(
+    val anchorX: Float,
+    val anchorY: Float,
+    val effectiveScale: Float,
+    val topScreenPx: Float,
+    val bottomScreenPx: Float,
+)
+
+private fun estimateLocalClockExtents(
+    config: ZeroOneLockStudioConfig,
+    w: Float,
+    density: Float,
+    scale: Float,
+): Pair<Float, Float> {
+    val lineH = config.lineHeightScale
+    var topY: Float
+    var bottomY: Float
+
+    when (config.layout) {
+        LockStudioKeys.LAYOUT_HORIZONTAL -> {
+            val ts = w * 0.25f * scale
+            topY = -0.58f * ts
+            bottomY = 0.58f * ts
+        }
+        LockStudioKeys.LAYOUT_MINIMAL_PILL -> {
+            val ts = w * 0.19f * scale
+            val padY = 14f * density
+            topY = -0.58f * ts - padY
+            bottomY = 0.58f * ts + padY
+        }
+        LockStudioKeys.LAYOUT_SPLIT_BAR -> {
+            val ts = w * 0.24f * scale
+            topY = -0.58f * ts
+            bottomY = 0.58f * ts
+        }
+        LockStudioKeys.LAYOUT_ANALOG_HYBRID -> {
+            val r = w * 0.24f * scale
+            topY = -r - 4f * density
+            bottomY = r + 4f * density
+        }
+        LockStudioKeys.LAYOUT_DOT_MATRIX -> {
+            val cell = (w * 0.74f * scale) / 25.5f
+            val totalH = cell * 7f
+            topY = -totalH / 2f - 4f * density
+            bottomY = totalH / 2f + 4f * density
+        }
+        LockStudioKeys.LAYOUT_WORD_CLOCK -> {
+            val ts = w * 0.145f * scale
+            val step = ts * 1.02f * lineH
+            val totalH = step * 3f
+            topY = -totalH / 2f
+            bottomY = totalH / 2f + ts * 0.24f
+        }
+        LockStudioKeys.LAYOUT_DIAGONAL -> {
+            val ts = w * 0.34f * scale
+            val stepY = ts * 0.42f * lineH
+            topY = -stepY - 0.92f * ts
+            bottomY = stepY + 0.80f * ts
+        }
+        LockStudioKeys.LAYOUT_ASYMMETRIC -> {
+            val ts = w * 0.34f * scale
+            topY = -0.68f * ts
+            bottomY = 0.68f * ts
+        }
+        LockStudioKeys.LAYOUT_VERTICAL -> {
+            val ts = w * 0.28f * scale
+            val lineStep = ts * 0.88f * lineH
+            val totalH = lineStep * 4f
+            val firstY = -totalH / 2f + lineStep * 0.82f
+            topY = firstY - 0.92f * ts
+            bottomY = firstY + lineStep * 3f + 0.24f * ts
+        }
+        else -> {
+            val ts = when (config.layout) {
+                LockStudioKeys.LAYOUT_GIANT_BLEED -> w * 0.54f * scale
+                LockStudioKeys.LAYOUT_EDITORIAL -> w * 0.36f * scale
+                else -> w * 0.38f * scale
+            }
+            val lineGap = ts * 0.84f * lineH
+            topY = -lineGap * 0.10f - 0.92f * ts
+            bottomY = lineGap * 0.90f + 0.24f * ts
+        }
+    }
+
+    val metaSize = 15.5f * density * scale.coerceIn(0.75f, 1.35f)
+    if (config.showDate) {
+        when (config.datePosition) {
+            LockStudioKeys.DATE_BELOW -> bottomY += 26f * density + metaSize * 0.35f
+            LockStudioKeys.DATE_EDITORIAL_HEADER -> topY -= 12f * density + metaSize * 1.05f
+            else -> topY -= 18f * density + metaSize * 1.05f
+        }
+    }
+    if (config.tagline.isNotBlank()) {
+        val tagExtra = if (config.showDate && config.datePosition == LockStudioKeys.DATE_BELOW) {
+            28f * density
+        } else {
+            30f * density
+        }
+        bottomY += tagExtra
+    }
+    return topY to bottomY
+}
+
+fun computeLockStudioClockPlacement(
+    config: ZeroOneLockStudioConfig,
+    w: Float,
+    h: Float,
+    density: Float,
+    statusBarPx: Float,
+    compactProgress: Float,
+): LockStudioClockPlacement {
+    val (fullTop, fullBottom) = estimateLocalClockExtents(config, w, density, config.scale)
+    val fullBlockH = (fullBottom - fullTop).coerceAtLeast(1f)
+
+    val maxCompactH = when (config.layout) {
+        LockStudioKeys.LAYOUT_HORIZONTAL,
+        LockStudioKeys.LAYOUT_MINIMAL_PILL,
+        LockStudioKeys.LAYOUT_ASYMMETRIC,
+        LockStudioKeys.LAYOUT_SPLIT_BAR,
+        LockStudioKeys.LAYOUT_DOT_MATRIX -> min(116f * density, h * 0.145f)
+        LockStudioKeys.LAYOUT_ANALOG_HYBRID -> min(140f * density, h * 0.175f)
+        else -> min(148f * density, h * 0.185f)
+    }
+
+    val compactScale = min(
+        config.scale * 0.72f,
+        config.scale * (maxCompactH / fullBlockH),
+    ).coerceIn(0.28f, 0.95f)
+
+    val (compactTop, compactBottom) = estimateLocalClockExtents(config, w, density, compactScale)
+    val compactTopTargetPx = statusBarPx + 14f * density
+    val compactAnchorY = compactTopTargetPx - compactTop
+
+    val normalAnchorY = h * (0.5f + config.offsetY)
+    val t = compactProgress.coerceIn(0f, 1f)
+    val effectiveScale = config.scale + (compactScale - config.scale) * t
+    val anchorX = w * (0.5f + config.offsetX * (1f - t * 0.85f))
+    val anchorY = normalAnchorY + (compactAnchorY - normalAnchorY) * t
+
+    val (curTop, curBottom) = estimateLocalClockExtents(config, w, density, effectiveScale)
+    return LockStudioClockPlacement(
+        anchorX = anchorX,
+        anchorY = anchorY,
+        effectiveScale = effectiveScale,
+        topScreenPx = anchorY + curTop,
+        bottomScreenPx = anchorY + curBottom,
+    )
+}
+
+/**
+ * Computes exact vertical space (below the status bar) to reserve above lockscreen
+ * Smartspace, MediaCarousel, and Notifications so they never overlap the Lock Studio clock.
+ */
+fun computeLockStudioNotificationSpacerDp(
+    config: ZeroOneLockStudioConfig,
+    screenWidthPx: Float,
+    screenHeightPx: Float,
+    density: Float,
+    statusBarPx: Float,
+): Dp {
+    val safeDensity = density.coerceAtLeast(1f)
+    val isCompact = config.notifBehavior == LockStudioKeys.NOTIF_FADE_AND_COMPACT
+    val placement = computeLockStudioClockPlacement(
+        config = config,
+        w = screenWidthPx.coerceAtLeast(1f),
+        h = screenHeightPx.coerceAtLeast(1f),
+        density = safeDensity,
+        statusBarPx = statusBarPx,
+        compactProgress = if (isCompact) 1f else 0f,
+    )
+    // If user disabled compacting and intentionally positioned clock in the lower half,
+    // place notifications cleanly near the top above the clock.
+    if (!isCompact && placement.topScreenPx >= screenHeightPx * 0.44f) {
+        return 18.dp
+    }
+    val gapPx = 16f * safeDensity
+    val minSpacerPx = 56f * safeDensity
+    val maxSpacerPx = (screenHeightPx * 0.46f - statusBarPx).coerceAtLeast(minSpacerPx)
+    val spacerPx = (placement.bottomScreenPx + gapPx - statusBarPx).coerceIn(minSpacerPx, maxSpacerPx)
+    return (spacerPx / safeDensity).dp
+}
 
 /**
  * Full-screen SceneContainer lockscreen layer for ZeroOne Lock Studio:
@@ -85,8 +284,9 @@ fun ZeroOneLockStudioOverlay(
         animationSpec = tween(durationMillis = 360),
         label = "lockstudio_doze",
     )
-    val notifFadeDepth = hasNotifications && config.notifBehavior != LockStudioKeys.NOTIF_KEEP_DEPTH
-    val notifCompactClock = hasNotifications && config.notifBehavior == LockStudioKeys.NOTIF_FADE_AND_COMPACT
+    val notifOrMediaActive = hasNotifications || ZeroOneLockStudioRuntimeState.smallClockActive.value
+    val notifFadeDepth = notifOrMediaActive && config.notifBehavior != LockStudioKeys.NOTIF_KEEP_DEPTH
+    val notifCompactClock = notifOrMediaActive && config.notifBehavior == LockStudioKeys.NOTIF_FADE_AND_COMPACT
 
     val depthVisibility by animateFloatAsState(
         targetValue = if (!config.depthEnabled || isDozing || notifFadeDepth) 0f else config.depthOpacity,
@@ -260,6 +460,17 @@ fun ZeroOneLockStudioClockCanvas(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val composeDensity = LocalDensity.current
+    val statusBarInsetPx = WindowInsets.statusBars.getTop(composeDensity).toFloat()
+    val statusBarPx = remember(statusBarInsetPx, context, composeDensity.density) {
+        if (statusBarInsetPx > 1f) {
+            statusBarInsetPx
+        } else {
+            val resId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (resId > 0) context.resources.getDimensionPixelSize(resId).toFloat()
+            else 44f * composeDensity.density
+        }
+    }
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -275,14 +486,24 @@ fun ZeroOneLockStudioClockCanvas(
             val h12 = cal.get(Calendar.HOUR)
             if (h12 == 0) 12 else h12
         }
+        val minInt = cal.get(Calendar.MINUTE)
+        val secInt = cal.get(Calendar.SECOND)
         val hourStr = String.format(Locale.US, "%02d", hourInt)
-        val minStr = String.format(Locale.US, "%02d", cal.get(Calendar.MINUTE))
-        val secStr = String.format(Locale.US, "%02d", cal.get(Calendar.SECOND))
+        val minStr = String.format(Locale.US, "%02d", minInt)
+        val secStr = String.format(Locale.US, "%02d", secInt)
 
-        // Smoothly shrink & lift clock when notifications arrive (if compact mode is enabled)
-        val effectiveScale = config.scale * (1f - 0.34f * compactProgress)
-        val anchorX = w * (0.5f + config.offsetX * (1f - compactProgress * 0.7f))
-        val anchorY = h * (0.5f + config.offsetY * (1f - compactProgress) - 0.28f * compactProgress)
+        // Exact layout-aware placement that compacts cleanly right below the status bar
+        val placement = computeLockStudioClockPlacement(
+            config = config,
+            w = w,
+            h = h,
+            density = density,
+            statusBarPx = statusBarPx,
+            compactProgress = compactProgress,
+        )
+        val effectiveScale = placement.effectiveScale
+        val anchorX = placement.anchorX
+        val anchorY = placement.anchorY
 
         val dateText = if (config.showDate) formatLockDate(Date(nowMs), config.dateFormat) else ""
         val taglineText = config.tagline.trim()
@@ -307,6 +528,10 @@ fun ZeroOneLockStudioClockCanvas(
                 LockStudioKeys.LAYOUT_EDITORIAL -> w * 0.36f * effectiveScale
                 LockStudioKeys.LAYOUT_ASYMMETRIC -> w * 0.34f * effectiveScale
                 LockStudioKeys.LAYOUT_MINIMAL_PILL -> w * 0.19f * effectiveScale
+                LockStudioKeys.LAYOUT_SPLIT_BAR -> w * 0.24f * effectiveScale
+                LockStudioKeys.LAYOUT_ANALOG_HYBRID -> w * 0.24f * effectiveScale
+                LockStudioKeys.LAYOUT_DOT_MATRIX -> w * 0.22f * effectiveScale
+                LockStudioKeys.LAYOUT_WORD_CLOCK -> w * 0.145f * effectiveScale
                 else -> w * 0.25f * effectiveScale // Horizontal
             }
 
@@ -439,14 +664,14 @@ fun ZeroOneLockStudioClockCanvas(
                     val p = makePaint(hourWeight, false, baseTextSize)
                     val fm = p.fontMetrics
                     val baseline = -(fm.ascent + fm.descent) / 2f
+                    val pillPadY = if (config.layout == LockStudioKeys.LAYOUT_MINIMAL_PILL) 14f * density else 0f
                     if (config.layout == LockStudioKeys.LAYOUT_MINIMAL_PILL && !aodMorphActive) {
                         val tw = p.measureText(timeText)
                         val padX = 28f * density
-                        val padY = 14f * density
                         val left = alignX - when (config.alignment) { 1 -> padX; 2 -> tw + padX; else -> tw / 2f + padX }
                         val right = left + tw + padX * 2f
-                        val top = baseline + fm.ascent - padY
-                        val bottom = baseline + fm.descent + padY
+                        val top = baseline + fm.ascent - pillPadY
+                        val bottom = baseline + fm.descent + pillPadY
                         val pillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                             color = AndroidColor.argb((64 * (1f - dozeFactor)).toInt(), 20, 22, 28)
                         }
@@ -461,8 +686,222 @@ fun ZeroOneLockStudioClockCanvas(
                     }
                     nc.drawText(timeText, alignX, baseline, p)
                     drawGlassSpecularRim(timeText, alignX, baseline, p)
-                    topY = baseline + fm.ascent
-                    bottomY = baseline + fm.descent
+                    topY = baseline + fm.ascent - pillPadY
+                    bottomY = baseline + fm.descent + pillPadY
+                }
+
+                LockStudioKeys.LAYOUT_SPLIT_BAR -> {
+                    val hp = makePaint(hourWeight, false, baseTextSize)
+                    val mp = makePaint(minWeight, true, baseTextSize)
+                    hp.textAlign = Paint.Align.RIGHT
+                    mp.textAlign = Paint.Align.LEFT
+                    val gap = 14f * density
+                    val fm = hp.fontMetrics
+                    val base = -(fm.ascent + fm.descent) / 2f
+                    val barH = baseTextSize * 0.72f
+                    val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = ZeroOneLockStudioShaders.applyAlpha(secondaryArgb, 0.90f * effectiveOpacity)
+                        strokeWidth = 3f * density
+                        strokeCap = Paint.Cap.ROUND
+                        if (effectiveMaterial == LockStudioKeys.MATERIAL_NEON) {
+                            setShadowLayer(12f * density, 0f, 0f, ZeroOneLockStudioShaders.applyAlpha(secondaryArgb, 0.9f))
+                        }
+                    }
+                    nc.drawLine(alignX, -barH / 2f, alignX, barH / 2f, barPaint)
+                    nc.drawText(hourStr, alignX - gap, base, hp)
+                    drawGlassSpecularRim(hourStr, alignX - gap, base, hp)
+                    nc.drawText(minStr, alignX + gap, base, mp)
+                    drawGlassSpecularRim(minStr, alignX + gap, base, mp)
+                    if (config.showSeconds && dozeFactor < 0.5f) {
+                        val sp = makePaint(500, true, baseTextSize * 0.28f)
+                        sp.textAlign = Paint.Align.LEFT
+                        val minW = mp.measureText(minStr)
+                        nc.drawText(":$secStr", alignX + gap + minW + 4f * density, base, sp)
+                    }
+                    topY = base + fm.ascent
+                    bottomY = base + fm.descent
+                }
+
+                LockStudioKeys.LAYOUT_ANALOG_HYBRID -> {
+                    val radius = baseTextSize
+                    val cx = alignX
+                    val cy = 0f
+                    if (!aodMorphActive) {
+                        val dialFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = AndroidColor.argb((44 * (1f - dozeFactor)).toInt(), 14, 17, 24)
+                        }
+                        nc.drawCircle(cx, cy, radius, dialFill)
+                    }
+                    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = (if (aodMorphActive) 1.5f else 2.2f) * density
+                        color = ZeroOneLockStudioShaders.applyAlpha(primaryArgb, 0.55f * effectiveOpacity)
+                        if (effectiveMaterial == LockStudioKeys.MATERIAL_LIQUID_GLASS ||
+                            effectiveMaterial == LockStudioKeys.MATERIAL_GYRO_METALLIC ||
+                            effectiveMaterial == LockStudioKeys.MATERIAL_IRIDESCENT ||
+                            effectiveMaterial == LockStudioKeys.MATERIAL_GRADIENT
+                        ) {
+                            shader = ZeroOneLockStudioShaders.buildMaterialShader(
+                                effectiveMaterial, radius * 2f, radius * 2f, tiltX, tiltY,
+                                primaryArgb, secondaryArgb, effectiveOpacity,
+                            )
+                        }
+                    }
+                    nc.drawCircle(cx, cy, radius, ringPaint)
+
+                    // 12 precision dial ticks (4 cardinal indices highlighted)
+                    val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+                    for (i in 0 until 12) {
+                        val angle = Math.toRadians((i * 30.0) - 90.0)
+                        val isCardinal = i % 3 == 0
+                        val outerR = radius * 0.90f
+                        val innerR = radius * (if (isCardinal) 0.74f else 0.82f)
+                        tickPaint.strokeWidth = (if (isCardinal) 2.6f else 1.4f) * density
+                        tickPaint.color = ZeroOneLockStudioShaders.applyAlpha(
+                            if (isCardinal) secondaryArgb else primaryArgb,
+                            (if (isCardinal) 0.92f else 0.45f) * effectiveOpacity,
+                        )
+                        nc.drawLine(
+                            cx + (cos(angle) * innerR).toFloat(),
+                            cy + (sin(angle) * innerR).toFloat(),
+                            cx + (cos(angle) * outerR).toFloat(),
+                            cy + (sin(angle) * outerR).toFloat(),
+                            tickPaint,
+                        )
+                    }
+
+                    // Crisp digital sub-readout in lower dial
+                    val subPaint = makePaint(600, false, radius * 0.25f).apply {
+                        textAlign = Paint.Align.CENTER
+                    }
+                    nc.drawText("$hourStr:$minStr", cx, cy + radius * 0.48f, subPaint)
+
+                    // Hour hand
+                    val hourAngle = Math.toRadians(((cal.get(Calendar.HOUR) + minInt / 60.0) * 30.0) - 90.0)
+                    val hourHandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        strokeCap = Paint.Cap.ROUND
+                        strokeWidth = (if (aodMorphActive) 2.6f else 4.2f) * density
+                        color = ZeroOneLockStudioShaders.applyAlpha(primaryArgb, effectiveOpacity)
+                    }
+                    nc.drawLine(
+                        cx, cy,
+                        cx + (cos(hourAngle) * radius * 0.46f).toFloat(),
+                        cy + (sin(hourAngle) * radius * 0.46f).toFloat(),
+                        hourHandPaint,
+                    )
+
+                    // Minute hand
+                    val minAngle = Math.toRadians(((minInt + secInt / 60.0) * 6.0) - 90.0)
+                    val minHandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        strokeCap = Paint.Cap.ROUND
+                        strokeWidth = (if (aodMorphActive) 1.8f else 2.8f) * density
+                        color = ZeroOneLockStudioShaders.applyAlpha(primaryArgb, 0.92f * effectiveOpacity)
+                    }
+                    nc.drawLine(
+                        cx, cy,
+                        cx + (cos(minAngle) * radius * 0.68f).toFloat(),
+                        cy + (sin(minAngle) * radius * 0.68f).toFloat(),
+                        minHandPaint,
+                    )
+
+                    // Live second hand when enabled
+                    if (config.showSeconds && dozeFactor < 0.5f) {
+                        val secAngle = Math.toRadians((secInt * 6.0) - 90.0)
+                        val secHandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            strokeCap = Paint.Cap.ROUND
+                            strokeWidth = 1.6f * density
+                            color = ZeroOneLockStudioShaders.applyAlpha(secondaryArgb, 0.95f * effectiveOpacity)
+                        }
+                        nc.drawLine(
+                            cx - (cos(secAngle) * radius * 0.14f).toFloat(),
+                            cy - (sin(secAngle) * radius * 0.14f).toFloat(),
+                            cx + (cos(secAngle) * radius * 0.74f).toFloat(),
+                            cy + (sin(secAngle) * radius * 0.74f).toFloat(),
+                            secHandPaint,
+                        )
+                    }
+                    val pinPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = ZeroOneLockStudioShaders.applyAlpha(secondaryArgb, effectiveOpacity)
+                    }
+                    nc.drawCircle(cx, cy, 4f * density, pinPaint)
+                    topY = -radius - 4f * density
+                    bottomY = radius + 4f * density
+                }
+
+                LockStudioKeys.LAYOUT_DOT_MATRIX -> {
+                    val timeGlyphs = "$hourStr:$minStr"
+                    val colsPerChar = intArrayOf(5, 5, 2, 5, 5)
+                    val gapCols = 1.2f
+                    val totalCols = 5 + 5 + 2 + 5 + 5 + gapCols * 4f
+                    val cell = (w * 0.74f * effectiveScale) / totalCols
+                    val totalW = totalCols * cell
+                    val totalH = 7f * cell
+                    val startX = alignX - when (config.alignment) {
+                        1 -> 0f
+                        2 -> totalW
+                        else -> totalW / 2f
+                    }
+                    val startY = -totalH / 2f
+                    val dotR = cell * 0.37f
+                    val hourDotPaint = makePaint(hourWeight, false, totalH)
+                    val minDotPaint = makePaint(minWeight, true, totalH)
+                    val colonDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = if (effectiveMaterial == LockStudioKeys.MATERIAL_HOLLOW) Paint.Style.STROKE else Paint.Style.FILL
+                        strokeWidth = 1.6f * density
+                        color = ZeroOneLockStudioShaders.applyAlpha(secondaryArgb, effectiveOpacity)
+                        if (effectiveMaterial == LockStudioKeys.MATERIAL_NEON) {
+                            setShadowLayer(12f * density, 0f, 0f, ZeroOneLockStudioShaders.applyAlpha(secondaryArgb, 0.95f))
+                        }
+                    }
+                    val dimDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = ZeroOneLockStudioShaders.applyAlpha(primaryArgb, 0.09f * (1f - dozeFactor))
+                    }
+                    var cursorX = startX
+                    timeGlyphs.forEachIndexed { idx, ch ->
+                        val bitmapRows = dotMatrixRows(ch)
+                        val cols = colsPerChar[idx]
+                        val activePaint = when {
+                            ch == ':' -> colonDotPaint
+                            idx >= 3 -> minDotPaint
+                            else -> hourDotPaint
+                        }
+                        for (r in 0 until 7) {
+                            val rowBits = bitmapRows[r]
+                            for (c in 0 until cols) {
+                                val bit = (rowBits shr (cols - 1 - c)) and 1
+                                val px = cursorX + (c + 0.5f) * cell
+                                val py = startY + (r + 0.5f) * cell
+                                if (bit == 1) {
+                                    nc.drawCircle(px, py, dotR, activePaint)
+                                } else if (dozeFactor < 0.5f && ch != ':') {
+                                    nc.drawCircle(px, py, dotR * 0.72f, dimDotPaint)
+                                }
+                            }
+                        }
+                        cursorX += (cols + gapCols) * cell
+                    }
+                    topY = startY - 4f * density
+                    bottomY = startY + totalH + 4f * density
+                }
+
+                LockStudioKeys.LAYOUT_WORD_CLOCK -> {
+                    val lines = buildWordClockLines(hourInt, minInt, is24)
+                    val probeHp = makePaint(hourWeight, false, baseTextSize)
+                    val maxLineW = lines.maxOf { probeHp.measureText(it) }.coerceAtLeast(1f)
+                    val fitSize = if (maxLineW > w * 0.86f) baseTextSize * (w * 0.86f / maxLineW) else baseTextSize
+                    val hp = makePaint(hourWeight, false, fitSize)
+                    val mp = makePaint(minWeight, true, fitSize * 0.92f)
+                    val lineStep = fitSize * 1.02f * config.lineHeightScale
+                    val totalH = lineStep * lines.size
+                    var y = -totalH / 2f + lineStep * 0.80f
+                    topY = y + hp.fontMetrics.ascent
+                    lines.forEachIndexed { idx, line ->
+                        val p = if (idx == 0) hp else mp
+                        nc.drawText(line, alignX, y, p)
+                        drawGlassSpecularRim(line, alignX, y, p)
+                        if (idx == lines.lastIndex) bottomY = y + p.fontMetrics.descent
+                        y += lineStep
+                    }
                 }
 
                 LockStudioKeys.LAYOUT_DIAGONAL -> {
@@ -578,4 +1017,41 @@ private fun formatLockDate(date: Date, formatId: Int): String {
     }
     val formatted = SimpleDateFormat(pattern, Locale.getDefault()).format(date)
     return if (formatId == 1) formatted.uppercase(Locale.getDefault()) else formatted
+}
+
+private fun dotMatrixRows(ch: Char): IntArray = when (ch) {
+    '0' -> intArrayOf(0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110)
+    '1' -> intArrayOf(0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110)
+    '2' -> intArrayOf(0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111)
+    '3' -> intArrayOf(0b01110, 0b10001, 0b00001, 0b00110, 0b00001, 0b10001, 0b01110)
+    '4' -> intArrayOf(0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010)
+    '5' -> intArrayOf(0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110)
+    '6' -> intArrayOf(0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110)
+    '7' -> intArrayOf(0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000)
+    '8' -> intArrayOf(0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110)
+    '9' -> intArrayOf(0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100)
+    ':' -> intArrayOf(0b00, 0b00, 0b11, 0b00, 0b11, 0b00, 0b00)
+    else -> intArrayOf(0, 0, 0, 0, 0, 0, 0)
+}
+
+private fun buildWordClockLines(hour: Int, minute: Int, is24h: Boolean): List<String> {
+    val ones = arrayOf(
+        "ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE",
+        "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN",
+        "SEVENTEEN", "EIGHTEEN", "NINETEEN",
+    )
+    val tens = arrayOf("", "", "TWENTY", "THIRTY", "FORTY", "FIFTY")
+    val hourWord = when {
+        hour == 0 -> if (is24h) "ZERO" else "TWELVE"
+        hour < 20 -> ones[hour]
+        hour == 20 -> "TWENTY"
+        else -> "TWENTY ${ones[hour - 20]}"
+    }
+    return when {
+        minute == 0 -> listOf(hourWord, "O'CLOCK")
+        minute < 10 -> listOf(hourWord, "OH ${ones[minute]}")
+        minute < 20 -> listOf(hourWord, ones[minute])
+        minute % 10 == 0 -> listOf(hourWord, tens[minute / 10])
+        else -> listOf(hourWord, tens[minute / 10], ones[minute % 10])
+    }
 }
