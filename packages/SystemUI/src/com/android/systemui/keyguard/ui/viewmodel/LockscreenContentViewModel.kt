@@ -18,12 +18,14 @@ package com.android.systemui.keyguard.ui.viewmodel
 
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.compose.animation.scene.content.state.TransitionState
+import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.shared.transition.KeyguardTransitionAnimationCallback
 import com.android.systemui.keyguard.shared.transition.KeyguardTransitionAnimationCallbackDelegator
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode
+import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
 import com.android.systemui.statusbar.notification.stack.domain.interactor.NotificationStackAppearanceInteractor
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -34,6 +36,8 @@ class LockscreenContentViewModel
 @AssistedInject
 constructor(
     shadeModeInteractor: ShadeModeInteractor,
+    keyguardInteractor: KeyguardInteractor,
+    activeNotificationsInteractor: ActiveNotificationsInteractor,
     private val keyguardTransitionAnimationCallbackDelegator:
         KeyguardTransitionAnimationCallbackDelegator,
     private val notificationStackAppearanceInteractor: NotificationStackAppearanceInteractor,
@@ -43,6 +47,15 @@ constructor(
 ) : HydratedActivatable() {
     /** @see ShadeModeInteractor.shadeMode */
     val shadeMode: ShadeMode by shadeModeInteractor.shadeMode.hydratedStateOf()
+
+    /** True while the display is in AOD/Doze state (used by ZeroOne Lock Studio). */
+    val isDozing: Boolean by keyguardInteractor.isDozing.hydratedStateOf()
+
+    /** True when at least one notification is present on the lockscreen. */
+    val hasNotifications: Boolean by
+        activeNotificationsInteractor.areAnyNotificationsPresent.hydratedStateOf(
+            initialValue = activeNotificationsInteractor.areAnyNotificationsPresentValue
+        )
 
     /** Alpha value applied to all LockscreenElements. */
     val alpha: Float

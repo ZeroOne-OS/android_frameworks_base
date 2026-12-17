@@ -20,8 +20,10 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.systemui.customization.clocks.R as clocksR
@@ -47,6 +50,8 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.LockscreenElement
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
+import com.android.systemui.zeroone.lockstudio.LockStudioKeys
+import com.android.systemui.zeroone.lockstudio.rememberZeroOneLockStudioConfig
 import javax.inject.Inject
 
 @SysUISingleton
@@ -68,6 +73,7 @@ constructor(
 
         @Composable
         override fun LockscreenScope<ElementContentScope>.LockscreenElement() {
+            val lockStudioConfig by rememberZeroOneLockStudioConfig()
             val shouldDateWeatherBeBelowSmallClock: Boolean by
                 keyguardClockViewModel.shouldDateWeatherBeBelowSmallClock
                     .collectAsStateWithLifecycle()
@@ -78,6 +84,22 @@ constructor(
             val clockXPadding = dimensionResource(clocksR.dimen.small_clock_horizontal_padding)
             val smartspaceXPadding = dimensionResource(R.dimen.smartspace_padding_horizontal)
             val clockTopPadding = dimensionResource(R.dimen.keyguard_clock_top_margin)
+
+            if (lockStudioConfig.enabled) {
+                Column {
+                    Spacer(
+                        Modifier.height(
+                            if (lockStudioConfig.notifBehavior == LockStudioKeys.NOTIF_FADE_AND_COMPACT) {
+                                136.dp
+                            } else {
+                                56.dp
+                            }
+                        )
+                    )
+                    LockscreenElement(Smartspace.Cards)
+                }
+                return
+            }
 
             Column {
                 Row(
@@ -123,12 +145,35 @@ constructor(
 
         @Composable
         override fun LockscreenScope<ElementContentScope>.LockscreenElement() {
+            val lockStudioConfig by rememberZeroOneLockStudioConfig()
             val shouldDateWeatherBeBelowLargeClock: Boolean by
                 keyguardClockViewModel.shouldDateWeatherBeBelowLargeClock
                     .collectAsStateWithLifecycle()
             val clockBounds: VRectF by
                 keyguardClockViewModel.clockEventController.largeClockBounds
                     .collectAsStateWithLifecycle()
+
+            if (lockStudioConfig.enabled) {
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.Top,
+                    modifier =
+                        Modifier.fillMaxSize()
+                            .padding(top = dimensionResource(R.dimen.keyguard_clock_top_margin)),
+                ) {
+                    if (!lockStudioConfig.showDate && !shouldDateWeatherBeBelowLargeClock) {
+                        LockscreenElement(Smartspace.DWA.LargeClock.Above)
+                    }
+                    LockscreenElement(
+                        Smartspace.Cards,
+                        Modifier.heightIn(
+                            min = dimensionResource(clocksR.dimen.enhanced_smartspace_height)
+                        ),
+                    )
+                    Spacer(Modifier.fillMaxWidth().weight(1f))
+                }
+                return
+            }
 
             Column(
                 horizontalAlignment = Alignment.Start,
