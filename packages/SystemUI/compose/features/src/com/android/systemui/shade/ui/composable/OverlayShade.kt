@@ -17,6 +17,7 @@
 package com.android.systemui.shade.ui.composable
 
 import android.annotation.SuppressLint
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,6 +65,7 @@ import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.LowestZIndexContentPicker
 import com.android.compose.gesture.NestedScrollableBound
 import com.android.compose.modifiers.thenIf
+import com.android.compose.settings.rememberSystemIntSetting
 import com.android.mechanics.behavior.VerticalExpandContainerSpec
 import com.android.mechanics.behavior.verticalExpandContainerBackground
 import com.android.mechanics.compose.modifier.motionDriver
@@ -72,6 +74,7 @@ import com.android.systemui.res.R
 import com.android.systemui.scene.ui.composable.LocalSceneContainerPreloadedResources
 import com.android.systemui.shade.ui.ShadeColors.shadePanel
 import com.android.systemui.shade.ui.ShadeColors.shadePanelScrimBehind
+import com.android.systemui.statusbar.SurfaceBlurSettings
 import com.android.systemui.shade.ui.composable.OverlayShade.Colors
 import com.android.systemui.shade.ui.composable.OverlayShade.Dimensions
 import com.android.systemui.shade.ui.composable.OverlayShade.rememberShadeExpansionMotion
@@ -107,8 +110,18 @@ fun ContentScope.OverlayShade(
             else -> Alignment.TopStart
         }
 
+    val isFullBleedPanel = panelBackgroundColor == Color.Transparent
     Box(modifier) {
-        OverlayScrim(showBackgroundColor = enableTransparency, onClicked = onScrimClicked)
+        OverlayScrim(
+            showBackgroundColor = enableTransparency || isFullBleedPanel,
+            backgroundColor =
+                if (isFullBleedPanel) {
+                    Colors.fullBleedBackdrop(enableTransparency)
+                } else {
+                    Colors.ScrimBackground
+                },
+            onClicked = onScrimClicked,
+        )
 
         Box {
             Box(
@@ -348,13 +361,37 @@ object OverlayShade {
             get() = Color(shadePanelScrimBehind(LocalContext.current))
 
         @Composable
-        @ReadOnlyComposable
+        fun fullBleedBackdrop(transparencyEnabled: Boolean): Color {
+            LocalConfiguration.current
+            val shadeOpacity =
+                rememberSystemIntSetting(
+                    Settings.System.SHADE_BLUR_OPACITY,
+                    SurfaceBlurSettings.DEFAULT_OPACITY,
+                )
+            return Color(
+                shadePanel(
+                    context = LocalContext.current,
+                    blurSupported = transparencyEnabled,
+                    withScrim = true,
+                    opacityPct = shadeOpacity,
+                )
+            )
+        }
+
+        @Composable
         fun panelBackground(transparencyEnabled: Boolean): Color {
+            LocalConfiguration.current
+            val shadeOpacity =
+                rememberSystemIntSetting(
+                    Settings.System.SHADE_BLUR_OPACITY,
+                    SurfaceBlurSettings.DEFAULT_OPACITY,
+                )
             return Color(
                 shadePanel(
                     context = LocalContext.current,
                     blurSupported = transparencyEnabled,
                     withScrim = false,
+                    opacityPct = shadeOpacity,
                 )
             )
         }

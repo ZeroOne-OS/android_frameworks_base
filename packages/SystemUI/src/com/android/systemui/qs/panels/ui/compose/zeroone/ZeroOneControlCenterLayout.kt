@@ -270,9 +270,10 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
         return
     }
 
+    val gridColumns = rememberZeroOneCcGridColumns(spec.gridColumns)
     val heroTiles = remember(tiles) { tiles.take(2) }
-    val rowTiles = remember(tiles, spec.gridColumns) {
-        tiles.drop(2).take(spec.gridColumns)
+    val rowTiles = remember(tiles, gridColumns) {
+        tiles.drop(2).take(gridColumns)
     }
     val visibleTiles = remember(heroTiles, rowTiles) { heroTiles + rowTiles }
 
@@ -320,8 +321,9 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
         // before the expanded Bento Media + Sliders fade in, avoiding any overlap mid-swipe.
         if (rowTiles.isNotEmpty()) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val cols = spec.gridColumns.coerceAtLeast(1)
-                val maxPerTile = ((maxWidth - (12.dp * (cols - 1))) / cols).coerceAtLeast(52.dp)
+                val cols = gridColumns.coerceAtLeast(1)
+                val gap = if (cols >= 5) 8.dp else 12.dp
+                val maxPerTile = ((maxWidth - (gap * (cols - 1))) / cols).coerceAtLeast(44.dp)
                 val effectiveTileSize = spec.tileSize.coerceAtMost(maxPerTile)
 
                 Row(
@@ -680,8 +682,9 @@ fun ContentScope.ZeroOneControlCenterLayout(
         }
 
         val tiles: @Composable () -> Unit = {
+            val gridColumns = rememberZeroOneCcGridColumns(spec.gridColumns)
             val rowsPerPage = if (showLabels) spec.gridRowsWithLabels else spec.gridRowsIconOnly
-            val pageSize = (spec.gridColumns * rowsPerPage).coerceAtLeast(4)
+            val pageSize = (gridColumns * rowsPerPage).coerceAtLeast(4)
             val pages =
                 remember(gridTiles, pageSize, spec.useVerticalTileGrid) {
                     if (spec.useVerticalTileGrid) listOf(gridTiles) else gridTiles.chunked(pageSize)
@@ -694,8 +697,9 @@ fun ContentScope.ZeroOneControlCenterLayout(
                     modifier =
                         Modifier.fillMaxWidth().dualShadePart(rank = 2.4f, key = "zo_cc_tile_pager")
                 ) {
-                    val cols = spec.gridColumns.coerceAtLeast(1)
-                    val maxPerTile = ((maxWidth - (12.dp * (cols - 1))) / cols).coerceAtLeast(52.dp)
+                    val cols = gridColumns.coerceAtLeast(1)
+                    val gap = if (cols >= 5) 8.dp else 12.dp
+                    val maxPerTile = ((maxWidth - (gap * (cols - 1))) / cols).coerceAtLeast(44.dp)
                     val effectiveTileSize = spec.tileSize.coerceAtMost(maxPerTile)
 
                     if (spec.useVerticalTileGrid) {
@@ -2952,7 +2956,8 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
     val row3Right = remember(nonBtTiles) { nonBtTiles.drop(4).take(2) }
     val row4Wide = remember(nonBtTiles) { nonBtTiles.drop(6).firstOrNull() }
     val row4Right = remember(nonBtTiles) { nonBtTiles.drop(7).take(2) }
-    val extraPages = remember(nonBtTiles) { nonBtTiles.drop(9).chunked(16) }
+    val extraCols = rememberZeroOneCcGridColumns(spec.gridColumns)
+    val extraPages = remember(nonBtTiles, extraCols) { nonBtTiles.drop(9).chunked(extraCols * 4) }
     val pageCount = 1 + extraPages.size
     val pagerState = rememberPagerState(initialPage = 0) { pageCount }
 
@@ -3115,27 +3120,32 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
                     }
                 } else {
                     val pageTiles = extraPages.getOrElse(pageIndex - 1) { emptyList() }
+                    val extraGap = if (extraCols >= 5) 8.dp else 12.dp
+                    val extraCircleSize =
+                        ((maxWidth - (extraGap * (extraCols - 1))) / extraCols)
+                            .coerceIn(44.dp, circleSize)
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        pageTiles.chunked(4).forEach { rowTiles ->
+                        pageTiles.chunked(extraCols).forEach { rowTiles ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().height(circleSize),
                                 horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 rowTiles.forEach { tile ->
                                     ZeroOneControlCenterTile(
                                         tile = tile,
                                         spec = spec,
-                                        tileSize = circleSize,
+                                        tileSize = extraCircleSize,
                                         showLabel = false,
                                         detailsViewModel = detailsViewModel,
-                                        modifier = Modifier.width(circleSize),
+                                        modifier = Modifier.width(extraCircleSize),
                                     )
                                 }
-                                repeat((4 - rowTiles.size).coerceAtLeast(0)) {
-                                    Spacer(Modifier.width(circleSize))
+                                repeat((extraCols - rowTiles.size).coerceAtLeast(0)) {
+                                    Spacer(Modifier.width(extraCircleSize))
                                 }
                             }
                         }

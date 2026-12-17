@@ -252,10 +252,11 @@ constructor(
             quickSettingsContainerViewModel.editModeViewModel.isEditing
                 .collectAsStateWithLifecycle()
         val isDualShadeMode = contentViewModel.shadeModeInteractor.isDualShade
+        val isFullWidthShade = LocalSceneContainerPreloadedResources.current.isFullWidthShade
         val useFullBleedBackdrop =
             tileDetailsOverlay == null &&
                 (zeroOnePreset != ZeroOneQsPreset.DEFAULT ||
-                    (isDualShadeMode && contentViewModel.isTransparencyEnabled))
+                    (isDualShadeMode && isFullWidthShade))
 
         val blurRadiusDp = with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }
         Box(

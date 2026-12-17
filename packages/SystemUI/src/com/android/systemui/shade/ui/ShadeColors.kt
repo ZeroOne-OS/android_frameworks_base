@@ -35,7 +35,13 @@ object ShadeColors {
      * @return color for the shade panel.
      */
     @JvmStatic
-    fun shadePanel(context: Context, blurSupported: Boolean, withScrim: Boolean): Int {
+    @JvmOverloads
+    fun shadePanel(
+        context: Context,
+        blurSupported: Boolean,
+        withScrim: Boolean,
+        opacityPct: Int = SurfaceBlurSettings.getShadeOpacity(),
+    ): Int {
         return if (blurSupported) {
             val base = if (withScrim) {
                 ColorUtils.compositeColors(
@@ -45,7 +51,7 @@ object ShadeColors {
             } else {
                 shadePanelStandard(context)
             }
-            SurfaceBlurSettings.applyOpacity(base, SurfaceBlurSettings.getShadeOpacity())
+            SurfaceBlurSettings.applyOpacity(base, opacityPct)
         } else {
             shadePanelFallback(context)
         }

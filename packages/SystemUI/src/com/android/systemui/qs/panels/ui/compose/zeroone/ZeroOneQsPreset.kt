@@ -5,6 +5,8 @@
 
 package com.android.systemui.qs.panels.ui.compose.zeroone
 
+import android.content.res.Configuration
+import android.provider.Settings
 import android.service.quicksettings.Tile.STATE_ACTIVE
 import android.service.quicksettings.Tile.STATE_INACTIVE
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -18,9 +20,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.compose.settings.rememberSecureIntSetting
+import com.android.compose.settings.rememberSystemIntSetting
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.QSTileBorder
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
 
@@ -90,6 +94,22 @@ enum class ZeroOneQsPreset(val id: Int) {
 fun rememberZeroOneQsPreset(): ZeroOneQsPreset {
     val id = rememberSecureIntSetting(ZEROONE_QS_CC_STYLE_KEY, ZeroOneQsPreset.DEFAULT.id)
     return ZeroOneQsPreset.fromId(id)
+}
+
+/**
+ * Resolves the active Control Center tile grid column count from the user's QS layout
+ * column preference (`Settings.System.QS_LAYOUT_COLUMNS` / `_LANDSCAPE`), falling back to
+ * [defaultColumns] and clamping to `3..6` so 4/5/6-column grids stay balanced across
+ * Combined and Dual Shade.
+ */
+@Composable
+fun rememberZeroOneCcGridColumns(defaultColumns: Int): Int {
+    val isLandscape =
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val key =
+        if (isLandscape) Settings.System.QS_LAYOUT_COLUMNS_LANDSCAPE
+        else Settings.System.QS_LAYOUT_COLUMNS
+    return rememberSystemIntSetting(key, defaultColumns).coerceIn(3, 6)
 }
 
 /** Observes whether Control Center tiles should display labels underneath. */

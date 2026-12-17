@@ -16,17 +16,19 @@
 
 package com.android.systemui.shade.ui.composable
 
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.android.compose.animation.scene.ContentScope
+import com.android.compose.settings.rememberSystemIntSetting
 import com.android.systemui.shade.ui.ShadeColors
+import com.android.systemui.statusbar.SurfaceBlurSettings
 
 /** Scrim for QS/Shade, this will fill the max size, so it should be inside a Box like layout. */
 @Composable
@@ -43,15 +45,20 @@ fun ContentScope.ShadePanelScrim(isTransparencyEnabled: Boolean, modifier: Modif
 }
 
 @Composable
-@ReadOnlyComposable
 private fun scrimColor(isTransparencyEnabled: Boolean): Color {
-    // Read configuration to invalidate on changes
+    // Read configuration and live shade opacity to invalidate on changes
     LocalConfiguration.current
+    val shadeOpacity =
+        rememberSystemIntSetting(
+            Settings.System.SHADE_BLUR_OPACITY,
+            SurfaceBlurSettings.DEFAULT_OPACITY,
+        )
     return Color(
         ShadeColors.shadePanel(
             context = LocalContext.current,
             blurSupported = isTransparencyEnabled,
             withScrim = true,
+            opacityPct = shadeOpacity,
         )
     )
 }

@@ -120,13 +120,14 @@ constructor(
 
     val columns: Flow<Int> = reactiveColumns(R.integer.quick_settings_infinite_grid_num_columns)
 
-    // The layout setting only applies to combined quick settings. Separate and split shade panels
-    // are sized for their own narrower containers, so they stay on their configured values.
+    // Split shade keeps its narrower half-screen column resource, while Dual Shade follows the
+    // user's QS column setting (defaulting to quick_settings_dual_shade_num_columns when unset)
+    // so separate QS panels support 4/5/6 columns just like combined QS.
     val splitShadeColumns: Flow<Int> =
         resourceColumns(R.integer.quick_settings_split_shade_num_columns)
 
     val dualShadeColumns: Flow<Int> =
-        resourceColumns(R.integer.quick_settings_dual_shade_num_columns)
+        reactiveColumns(R.integer.quick_settings_dual_shade_num_columns)
 
     val defaultColumns: Int =
         resources.getInteger(R.integer.quick_settings_infinite_grid_num_columns)

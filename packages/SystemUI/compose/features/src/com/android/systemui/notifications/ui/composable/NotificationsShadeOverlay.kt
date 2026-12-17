@@ -59,6 +59,7 @@ import com.android.systemui.notifications.ui.viewmodel.NotificationsShadeOverlay
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.ui.composable.LocalSceneContainerPreloadedResources
 import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.shade.ui.composable.ChipHighlightModel
 import com.android.systemui.shade.ui.composable.DualShadeNotificationRows
@@ -157,6 +158,8 @@ constructor(
                 NotificationBackgroundView.STYLE_M3_EXPRESSIVE,
             )
 
+        val isFullWidthShade = LocalSceneContainerPreloadedResources.current.isFullWidthShade
+
         OverlayShade(
             slidingContentElement = OverlayShade.Elements.NotificationsSlidingContent,
             panelElement = NotificationsShade.Elements.Panel,
@@ -164,8 +167,7 @@ constructor(
             statusBarHeightPx = viewModel.statusBarHeightPx,
             enableTransparency = viewModel.isTransparencyEnabled,
             panelBackgroundColor =
-                if (viewModel.isDualShade && viewModel.isTransparencyEnabled) Color.Transparent
-                else null,
+                if (viewModel.isDualShade && isFullWidthShade) Color.Transparent else null,
             modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
             panelTopSpacing = 8.dp,
             onScrimClicked = viewModel::onScrimClicked,

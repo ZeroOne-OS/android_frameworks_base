@@ -714,12 +714,13 @@ private fun EditPresetTileGrid(
     onTileClick: (Int, EditTileViewModel) -> Unit,
     onActionClick: (Int, EditTileViewModel) -> Unit,
 ) {
-    val cols = spec.gridColumns.coerceAtLeast(1)
+    val cols = rememberZeroOneCcGridColumns(spec.gridColumns).coerceAtLeast(1)
     val tileShape = spec.tileInactiveCorner?.let { RoundedCornerShape(it) } ?: spec.tileShape
     val rows = remember(tiles, cols) { tiles.chunked(cols) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val maxTileW = ((maxWidth - (12.dp * (cols - 1))) / cols).coerceAtLeast(52.dp)
+        val gap = if (cols >= 5) 8.dp else 12.dp
+        val maxTileW = ((maxWidth - (gap * (cols - 1))) / cols).coerceAtLeast(44.dp)
         val effectiveTileSize = spec.tileSize.coerceAtMost(maxTileW)
 
         Column(
