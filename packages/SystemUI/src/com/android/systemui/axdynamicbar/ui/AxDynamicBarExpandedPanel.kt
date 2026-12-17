@@ -63,6 +63,7 @@ import com.android.systemui.axdynamicbar.shared.DynamicIslandTheme
 import com.android.systemui.axdynamicbar.shared.ExpandedMaxWidth
 import com.android.systemui.axdynamicbar.shared.IslandNotifStyle
 import com.android.systemui.axdynamicbar.shared.IslandOpenAnimStyle
+import com.android.systemui.axdynamicbar.shared.IslandPanelHorizontalPadding
 import com.android.systemui.axdynamicbar.shared.LocalExpressiveMedia
 import com.android.systemui.axdynamicbar.shared.LocalIslandTheme
 import com.android.systemui.axdynamicbar.ui.compose.ExpandedIslandContent
@@ -538,7 +539,7 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
                     modifier =
                         Modifier.widthIn(max = ExpandedMaxWidth)
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = IslandPanelHorizontalPadding),
                 )
             }
         }

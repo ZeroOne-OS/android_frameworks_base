@@ -82,6 +82,7 @@ import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.material3.Icon
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -505,14 +506,24 @@ internal val ObsidianCapsuleCorner: Dp
     @Composable get() = currentIslandPalette().cornerRadius
 internal val ObsidianCapsuleShape: RoundedCornerShape
     @Composable get() = RoundedCornerShape(ObsidianCapsuleCorner)
-internal val ObsidianMaxWidth = 356.dp
+/**
+ * Cohesive max width matching Quick Settings (`R.dimen.shade_panel_width`) so Dynamic Island
+ * expanded panels and heads-up alerts stay aligned with QS at any DPI / Smallest Width while
+ * staying bounded in landscape and tablet layouts.
+ */
+internal val ObsidianMaxWidth: Dp
+    @Composable get() = dimensionResource(R.dimen.shade_panel_width)
 internal val ObsidianEmerald = Color(0xFF4ADE80)
 internal val ObsidianAmber = Color(0xFFFBBF24)
 internal val ObsidianCrimson = Color(0xFFEF4444)
 internal val ObsidianCoral = Color(0xFFFB7185)
 internal val ObsidianSky = Color(0xFF38BDF8)
 
-internal val ExpandedMaxWidth = 380.dp
+internal val ExpandedMaxWidth: Dp
+    @Composable get() = dimensionResource(R.dimen.shade_panel_width)
+
+internal val IslandPanelHorizontalPadding: Dp
+    @Composable get() = dimensionResource(R.dimen.overlay_qs_layout_horizontal_padding)
 
 internal val SubtleGray: Color
     @Composable get() =

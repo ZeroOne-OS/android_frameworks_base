@@ -177,7 +177,7 @@ internal fun KeyguardExpandedContent(
         modifier = Modifier
             .widthIn(max = ExpandedMaxWidth)
             .fillMaxSize()
-            .padding(horizontal = SpaceSection)
+            .padding(horizontal = IslandPanelHorizontalPadding)
             .clip(ShapeLg)
     ) {
 
@@ -267,7 +267,7 @@ private fun KeyguardPanelSurface(content: @Composable () -> Unit) {
         modifier = Modifier
             .widthIn(max = ExpandedMaxWidth)
             .fillMaxWidth()
-            .padding(horizontal = SpaceSection)
+            .padding(horizontal = IslandPanelHorizontalPadding)
             .surfaceBlur(ShapeXl, KeyguardCardCorner)
             .border(
                 1.dp,
@@ -314,7 +314,7 @@ private fun KeyguardMediaPanel(event: IslandEvent.Media, interactor: IslandActio
         modifier = Modifier
             .widthIn(max = ExpandedMaxWidth)
             .fillMaxSize()
-            .padding(horizontal = SpaceSection),
+            .padding(horizontal = IslandPanelHorizontalPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(

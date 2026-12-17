@@ -120,7 +120,7 @@ fun ExpandedIslandContent(
             .widthIn(max = ObsidianMaxWidth)
             .fillMaxWidth()
             .wrapContentHeight()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = IslandPanelHorizontalPadding, vertical = 4.dp)
             .animateContentSize(
                 animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
             )
