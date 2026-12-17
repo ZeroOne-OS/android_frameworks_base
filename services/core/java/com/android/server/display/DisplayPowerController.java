@@ -1679,7 +1679,8 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                     } else if (!isIncreasing && slowChange) {
                         rampSpeed = idle ? mBrightnessRampRateSlowDecreaseIdle
                                 : mBrightnessRampRateSlowDecrease;
-                        if (mBrightnessReasonTemp.getReason()
+                        if (mSmoothDarkeningEnabled
+                                && mBrightnessReasonTemp.getReason()
                                 == BrightnessReason.REASON_AUTOMATIC) {
                             final float miuiRate =
                                     getMiuiDarkeningRate(currentBrightness, animateValue);
@@ -2274,10 +2275,14 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         animateScreenBrightness(target, sdrTarget, rate, /* ignoreAnimationLimits = */false);
     }
 
-    // HyperOS darkens an automatic brightness change slowly, along an exponential curve in nits
-    // (RampRateController#getDarkeningRate, miui-services.jar of onyx OS2.0.303): a short dip of
+    // Opt-in per device via IS_DEVICE_SUPPORT_SMOOTH_DARKENING -> ro.zeroone.display.smooth_darkening.
+    // Darkens automatic brightness slowly along an exponential curve in nits
+    // (RampRateController#getDarkeningRate, miui-services.jar): a short dip of
     // the light sensor barely shows before the light comes back. Each segment of the curve is
-    // nits = A * B^(24 * t), t in seconds; below 40 nits HyperOS switches to a fast rate.
+    // nits = A * B^(24 * t), t in seconds; below 40 nits it switches to a fast rate.
+    private static final String PROP_SMOOTH_DARKENING = "ro.zeroone.display.smooth_darkening";
+    private final boolean mSmoothDarkeningEnabled =
+            SystemProperties.getBoolean(PROP_SMOOTH_DARKENING, false);
     private static final float[] MIUI_DARKEN_NITS =
             {800f, 251f, 150f, 100f, 70f, 50f, 40f, 30f, 28.5f};
     private static final float[] MIUI_DARKEN_A =

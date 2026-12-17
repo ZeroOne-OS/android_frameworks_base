@@ -373,8 +373,16 @@ public class BoostFramework {
         return thread != null ? thread.getSystemContext() : null;
     }
 
+    private static final String PROP_BOOST_FRAMEWORK_SUPPORTED =
+            "ro.zeroone.boost_framework.supported";
+
     private static boolean resolveSupport(Context context) {
         if (!sSupportResolved) {
+            if (SystemProperties.getBoolean(PROP_BOOST_FRAMEWORK_SUPPORTED, false)) {
+                sIsSupported = true;
+                sSupportResolved = true;
+                return true;
+            }
             Context ctx = context != null ? context : getSystemContext();
             sIsSupported = ctx != null && ctx.getResources()
                     .getBoolean(com.android.internal.R.bool.config_supportsBoostFramework);

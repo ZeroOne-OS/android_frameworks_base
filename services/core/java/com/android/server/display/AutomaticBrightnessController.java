@@ -84,6 +84,8 @@ import com.android.server.display.feature.DisplayManagerFlags;
 import java.io.PrintWriter;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -137,9 +139,15 @@ public class AutomaticBrightnessController {
 
     private static final int MSG_UPDATE_AMBIENT_LUX = 1;
 
-    // HyperOS auto brightness policy of onyx (MiuiAmbientPolicy), off with this property
+    // Dual ALS policy (opt-in per device via IS_DEVICE_SUPPORT_DUAL_ALS -> ro.zeroone.dual_als.*);
+    // persist.sys.display.dual_sensor_policy=false acts as a runtime debug kill-switch.
+    private static final String PROP_DUAL_ALS_SUPPORTED = "ro.zeroone.dual_als.supported";
+    private static final String PROP_DUAL_ALS_SENSOR_TYPE = "ro.zeroone.dual_als.sensor_type";
+    private static final String PROP_DUAL_ALS_HBM_MIN_LUX = "ro.zeroone.dual_als.hbm_min_lux";
+    private static final String PROP_DUAL_ALS_TOUCH_COVER_RECT =
+            "ro.zeroone.dual_als.touch_cover_rect";
     private static final String PROP_MIUI_AMBIENT_POLICY = "persist.sys.display.dual_sensor_policy";
-    // xiaomi.sensor.back_lux, the rear ALS
+    // Default rear ALS sensor type (Xiaomi xiaomi.sensor.back_lux)
     private static final int MIUI_ASSIST_LIGHT_SENSOR_TYPE = 33171055;
     private static final int MSG_UPDATE_ASSIST_LUX = 100;
     private static final int MIUI_LUX_INVALID = 0;
@@ -453,10 +461,15 @@ public class AutomaticBrightnessController {
         }
 
         MiuiAmbientPolicy miuiPolicy = null;
-        if (SystemProperties.getBoolean(PROP_MIUI_AMBIENT_POLICY, true)) {
-            Sensor assistSensor = sensorManager.getDefaultSensor(MIUI_ASSIST_LIGHT_SENSOR_TYPE);
+        if (SystemProperties.getBoolean(PROP_DUAL_ALS_SUPPORTED, false)
+                && SystemProperties.getBoolean(PROP_MIUI_AMBIENT_POLICY, true)) {
+            Sensor assistSensor = resolveDualAlsAssistSensor(sensorManager);
             if (assistSensor != null) {
                 miuiPolicy = new MiuiAmbientPolicy(assistSensor, looper);
+            } else {
+                Slog.w(TAG, "Dual ALS enabled but assist sensor not found (sensor_type="
+                        + SystemProperties.get(PROP_DUAL_ALS_SENSOR_TYPE,
+                                String.valueOf(MIUI_ASSIST_LIGHT_SENSOR_TYPE)) + ")");
             }
         }
         mMiuiPolicy = miuiPolicy;
@@ -1925,8 +1938,75 @@ public class AutomaticBrightnessController {
         return sTouchCoverHandler;
     }
 
+    @Nullable
+    private static Sensor resolveDualAlsAssistSensor(SensorManager sensorManager) {
+        final String raw = SystemProperties.get(PROP_DUAL_ALS_SENSOR_TYPE, "").trim();
+        if (raw.isEmpty()) {
+            return sensorManager.getDefaultSensor(MIUI_ASSIST_LIGHT_SENSOR_TYPE);
+        }
+        try {
+            final int sensorType = Integer.parseInt(raw);
+            if (sensorType > 0) {
+                return sensorManager.getDefaultSensor(sensorType);
+            }
+        } catch (NumberFormatException ignored) {
+            // Non-numeric value: match against Sensor#getStringType() below.
+        }
+        final List<Sensor> sensors = sensorManager.getSensorList(Sensor.TYPE_ALL);
+        for (int i = 0; i < sensors.size(); i++) {
+            final Sensor s = sensors.get(i);
+            if (raw.equals(s.getStringType())) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    private static float resolveDualAlsHbmMinLux() {
+        final String raw = SystemProperties.get(PROP_DUAL_ALS_HBM_MIN_LUX, "").trim();
+        if (raw.isEmpty()) {
+            return MIUI_HBM_MINIMUM_LUX;
+        }
+        try {
+            final float value = Float.parseFloat(raw);
+            if (Float.isNaN(value) || Float.isInfinite(value)) {
+                return MIUI_HBM_MINIMUM_LUX;
+            }
+            return value <= 0f ? Float.POSITIVE_INFINITY : value;
+        } catch (NumberFormatException e) {
+            Slog.w(TAG, "Invalid " + PROP_DUAL_ALS_HBM_MIN_LUX + "='" + raw
+                    + "', falling back to default " + MIUI_HBM_MINIMUM_LUX);
+            return MIUI_HBM_MINIMUM_LUX;
+        }
+    }
+
+    private static int[] resolveDualAlsTouchCoverRect() {
+        final String raw = SystemProperties.get(PROP_DUAL_ALS_TOUCH_COVER_RECT, "").trim();
+        if (raw.isEmpty()) {
+            return MIUI_TOUCH_COVER_RECT;
+        }
+        final String[] parts = raw.split(",");
+        if (parts.length == 4) {
+            try {
+                return new int[] {
+                        Integer.parseInt(parts[0].trim()),
+                        Integer.parseInt(parts[1].trim()),
+                        Integer.parseInt(parts[2].trim()),
+                        Integer.parseInt(parts[3].trim())
+                };
+            } catch (NumberFormatException ignored) {
+                // Fall through to warning + default
+            }
+        }
+        Slog.w(TAG, "Invalid " + PROP_DUAL_ALS_TOUCH_COVER_RECT + "='" + raw
+                + "', falling back to default");
+        return MIUI_TOUCH_COVER_RECT;
+    }
+
     private final class MiuiAmbientPolicy implements SensorEventListener {
         private final Sensor mAssistSensor;
+        private final float mHbmMinLux;
+        private final int[] mTouchCoverRectConfig;
         private final Handler mPolicyHandler;
         private final AmbientLightRingBuffer mAssistRingBuffer;
         private final Spline mBrighteningSpline;
@@ -2024,6 +2104,8 @@ public class AutomaticBrightnessController {
 
         MiuiAmbientPolicy(Sensor assistSensor, Looper looper) {
             mAssistSensor = assistSensor;
+            mHbmMinLux = resolveDualAlsHbmMinLux();
+            mTouchCoverRectConfig = resolveDualAlsTouchCoverRect();
             mPolicyHandler = new Handler(looper) {
                 @Override
                 public void handleMessage(Message msg) {
@@ -2067,11 +2149,11 @@ public class AutomaticBrightnessController {
         }
 
         float brighteningThreshold(float lux) {
-            return lux > MIUI_HBM_MINIMUM_LUX ? lux + 1f : mBrighteningSpline.interpolate(lux);
+            return lux > mHbmMinLux ? lux + 1f : mBrighteningSpline.interpolate(lux);
         }
 
         float brighteningSmallThreshold(float lux) {
-            return lux > MIUI_HBM_MINIMUM_LUX ? lux + 1f
+            return lux > mHbmMinLux ? lux + 1f
                     : mBrighteningSmallSpline.interpolate(lux);
         }
 
@@ -2533,16 +2615,21 @@ public class AutomaticBrightnessController {
             }
             final float physicalWidth = info.getMode().getPhysicalWidth();
             final float physicalHeight = info.getMode().getPhysicalHeight();
+            if (mTouchCoverRectConfig[2] <= mTouchCoverRectConfig[0]
+                    || mTouchCoverRectConfig[3] <= mTouchCoverRectConfig[1]) {
+                mTouchCoverRect.setEmpty();
+                return;
+            }
             // Only in landscape, where the hand holding the phone covers the sensor
             if (info.rotation == Surface.ROTATION_90) {
-                mTouchCoverRect.set(MIUI_TOUCH_COVER_RECT[1], (int) (physicalWidth
-                        - MIUI_TOUCH_COVER_RECT[2]), MIUI_TOUCH_COVER_RECT[3],
-                        (int) (physicalWidth - MIUI_TOUCH_COVER_RECT[0]));
+                mTouchCoverRect.set(mTouchCoverRectConfig[1], (int) (physicalWidth
+                        - mTouchCoverRectConfig[2]), mTouchCoverRectConfig[3],
+                        (int) (physicalWidth - mTouchCoverRectConfig[0]));
                 mTouchCoverRect.scale(info.logicalHeight / physicalWidth);
             } else if (info.rotation == Surface.ROTATION_270) {
-                mTouchCoverRect.set((int) (physicalHeight - MIUI_TOUCH_COVER_RECT[3]),
-                        MIUI_TOUCH_COVER_RECT[0], (int) (physicalHeight
-                                - MIUI_TOUCH_COVER_RECT[1]), MIUI_TOUCH_COVER_RECT[2]);
+                mTouchCoverRect.set((int) (physicalHeight - mTouchCoverRectConfig[3]),
+                        mTouchCoverRectConfig[0], (int) (physicalHeight
+                                - mTouchCoverRectConfig[1]), mTouchCoverRectConfig[2]);
                 mTouchCoverRect.scale(info.logicalHeight / physicalWidth);
             } else {
                 mTouchCoverRect.setEmpty();
@@ -2551,7 +2638,11 @@ public class AutomaticBrightnessController {
 
         void dump(PrintWriter pw) {
             pw.println("  MiuiAmbientPolicy:");
-            pw.println("    mAssistSensor=" + mAssistSensor.getName());
+            pw.println("    mAssistSensor=" + mAssistSensor.getName()
+                    + " (type=" + mAssistSensor.getType()
+                    + ", stringType=" + mAssistSensor.getStringType() + ")");
+            pw.println("    mHbmMinLux=" + mHbmMinLux
+                    + ", mTouchCoverRectConfig=" + Arrays.toString(mTouchCoverRectConfig));
             pw.println("    mUseSensor=" + (isUsingMainSensor() ? "main"
                     : mUseSensor == MIUI_USE_ASSIST_SENSOR ? "assist" : "invalid"));
             pw.println("    mMainFastLux=" + mMainFastLux + ", mMainSlowLux=" + mMainSlowLux);
