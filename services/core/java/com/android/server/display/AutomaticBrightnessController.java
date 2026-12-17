@@ -55,6 +55,7 @@ import android.os.SystemProperties;
 import android.os.Trace;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.util.ArraySet;
 import android.util.EventLog;
 import android.util.IndentingPrintWriter;
 import android.util.MathUtils;
@@ -1946,16 +1947,38 @@ public class AutomaticBrightnessController {
         private float mAssistDarkeningThreshold = -1f;
 
         private CameraManager mCameraManager;
-        private boolean mTorchOn;
+        private final ArraySet<String> mActiveTorchIds = new ArraySet<>();
         private long mTorchOffTime;
         private final CameraManager.TorchCallback mTorchCallback =
                 new CameraManager.TorchCallback() {
                     @Override
                     public void onTorchModeChanged(@NonNull String cameraId, boolean enabled) {
-                        if (mTorchOn && !enabled) {
-                            mTorchOffTime = mClock.uptimeMillis();
+                        final boolean wasOn = !mActiveTorchIds.isEmpty();
+                        if (enabled) {
+                            mActiveTorchIds.add(cameraId);
+                        } else {
+                            mActiveTorchIds.remove(cameraId);
                         }
-                        mTorchOn = enabled;
+                        final boolean isOn = !mActiveTorchIds.isEmpty();
+                        if (!wasOn && isOn) {
+                            Slog.i(TAG, "MiuiAmbientPolicy: torch on (camera " + cameraId
+                                    + "), suppressing rear ALS");
+                            resetAssistForTorch(true /* revertToMain */);
+                        } else if (wasOn && !isOn) {
+                            mTorchOffTime = mClock.uptimeMillis();
+                            Slog.i(TAG, "MiuiAmbientPolicy: torch off (camera " + cameraId
+                                    + "), holding rear ALS for " + MIUI_TORCH_OFF_ASSIST_DELAY_MS
+                                    + "ms");
+                            resetAssistForTorch(false /* revertToMain */);
+                        }
+                    }
+
+                    @Override
+                    public void onTorchModeUnavailable(@NonNull String cameraId) {
+                        if (mActiveTorchIds.remove(cameraId) && mActiveTorchIds.isEmpty()) {
+                            mTorchOffTime = mClock.uptimeMillis();
+                            resetAssistForTorch(false /* revertToMain */);
+                        }
                     }
                 };
 
@@ -2006,6 +2029,9 @@ public class AutomaticBrightnessController {
                 public void handleMessage(Message msg) {
                     if (msg.what == MSG_UPDATE_ASSIST_LUX) {
                         long time = mClock.uptimeMillis();
+                        if (isAssistSuppressedByTorch(time)) {
+                            return;
+                        }
                         mAssistRingBuffer.prune(time - MIUI_RING_BUFFER_HORIZON_MS);
                         updateAssistAmbientLux(time);
                     }
@@ -2094,8 +2120,27 @@ public class AutomaticBrightnessController {
                     mCameraManager.unregisterTorchCallback(mTorchCallback);
                     mCameraManager = null;
                 }
+                mActiveTorchIds.clear();
                 setTouchTrackingEnabled(false);
                 mContext.getContentResolver().unregisterContentObserver(mGameObserver);
+            }
+        }
+
+        private boolean isAssistSuppressedByTorch(long now) {
+            return !mActiveTorchIds.isEmpty()
+                    || (mTorchOffTime > 0L
+                            && now - mTorchOffTime <= MIUI_TORCH_OFF_ASSIST_DELAY_MS);
+        }
+
+        private void resetAssistForTorch(boolean revertToMain) {
+            mPolicyHandler.removeMessages(MSG_UPDATE_ASSIST_LUX);
+            mAssistRingBuffer.clear();
+            mAssistLuxValid = false;
+            mAssistFastLux = -1f;
+            mAssistSlowLux = -1f;
+            if (revertToMain && mUseSensor == MIUI_USE_ASSIST_SENSOR && mMainFastLux >= 0f) {
+                mUseSensor = MIUI_USE_MAIN_SENSOR;
+                applyAmbientLux(true, mMainFastLux, true, true);
             }
         }
 
@@ -2107,7 +2152,7 @@ public class AutomaticBrightnessController {
             final long time = mClock.uptimeMillis();
             mPolicyHandler.removeMessages(MSG_UPDATE_ASSIST_LUX);
             // The torch lights the rear sensor
-            if (mTorchOn || time - mTorchOffTime <= MIUI_TORCH_OFF_ASSIST_DELAY_MS) {
+            if (isAssistSuppressedByTorch(time)) {
                 return;
             }
             mAssistRingBuffer.prune(time - MIUI_RING_BUFFER_HORIZON_MS);
@@ -2299,7 +2344,9 @@ public class AutomaticBrightnessController {
                 nextBrightenTransition = nextAmbientLightBrighteningTransition(time);
                 nextDarkenTransition = nextAmbientLightDarkeningTransition(time);
             } else if (mMainFastLux <= darkeningThreshold && nextDarkenTransition <= time) {
-                if (mUseSensor != MIUI_LUX_INVALID && mMainFastLux >= mAssistFastLux) {
+                if (mUseSensor != MIUI_LUX_INVALID
+                        && (isAssistSuppressedByTorch(time) || mAssistFastLux < 0f
+                                || mMainFastLux >= mAssistFastLux)) {
                     mUseSensor = MIUI_USE_MAIN_SENSOR;
                     applyAmbientLux(true, mMainFastLux, true, true);
                 } else if (isUsingMainSensor()) {
@@ -2320,6 +2367,9 @@ public class AutomaticBrightnessController {
         }
 
         private void updateAssistAmbientLux(long time) {
+            if (isAssistSuppressedByTorch(time) || mAssistRingBuffer.size() == 0) {
+                return;
+            }
             if (!mAssistLuxValid) {
                 final long warmedUpTime = mLightSensorWarmUpTimeConfig + mAssistEnableTime;
                 if (time < warmedUpTime) {
@@ -2513,7 +2563,9 @@ public class AutomaticBrightnessController {
                     + ", mAssistBrighteningSmallThreshold=" + mAssistBrighteningSmallThreshold
                     + ", mAssistDarkeningThreshold=" + mAssistDarkeningThreshold);
             pw.println("    mAssistRingBuffer=" + mAssistRingBuffer);
-            pw.println("    mTorchOn=" + mTorchOn + ", mTouchCoverRect=" + mTouchCoverRect
+            pw.println("    mTorchOn=" + !mActiveTorchIds.isEmpty()
+                    + ", mActiveTorchIds=" + mActiveTorchIds
+                    + ", mTouchCoverRect=" + mTouchCoverRect
                     + ", isTouchCoverProtectionActive=" + isTouchCoverProtectionActive());
             pw.println("    mGameActive=" + mGameActive + ", dropDecreaseLuxInGame="
                     + dropDecreaseLuxInGame());
