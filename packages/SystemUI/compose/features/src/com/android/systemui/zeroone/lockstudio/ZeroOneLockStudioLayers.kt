@@ -63,11 +63,14 @@ import kotlin.math.tan
 import kotlinx.coroutines.delay
 
 /**
- * Shared runtime signal between SmallClockRegionElement and ZeroOneLockStudioOverlay so both
- * notifications AND lockscreen media carousel trigger compact header mode seamlessly.
+ * Shared runtime state between LockscreenContent, SmallClockRegionElement, and
+ * ZeroOneLockStudioDepthForegroundLayer so depth foreground & backdrop stay 100%
+ * synchronized with native lockscreen transitions without extra ViewModel plumbing.
  */
 object ZeroOneLockStudioRuntimeState {
     val smallClockActive = mutableStateOf(false)
+    val isDozing = mutableStateOf(false)
+    val hasNotifications = mutableStateOf(false)
 }
 
 data class LockStudioClockPlacement(
@@ -262,6 +265,253 @@ fun computeLockStudioNotificationSpacerDp(
     val maxSpacerPx = (screenHeightPx * 0.46f - statusBarPx).coerceAtLeast(minSpacerPx)
     val spacerPx = (placement.bottomScreenPx + gapPx - statusBarPx).coerceIn(minSpacerPx, maxSpacerPx)
     return (spacerPx / safeDensity).dp
+}
+
+/**
+ * Backdrop Art + Live Atmospheric FX layer placed behind LockscreenElementKeys.Root.
+ * Receives Modifier.nonAuthUI(viewModel) + effectiveLockAlpha from LockscreenContent so it
+ * fades in exact lockstep with the native lockscreen on Bouncer, Shade, and Unlock.
+ */
+@Composable
+fun ZeroOneLockStudioBackdropLayer(
+    config: ZeroOneLockStudioConfig,
+    isDozing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!config.enabled) return
+    val needsBackdropArt =
+        config.bgBlur > 0.5f ||
+            config.bgDim > 0.01f ||
+            config.backdropStyle != LockStudioKeys.BACKDROP_ORIGINAL
+    val needsAmbient = config.ambientEffect != LockStudioKeys.AMBIENT_NONE
+    if (!needsBackdropArt && !needsAmbient) return
+
+    val context = LocalContext.current
+    val bitmaps = rememberZeroOneLockStudioBitmaps(
+        enabled = config.enabled,
+        depthEnabled = false,
+        needsBackdrop = config.bgBlur > 0.5f || config.backdropStyle != LockStudioKeys.BACKDROP_ORIGINAL,
+        depthWallpaperId = config.depthWallpaperId,
+    )
+    val needsGyro = !isDozing && (needsAmbient || config.parallaxStrength > 0.01f)
+    val gyro = rememberGyroTilt(active = needsGyro)
+
+    var animTimeSec by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(!isDozing && needsAmbient) {
+        if (isDozing || !needsAmbient) return@LaunchedEffect
+        val startNs = System.nanoTime()
+        while (true) {
+            animTimeSec = ((System.nanoTime() - startNs) / 1_000_000_000.0).toFloat()
+            delay(32L)
+        }
+    }
+
+    val dozeFactor by animateFloatAsState(
+        targetValue = if (isDozing) 1f else 0f,
+        animationSpec = tween(durationMillis = 360),
+        label = "lockstudio_bg_doze",
+    )
+    val (primaryArgb, secondaryArgb) = remember(config.colorMode, config.primaryColor, config.secondaryColor, context) {
+        resolveClockColors(context, config)
+    }
+    val maxShiftPx = 38f * config.parallaxStrength * (1f - dozeFactor)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (!isDozing && needsBackdropArt) {
+            val backdropColorFilter = remember(config.backdropStyle, primaryArgb, secondaryArgb) {
+                buildBackdropColorFilter(config.backdropStyle, primaryArgb, secondaryArgb)
+            }
+            val blurEffect = remember(config.bgBlur) {
+                if (config.bgBlur > 0.5f) {
+                    RenderEffect.createBlurEffect(
+                        config.bgBlur * 1.6f,
+                        config.bgBlur * 1.6f,
+                        Shader.TileMode.CLAMP,
+                    ).asComposeRenderEffect()
+                } else {
+                    null
+                }
+            }
+            if (config.backdropStyle == LockStudioKeys.BACKDROP_MATTE_FRAME) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(primaryArgb).copy(alpha = 0.18f),
+                                    Color(0xFF0E1118),
+                                    Color(secondaryArgb).copy(alpha = 0.16f),
+                                )
+                            )
+                        )
+                        .graphicsLayer { alpha = 1f - dozeFactor },
+                ) {
+                    if (bitmaps.background != null) {
+                        Image(
+                            bitmap = bitmaps.background,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 22.dp, vertical = 72.dp)
+                                .clip(RoundedCornerShape(30.dp))
+                                .border(
+                                    1.2.dp,
+                                    Color(primaryArgb).copy(alpha = 0.42f),
+                                    RoundedCornerShape(30.dp),
+                                )
+                                .graphicsLayer {
+                                    renderEffect = blurEffect
+                                    translationX = -gyro.x * maxShiftPx * 0.35f
+                                    translationY = -gyro.y * maxShiftPx * 0.35f
+                                },
+                        )
+                    }
+                }
+            } else if (bitmaps.background != null && (config.bgBlur > 0.5f || backdropColorFilter != null)) {
+                Image(
+                    bitmap = bitmaps.background,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = backdropColorFilter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            renderEffect = blurEffect
+                            scaleX = 1.06f
+                            scaleY = 1.06f
+                            translationX = -gyro.x * maxShiftPx * 0.45f
+                            translationY = -gyro.y * maxShiftPx * 0.45f
+                            alpha = 1f - dozeFactor
+                        },
+                )
+            }
+            if (config.backdropStyle == LockStudioKeys.BACKDROP_CINEMA) {
+                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - dozeFactor }) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.Transparent, Color(0x88080A10)),
+                            center = Offset(size.width * 0.5f, size.height * 0.45f),
+                            radius = size.maxDimension * 0.68f,
+                        ),
+                    )
+                }
+            }
+            if (config.bgDim > 0.01f) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = config.bgDim * (1f - dozeFactor))),
+                )
+            }
+        }
+        if (!isDozing && needsAmbient) {
+            ZeroOneAmbientEffectCanvas(
+                effect = config.ambientEffect,
+                timeSec = animTimeSec,
+                tiltX = gyro.x,
+                tiltY = gyro.y,
+                primaryArgb = primaryArgb,
+                secondaryArgb = secondaryArgb,
+                alpha = 1f - dozeFactor,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+/**
+ * Depth Subject Foreground Cutout + Subject-Cast Ambient Shadow placed directly INSIDE
+ * LockscreenElementKeys.Root between Region.Upper (native Clock.Large) and StatusBar/LockIcon/
+ * Region.Lower. Strictly behind UDFPS, shortcuts, notifications, and Bouncer.
+ */
+@Composable
+fun ZeroOneLockStudioDepthForegroundLayer(
+    modifier: Modifier = Modifier,
+) {
+    val config by rememberZeroOneLockStudioConfig()
+    val active = config.enabled && config.depthEnabled
+
+    val isDozing = ZeroOneLockStudioRuntimeState.isDozing.value
+    val notifOrMediaActive =
+        ZeroOneLockStudioRuntimeState.hasNotifications.value ||
+            ZeroOneLockStudioRuntimeState.smallClockActive.value
+    val notifFadeDepth = notifOrMediaActive && config.notifBehavior != LockStudioKeys.NOTIF_KEEP_DEPTH
+
+    val bitmaps = rememberZeroOneLockStudioBitmaps(
+        enabled = config.enabled,
+        depthEnabled = config.depthEnabled,
+        needsBackdrop = false,
+        depthWallpaperId = config.depthWallpaperId,
+    )
+    val subjectBitmap = if (active) bitmaps.subject else null
+
+    val depthVisibility by animateFloatAsState(
+        targetValue = if (!active || subjectBitmap == null || isDozing || notifFadeDepth) 0f else config.depthOpacity,
+        animationSpec = tween(durationMillis = 260),
+        label = "lockstudio_fg_depth_alpha",
+    )
+
+    // Always emit exactly one layout node so LockscreenSceneLayout's fixed child count never breaks.
+    Box(modifier = modifier.fillMaxSize()) {
+        if (subjectBitmap != null && depthVisibility > 0.01f) {
+            val gyro = rememberGyroTilt(active = !isDozing && config.parallaxStrength > 0.01f)
+            val maxShiftPx = 38f * config.parallaxStrength
+            val fgTransX = gyro.x * maxShiftPx
+            val fgTransY = gyro.y * maxShiftPx
+
+            if (config.subjectCastShadow > 0.02f) {
+                val shadowBlur = remember(config.subjectCastShadow) {
+                    val r = (10f + config.subjectCastShadow * 18f).coerceAtLeast(2f)
+                    RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP).asComposeRenderEffect()
+                }
+                val blackTint = remember { ColorFilter.tint(Color.Black) }
+                Image(
+                    bitmap = subjectBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = blackTint,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            renderEffect = shadowBlur
+                            scaleX = config.depthScale * 1.015f
+                            scaleY = config.depthScale * 1.015f
+                            translationX = size.width * config.depthOffsetX + fgTransX + 6f
+                            translationY = size.height * config.depthOffsetY + fgTransY + 14f
+                            alpha = depthVisibility * config.subjectCastShadow * 0.58f
+                        },
+                )
+            }
+            val featherEffect = remember(config.depthFeatherPx) {
+                if (config.depthFeatherPx >= 0.8f) {
+                    RenderEffect.createBlurEffect(
+                        config.depthFeatherPx * 0.45f,
+                        config.depthFeatherPx * 0.45f,
+                        Shader.TileMode.CLAMP,
+                    ).asComposeRenderEffect()
+                } else {
+                    null
+                }
+            }
+            Image(
+                bitmap = subjectBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        renderEffect = featherEffect
+                        scaleX = config.depthScale
+                        scaleY = config.depthScale
+                        translationX = size.width * config.depthOffsetX + fgTransX
+                        translationY = size.height * config.depthOffsetY + fgTransY
+                        alpha = depthVisibility
+                    },
+            )
+        }
+    }
 }
 
 /**

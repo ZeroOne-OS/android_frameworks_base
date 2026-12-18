@@ -20,23 +20,19 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.systemui.customization.clocks.R as clocksR
@@ -54,7 +50,6 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioRuntimeState
-import com.android.systemui.zeroone.lockstudio.computeLockStudioNotificationSpacerDp
 import com.android.systemui.zeroone.lockstudio.rememberZeroOneLockStudioConfig
 import javax.inject.Inject
 
@@ -96,36 +91,24 @@ constructor(
                         ZeroOneLockStudioRuntimeState.smallClockActive.value = false
                     }
                 }
-                val localContext = LocalContext.current
-                val density = LocalDensity.current
-                val dm = localContext.resources.displayMetrics
-                val statusBarInsetPx = WindowInsets.statusBars.getTop(density).toFloat()
-                val statusBarPx =
-                    if (statusBarInsetPx > 1f) {
-                        statusBarInsetPx
-                    } else {
-                        val resId =
-                            localContext.resources.getIdentifier(
-                                "status_bar_height",
-                                "dimen",
-                                "android",
-                            )
-                        if (resId > 0) {
-                            localContext.resources.getDimensionPixelSize(resId).toFloat()
-                        } else {
-                            44f * density.density
-                        }
-                    }
-                val spacerDp =
-                    computeLockStudioNotificationSpacerDp(
-                        config = lockStudioConfig,
-                        screenWidthPx = dm.widthPixels.toFloat(),
-                        screenHeightPx = dm.heightPixels.toFloat(),
-                        density = density.density,
-                        statusBarPx = statusBarPx,
-                    )
                 Column {
-                    Spacer(Modifier.height(spacerDp))
+                    with(LocalDensity.current) {
+                        LockscreenElement(
+                            Clock.Small,
+                            Modifier.fillMaxWidth()
+                                .padding(top = clockTopPadding)
+                                .heightIn(
+                                    min = clockBounds.height.toDp().coerceAtLeast(64.dp),
+                                    max = 160.dp,
+                                ),
+                        )
+                    }
+                    if (!lockStudioConfig.showDate) {
+                        LockscreenElement(
+                            Smartspace.DWA.SmallClock.Row,
+                            Modifier.padding(horizontal = smartspaceXPadding),
+                        )
+                    }
                     LockscreenElement(Smartspace.Cards)
                 }
                 return
@@ -200,7 +183,10 @@ constructor(
                             min = dimensionResource(clocksR.dimen.enhanced_smartspace_height)
                         ),
                     )
-                    Spacer(Modifier.fillMaxWidth().weight(1f))
+                    LockscreenElement(
+                        Clock.Large,
+                        Modifier.fillMaxWidth().weight(1f),
+                    )
                 }
                 return
             }

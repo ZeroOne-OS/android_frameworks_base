@@ -52,7 +52,8 @@ import com.android.systemui.keyguard.ui.viewmodel.ViewStateAccessor
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementContext
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
-import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioOverlay
+import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioBackdropLayer
+import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioRuntimeState
 import com.android.systemui.zeroone.lockstudio.rememberZeroOneLockStudioConfig
 import kotlin.math.min
 import kotlinx.coroutines.flow.first
@@ -153,17 +154,20 @@ class LockscreenContent(
 
         val lockStudioConfig by rememberZeroOneLockStudioConfig()
         val effectiveLockAlpha = min(viewModel.alpha, contentAlphaAnimatable.value)
+        ZeroOneLockStudioRuntimeState.isDozing.value = viewModel.isDozing
+        ZeroOneLockStudioRuntimeState.hasNotifications.value = viewModel.hasNotifications
 
         LockscreenBehindScrim(
             lockscreenBehindScrimViewModel,
             Modifier.element(LockscreenElementKeys.BehindScrim),
         )
         if (lockStudioConfig.enabled) {
-            ZeroOneLockStudioOverlay(
+            ZeroOneLockStudioBackdropLayer(
                 config = lockStudioConfig,
-                lockscreenAlpha = effectiveLockAlpha,
                 isDozing = viewModel.isDozing,
-                hasNotifications = viewModel.hasNotifications,
+                modifier =
+                    Modifier.graphicsLayer { alpha = effectiveLockAlpha }
+                        .nonAuthUI(viewModel),
             )
         }
         with(lockscreenElements) {

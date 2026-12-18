@@ -37,6 +37,7 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
 import com.android.systemui.shared.clocks.controller.FlexClockController
 import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.buildPresetGroup
 import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.getDefaultAxes
+import com.android.systemui.shared.clocks.controller.ZeroOneLockStudioClockController
 import java.io.File
 
 private val TAG = DefaultClockProvider::class.simpleName
@@ -48,6 +49,7 @@ const val ZEROONE_CLOCK_CONDENSED_ID = "ZEROONE_CONDENSED"
 const val ZEROONE_CLOCK_MONO_ID = "ZEROONE_MONO"
 const val ZEROONE_CLOCK_GEOMETRIC_ID = "ZEROONE_GEOMETRIC"
 const val ZEROONE_CLOCK_CYBER_ID = "ZEROONE_CYBER"
+const val ZEROONE_LOCK_STUDIO_CLOCK_ID = "ZEROONE_LOCK_STUDIO"
 
 private data class ZeroOneClockStyle(
     val clockId: String,
@@ -84,11 +86,15 @@ constructor(
                 )
             )
             ZEROONE_CLOCK_STYLES.forEach { style -> add(ClockMetadata(style.clockId)) }
+            add(ClockMetadata(ZEROONE_LOCK_STUDIO_CLOCK_ID))
         }
     }
 
     override fun createClock(ctx: Context, settings: ClockSettings): ClockController {
         val targetId = settings.clockId ?: DEFAULT_CLOCK_ID
+        if (targetId == ZEROONE_LOCK_STUDIO_CLOCK_ID) {
+            return ZeroOneLockStudioClockController(ctx, resources, settings)
+        }
         val customStyle = ZEROONE_CLOCK_STYLES.firstOrNull { it.clockId == targetId }
         if (customStyle == null && targetId != DEFAULT_CLOCK_ID && targetId != FLEX_CLOCK_ID) {
             throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
@@ -124,6 +130,17 @@ constructor(
 
     override fun getClockPickerConfig(settings: ClockSettings): ClockPickerConfig {
         val targetId = settings.clockId ?: DEFAULT_CLOCK_ID
+        if (targetId == ZEROONE_LOCK_STUDIO_CLOCK_ID) {
+            return ClockPickerConfig(
+                id = ZEROONE_LOCK_STUDIO_CLOCK_ID,
+                name = resources.getString(R.string.clock_zeroone_lock_studio_name),
+                description = resources.getString(R.string.clock_zeroone_lock_studio_description),
+                thumbnail = resources.getDrawable(R.drawable.clock_default_thumbnail, null),
+                isReactiveToTone = true,
+                axes = emptyList(),
+                presetConfig = null,
+            )
+        }
         val customStyle = ZEROONE_CLOCK_STYLES.firstOrNull { it.clockId == targetId }
         if (customStyle != null) {
             return ClockPickerConfig(

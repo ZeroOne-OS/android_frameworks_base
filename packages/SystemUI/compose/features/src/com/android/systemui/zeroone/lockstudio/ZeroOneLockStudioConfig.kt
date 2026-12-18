@@ -44,6 +44,7 @@ import org.json.JSONObject
 object LockStudioKeys {
     const val SECURE_CONFIG = "zeroone_lock_studio_config"
     const val SECURE_MASK_REV = "zeroone_lock_studio_mask_rev"
+    const val NATIVE_CLOCK_ID = "ZEROONE_LOCK_STUDIO"
     const val DATA_DIR = "/data/misc/zeroone_lockstudio"
     const val SUBJECT_PNG = "depth_subject.png"
     const val BG_PNG = "depth_bg.png"
@@ -219,6 +220,21 @@ data class ZeroOneLockStudioConfig(
             }.getOrDefault(ZeroOneLockStudioConfig())
         }
 
+        fun readSelectedClockId(context: Context): String? {
+            val raw = runCatching {
+                Settings.Secure.getStringForUser(
+                    context.contentResolver,
+                    Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
+                    UserHandle.USER_CURRENT,
+                )
+            }.getOrNull()
+            if (raw.isNullOrBlank()) return null
+            return runCatching {
+                val id = JSONObject(raw).optString("clockId", "")
+                id.ifBlank { null }
+            }.getOrNull()
+        }
+
         fun read(context: Context): ZeroOneLockStudioConfig {
             val raw = runCatching {
                 Settings.Secure.getStringForUser(
@@ -227,7 +243,25 @@ data class ZeroOneLockStudioConfig(
                     UserHandle.USER_CURRENT,
                 )
             }.getOrNull()
-            return fromJson(raw)
+            val parsed = fromJson(raw)
+            val activeClockId = readSelectedClockId(context)
+            return when {
+                activeClockId == LockStudioKeys.NATIVE_CLOCK_ID -> parsed.copy(enabled = true)
+                activeClockId != null -> parsed.copy(enabled = false)
+                parsed.enabled -> {
+                    // One-time seamless migration for users upgrading with Lock Studio already enabled
+                    runCatching {
+                        Settings.Secure.putStringForUser(
+                            context.contentResolver,
+                            Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
+                            """{"clockId":"${LockStudioKeys.NATIVE_CLOCK_ID}"}""",
+                            UserHandle.USER_CURRENT,
+                        )
+                    }
+                    parsed
+                }
+                else -> parsed
+            }
         }
 
         fun readMaskRev(context: Context): Int = runCatching {
@@ -264,6 +298,12 @@ fun rememberZeroOneLockStudioConfig(): State<ZeroOneLockStudioConfig> {
         runCatching {
             context.contentResolver.registerContentObserver(
                 Settings.Secure.getUriFor(LockStudioKeys.SECURE_CONFIG),
+                false,
+                observer,
+                UserHandle.USER_ALL,
+            )
+            context.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE),
                 false,
                 observer,
                 UserHandle.USER_ALL,

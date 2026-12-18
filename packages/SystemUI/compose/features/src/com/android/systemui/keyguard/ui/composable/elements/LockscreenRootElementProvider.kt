@@ -60,6 +60,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.LockscreenElement
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.wallpapers.data.repository.WallpaperFocalAreaRepository
+import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioDepthForegroundLayer
 import javax.inject.Inject
 import kotlin.math.max
 import kotlin.math.min
@@ -273,6 +274,7 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
         content = {
             LockscreenElement(StatusBar)
             LockscreenElement(Region.Upper)
+            ZeroOneLockStudioDepthForegroundLayer(modifier = Modifier.nonAuthUI())
             LockscreenElement(LockIcon)
             LockscreenElement(AmbientIndicationArea)
             LockscreenElement(Region.Lower)
@@ -284,13 +286,14 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
                 Modifier.graphicsLayer { alpha = 0f }
             },
     ) { measurables, constraints ->
-        check(measurables.size == 6)
+        check(measurables.size == 7)
         val statusBarMeasurable = measurables[0]
         val upperRegionMeasurable = measurables[1]
-        val lockIconMeasurable = measurables[2]
-        val ambientIndicationMeasurable = measurables[3]
-        val lowerRegionMeasurable = measurables[4]
-        val settingsMenuMeasurable = measurables[5]
+        val depthForegroundMeasurable = measurables[2]
+        val lockIconMeasurable = measurables[3]
+        val ambientIndicationMeasurable = measurables[4]
+        val lowerRegionMeasurable = measurables[5]
+        val settingsMenuMeasurable = measurables[6]
 
         val statusBarPlaceable =
             statusBarMeasurable.measure(constraints = Constraints.fixedWidth(constraints.maxWidth))
@@ -360,11 +363,17 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
                 )
             }
 
+        val depthForegroundPlaceable =
+            depthForegroundMeasurable.measure(
+                Constraints.fixed(constraints.maxWidth, constraints.maxHeight)
+            )
+
         val settingsMenuPlaceable = settingsMenuMeasurable.measure(constraints)
 
         layout(constraints.maxWidth, constraints.maxHeight) {
-            statusBarPlaceable.place(0, 0)
             upperRegionPlaceable.placeRelative(0, statusBarPlaceable.measuredHeight)
+            depthForegroundPlaceable.place(0, 0)
+            statusBarPlaceable.place(0, 0)
             lockIconPlaceable.place(lockIconBounds.left, lockIconBounds.top)
 
             val ambientTop =
