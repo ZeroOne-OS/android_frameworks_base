@@ -456,15 +456,20 @@ fun ZeroOneLockStudioDepthForegroundLayer(
     // Always emit exactly one layout node so LockscreenSceneLayout's fixed child count never breaks.
     Box(modifier = modifier.fillMaxSize()) {
         if (subjectBitmap != null && depthVisibility > 0.01f) {
-            val gyro = rememberGyroTilt(active = !isDozing && config.parallaxStrength > 0.01f)
-            val maxShiftPx = 38f * config.parallaxStrength
+            // Only shift the foreground cutout with gyro when a separated backdrop layer is active.
+            // Over the static system wallpaper, shifting the cutout off-register from the identical
+            // subject underneath causes double-vision / blurry ghosting edges.
+            val hasSeparatedBackdrop =
+                config.bgBlur > 0.5f || config.backdropStyle != LockStudioKeys.BACKDROP_ORIGINAL
+            val gyro = rememberGyroTilt(active = !isDozing && hasSeparatedBackdrop && config.parallaxStrength > 0.01f)
+            val maxShiftPx = if (hasSeparatedBackdrop) 32f * config.parallaxStrength else 0f
             val fgTransX = gyro.x * maxShiftPx
             val fgTransY = gyro.y * maxShiftPx
 
             if (config.subjectCastShadow > 0.02f) {
                 val shadowBlur = remember(config.subjectCastShadow) {
-                    val r = (10f + config.subjectCastShadow * 18f).coerceAtLeast(2f)
-                    RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP).asComposeRenderEffect()
+                    val r = (4f + config.subjectCastShadow * 8f).coerceAtLeast(1.5f)
+                    RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL).asComposeRenderEffect()
                 }
                 val blackTint = remember { ColorFilter.tint(Color.Black) }
                 Image(
@@ -476,24 +481,17 @@ fun ZeroOneLockStudioDepthForegroundLayer(
                         .fillMaxSize()
                         .graphicsLayer {
                             renderEffect = shadowBlur
-                            scaleX = config.depthScale * 1.015f
-                            scaleY = config.depthScale * 1.015f
-                            translationX = size.width * config.depthOffsetX + fgTransX + 6f
-                            translationY = size.height * config.depthOffsetY + fgTransY + 14f
-                            alpha = depthVisibility * config.subjectCastShadow * 0.58f
+                            scaleX = config.depthScale
+                            scaleY = config.depthScale
+                            translationX = size.width * config.depthOffsetX + fgTransX + 2f
+                            translationY = size.height * config.depthOffsetY + fgTransY + 5f
+                            alpha = depthVisibility * config.subjectCastShadow * 0.34f
                         },
                 )
             }
             val featherEffect = remember(config.depthFeatherPx) {
-                if (config.depthFeatherPx >= 0.8f) {
-                    RenderEffect.createBlurEffect(
-                        config.depthFeatherPx * 0.45f,
-                        config.depthFeatherPx * 0.45f,
-                        Shader.TileMode.CLAMP,
-                    ).asComposeRenderEffect()
-                } else {
-                    null
-                }
+                ZeroOneLockStudioShaders.createAlphaEdgeFeatherEffect(config.depthFeatherPx)
+                    ?.asComposeRenderEffect()
             }
             Image(
                 bitmap = subjectBitmap,
@@ -747,14 +745,16 @@ fun ZeroOneLockStudioOverlay(
         // Layer 3 & 4: Subject-Cast Ambient Shadow + Depth Foreground Subject Cutout
         val subjectBitmap = bitmaps.subject
         if (subjectBitmap != null && depthVisibility > 0.01f) {
-            val fgTransX = gyro.x * maxShiftPx
-            val fgTransY = gyro.y * maxShiftPx
+            val hasSeparatedBackdrop =
+                config.bgBlur > 0.5f || config.backdropStyle != LockStudioKeys.BACKDROP_ORIGINAL
+            val fgTransX = if (hasSeparatedBackdrop) gyro.x * maxShiftPx else 0f
+            val fgTransY = if (hasSeparatedBackdrop) gyro.y * maxShiftPx else 0f
 
-            // Layer 3: Subject-Cast Ambient Shadow onto the clock behind it
+            // Layer 3: Subtle Subject-Cast Ambient Shadow
             if (config.subjectCastShadow > 0.02f) {
                 val shadowBlur = remember(config.subjectCastShadow) {
-                    val r = (10f + config.subjectCastShadow * 18f).coerceAtLeast(2f)
-                    RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP).asComposeRenderEffect()
+                    val r = (4f + config.subjectCastShadow * 8f).coerceAtLeast(1.5f)
+                    RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL).asComposeRenderEffect()
                 }
                 val blackTint = remember { ColorFilter.tint(Color.Black) }
                 Image(
@@ -766,26 +766,19 @@ fun ZeroOneLockStudioOverlay(
                         .fillMaxSize()
                         .graphicsLayer {
                             renderEffect = shadowBlur
-                            scaleX = config.depthScale * 1.015f
-                            scaleY = config.depthScale * 1.015f
-                            translationX = size.width * config.depthOffsetX + fgTransX + 6f
-                            translationY = size.height * config.depthOffsetY + fgTransY + 14f
-                            alpha = depthVisibility * config.subjectCastShadow * 0.58f
+                            scaleX = config.depthScale
+                            scaleY = config.depthScale
+                            translationX = size.width * config.depthOffsetX + fgTransX + 2f
+                            translationY = size.height * config.depthOffsetY + fgTransY + 5f
+                            alpha = depthVisibility * config.subjectCastShadow * 0.34f
                         },
                 )
             }
 
-            // Layer 4: Crisp Foreground Subject Cutout (with optional subtle edge feathering)
+            // Layer 4: Crisp Foreground Subject Cutout (alpha-only edge feathering, zero RGB blur)
             val featherEffect = remember(config.depthFeatherPx) {
-                if (config.depthFeatherPx >= 0.8f) {
-                    RenderEffect.createBlurEffect(
-                        config.depthFeatherPx * 0.45f,
-                        config.depthFeatherPx * 0.45f,
-                        Shader.TileMode.CLAMP,
-                    ).asComposeRenderEffect()
-                } else {
-                    null
-                }
+                ZeroOneLockStudioShaders.createAlphaEdgeFeatherEffect(config.depthFeatherPx)
+                    ?.asComposeRenderEffect()
             }
             Image(
                 bitmap = subjectBitmap,

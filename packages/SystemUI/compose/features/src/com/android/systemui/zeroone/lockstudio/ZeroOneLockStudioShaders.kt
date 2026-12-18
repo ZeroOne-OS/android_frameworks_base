@@ -7,6 +7,7 @@ package com.android.systemui.zeroone.lockstudio
 
 import android.graphics.Color as AndroidColor
 import android.graphics.LinearGradient
+import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -239,6 +240,48 @@ object ZeroOneLockStudioShaders {
             }
         }
     }.getOrNull()
+
+    private const val ALPHA_EDGE_FEATHER_AGSL = """
+        uniform shader inputShader;
+        uniform float uRadius;
+
+        half4 main(float2 fragCoord) {
+            half4 center = inputShader.eval(fragCoord);
+            float cA = float(center.a);
+            if (cA <= 0.004 || uRadius <= 0.4) {
+                return center;
+            }
+            float r = uRadius;
+            float d = r * 0.7071;
+            float a = cA * 2.0;
+            a += float(inputShader.eval(fragCoord + float2( r,  0.0)).a);
+            a += float(inputShader.eval(fragCoord + float2(-r,  0.0)).a);
+            a += float(inputShader.eval(fragCoord + float2(0.0,  r )).a);
+            a += float(inputShader.eval(fragCoord + float2(0.0, -r )).a);
+            a += float(inputShader.eval(fragCoord + float2( d,   d )).a);
+            a += float(inputShader.eval(fragCoord + float2(-d,   d )).a);
+            a += float(inputShader.eval(fragCoord + float2( d,  -d )).a);
+            a += float(inputShader.eval(fragCoord + float2(-d,  -d )).a);
+            float avgA = a * 0.1;
+            float newA = min(cA, avgA);
+            float scale = newA / max(cA, 0.004);
+            return half4(half3(float3(center.rgb) * scale), half(newA));
+        }
+    """
+
+    /**
+     * Softens only the alpha cutout edge while keeping 100% of interior subject RGB pixels
+     * razor-sharp (unlike RenderEffect.createBlurEffect, which blurs the entire subject).
+     */
+    fun createAlphaEdgeFeatherEffect(featherPx: Float): RenderEffect? {
+        if (featherPx < 0.5f) return null
+        return runCatching {
+            val shader = RuntimeShader(ALPHA_EDGE_FEATHER_AGSL).apply {
+                setFloatUniform("uRadius", (featherPx * 0.65f).coerceIn(0.5f, 10f))
+            }
+            RenderEffect.createRuntimeShaderEffect(shader, "inputShader")
+        }.getOrNull()
+    }
 
     fun applyAlpha(argb: Int, alphaFraction: Float): Int {
         val a = (AndroidColor.alpha(argb) * alphaFraction.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)

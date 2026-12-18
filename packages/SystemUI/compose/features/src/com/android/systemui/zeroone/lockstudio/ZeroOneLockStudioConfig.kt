@@ -152,8 +152,8 @@ data class ZeroOneLockStudioConfig(
     val depthOffsetX: Float = 0f,
     val depthOffsetY: Float = 0f,
     val depthOpacity: Float = 1.0f,
-    val depthFeatherPx: Float = 2f,
-    val subjectCastShadow: Float = 0.45f,
+    val depthFeatherPx: Float = 0f,
+    val subjectCastShadow: Float = 0f,
     val bgDim: Float = 0f,
     val bgBlur: Float = 0f,
     val backdropStyle: Int = LockStudioKeys.BACKDROP_ORIGINAL,
@@ -206,8 +206,8 @@ data class ZeroOneLockStudioConfig(
                     depthOffsetX = j.optDouble("depthOffsetX", 0.0).toFloat().coerceIn(-0.25f, 0.25f),
                     depthOffsetY = j.optDouble("depthOffsetY", 0.0).toFloat().coerceIn(-0.25f, 0.25f),
                     depthOpacity = j.optDouble("depthOpacity", 1.0).toFloat().coerceIn(0.25f, 1.0f),
-                    depthFeatherPx = j.optDouble("depthFeatherPx", 2.0).toFloat().coerceIn(0f, 14f),
-                    subjectCastShadow = j.optDouble("subjectCastShadow", 0.45).toFloat().coerceIn(0f, 1.0f),
+                    depthFeatherPx = j.optDouble("depthFeatherPx", 0.0).toFloat().coerceIn(0f, 14f),
+                    subjectCastShadow = j.optDouble("subjectCastShadow", 0.0).toFloat().coerceIn(0f, 1.0f),
                     bgDim = j.optDouble("bgDim", 0.0).toFloat().coerceIn(0f, 0.65f),
                     bgBlur = j.optDouble("bgBlur", 0.0).toFloat().coerceIn(0f, 24f),
                     backdropStyle = j.optInt("backdropStyle", LockStudioKeys.BACKDROP_ORIGINAL).coerceIn(0, 4),
@@ -365,11 +365,13 @@ fun rememberZeroOneLockStudioBitmaps(
             return@LaunchedEffect
         }
         bitmaps = withContext(Dispatchers.IO) {
+            val dm = context.resources.displayMetrics
+            val nativeMaxDim = maxOf(dm.widthPixels, dm.heightPixels).coerceIn(2400, 3200)
             val currentWpId = getCurrentLockWallpaperId(context)
             val cutoutMatchesWallpaper =
                 depthWallpaperId <= 0 || currentWpId <= 0 || currentWpId == depthWallpaperId
             val subjectBmp = if (depthEnabled && cutoutMatchesWallpaper) {
-                decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.SUBJECT_PNG), 1600)
+                decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.SUBJECT_PNG), nativeMaxDim)
             } else {
                 null
             }
@@ -377,11 +379,11 @@ fun rememberZeroOneLockStudioBitmaps(
                 // Always prefer the live system lockscreen wallpaper when the user changed it
                 // in Wallpaper & Style, falling back to saved depth_bg.png when matched.
                 val savedBg = if (cutoutMatchesWallpaper) {
-                    decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.BG_PNG), 1600)
+                    decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.BG_PNG), nativeMaxDim)
                 } else {
                     null
                 }
-                savedBg ?: decodeWallpaperFallback(context, 1440)
+                savedBg ?: decodeWallpaperFallback(context, nativeMaxDim)
             } else {
                 null
             }
