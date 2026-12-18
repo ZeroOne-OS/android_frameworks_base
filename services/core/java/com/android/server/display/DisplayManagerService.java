@@ -7199,6 +7199,10 @@ public final class DisplayManagerService extends SystemService {
             mFreeformDisplayAdapter.resizeFreeform(appToken, width, height, densityDpi);
         }
 
+        public void setFreeformSurface(IBinder appToken, Surface surface) {
+            mFreeformDisplayAdapter.setFreeformSurface(appToken, surface);
+        }
+
         public void releaseFreeform(IBinder appToken) {
             mFreeformDisplayAdapter.releaseFreeform(appToken);
         }

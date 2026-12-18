@@ -536,6 +536,8 @@ public abstract class DisplayManagerInternal {
     public abstract void resizeFreeform(IBinder appToken, int width, int height,
             int densityDpi);
 
+    public abstract void setFreeformSurface(IBinder appToken, Surface surface);
+
     public abstract void releaseFreeform(IBinder appToken);
 
     /**
