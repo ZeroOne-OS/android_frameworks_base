@@ -1329,7 +1329,7 @@ public final class Display {
     public Mode getMode() {
         synchronized (mLock) {
             updateDisplayInfoLocked();
-            return mDisplayInfo.getMode();
+            return filterUserDisabledHdrTypesLocked(mDisplayInfo.getMode());
         }
     }
 
@@ -1341,7 +1341,7 @@ public final class Display {
     public @NonNull Mode getDefaultMode() {
         synchronized (mLock) {
             updateDisplayInfoLocked();
-            return mDisplayInfo.getDefaultMode();
+            return filterUserDisabledHdrTypesLocked(mDisplayInfo.getDefaultMode());
         }
     }
 
@@ -1352,8 +1352,46 @@ public final class Display {
         synchronized (mLock) {
             updateDisplayInfoLocked();
             final Display.Mode[] modes = mDisplayInfo.supportedModes;
-            return Arrays.copyOf(modes, modes.length);
+            if (mDisplayInfo.userDisabledHdrTypes.length == 0) {
+                return Arrays.copyOf(modes, modes.length);
+            }
+            final Display.Mode[] filtered = new Display.Mode[modes.length];
+            for (int i = 0; i < modes.length; i++) {
+                filtered[i] = filterUserDisabledHdrTypesLocked(modes[i]);
+            }
+            return filtered;
         }
+    }
+
+    private Mode filterUserDisabledHdrTypesLocked(Mode mode) {
+        if (mode == null || mDisplayInfo.userDisabledHdrTypes.length == 0) {
+            return mode;
+        }
+        final int[] rawTypes = mode.getSupportedHdrTypes();
+        if (rawTypes.length == 0) {
+            return mode;
+        }
+        final int[] filtered = new int[rawTypes.length];
+        int count = 0;
+        for (int type : rawTypes) {
+            if (!contains(mDisplayInfo.userDisabledHdrTypes, type)) {
+                filtered[count++] = type;
+            }
+        }
+        if (count == rawTypes.length) {
+            return mode;
+        }
+        return new Mode(
+                mode.getModeId(),
+                mode.getParentModeId(),
+                mode.getSfModeId(),
+                mode.getFlags(),
+                mode.getPhysicalWidth(),
+                mode.getPhysicalHeight(),
+                mode.getRefreshRate(),
+                mode.getVsyncRate(),
+                mode.getAlternativeRefreshRates(),
+                Arrays.copyOf(filtered, count));
     }
 
     /**
