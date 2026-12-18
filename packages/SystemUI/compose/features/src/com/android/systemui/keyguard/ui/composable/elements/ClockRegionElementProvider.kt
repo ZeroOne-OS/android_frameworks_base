@@ -18,6 +18,7 @@ package com.android.systemui.keyguard.ui.composable.elements
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,10 +97,10 @@ constructor(
                         LockscreenElement(
                             Clock.Small,
                             Modifier.fillMaxWidth()
-                                .padding(top = clockTopPadding)
+                                .padding(top = 8.dp)
                                 .heightIn(
-                                    min = clockBounds.height.toDp().coerceAtLeast(64.dp),
-                                    max = 160.dp,
+                                    min = clockBounds.height.toDp().coerceAtLeast(72.dp),
+                                    max = 210.dp,
                                 ),
                         )
                     }
@@ -167,26 +168,25 @@ constructor(
                     .collectAsStateWithLifecycle()
 
             if (lockStudioConfig.enabled) {
-                Column(
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.Top,
-                    modifier =
-                        Modifier.fillMaxSize()
-                            .padding(top = dimensionResource(R.dimen.keyguard_clock_top_margin)),
-                ) {
-                    if (!lockStudioConfig.showDate && !shouldDateWeatherBeBelowLargeClock) {
-                        LockscreenElement(Smartspace.DWA.LargeClock.Above)
-                    }
-                    LockscreenElement(
-                        Smartspace.Cards,
-                        Modifier.heightIn(
-                            min = dimensionResource(clocksR.dimen.enhanced_smartspace_height)
-                        ),
-                    )
+                // Use full-bleed Box so Clock.Large never gets pushed down or clipped by
+                // Smartspace when the user positions the clock near the top of the screen.
+                Box(modifier = Modifier.fillMaxSize()) {
                     LockscreenElement(
                         Clock.Large,
-                        Modifier.fillMaxWidth().weight(1f),
+                        Modifier.fillMaxSize(),
                     )
+                    Column(
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.Top,
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .padding(top = dimensionResource(R.dimen.keyguard_clock_top_margin)),
+                    ) {
+                        if (!lockStudioConfig.showDate && !shouldDateWeatherBeBelowLargeClock) {
+                            LockscreenElement(Smartspace.DWA.LargeClock.Above)
+                        }
+                        LockscreenElement(Smartspace.Cards)
+                    }
                 }
                 return
             }

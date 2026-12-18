@@ -209,6 +209,7 @@ class ZeroOneLockStudioFaceController(
     override val animations =
         object : ClockAnimations {
             override fun enter() {
+                clockView.refreshSpecIfChanged()
                 clockView.invalidate()
             }
 
@@ -279,10 +280,13 @@ private data class StudioSpec(
     companion object {
         const val SECURE_KEY = "zeroone_lock_studio_config"
 
-        fun read(context: Context): StudioSpec {
-            val raw = runCatching {
-                Settings.Secure.getString(context.contentResolver, SECURE_KEY)
-            }.getOrNull()
+        fun readRaw(context: Context): String? = runCatching {
+            Settings.Secure.getString(context.contentResolver, SECURE_KEY)
+        }.getOrNull()
+
+        fun read(context: Context): StudioSpec = parse(readRaw(context))
+
+        fun parse(raw: String?): StudioSpec {
             if (raw.isNullOrBlank()) return StudioSpec()
             return runCatching {
                 val j = JSONObject(raw)
@@ -332,7 +336,8 @@ class ZeroOneLockStudioClockView(
     private val isLargeClock: Boolean,
 ) : View(context) {
 
-    private var spec: StudioSpec = StudioSpec.read(context)
+    private var lastRawConfig: String? = StudioSpec.readRaw(context)
+    private var spec: StudioSpec = StudioSpec.parse(lastRawConfig)
     private var themeConfig: ThemeConfig = ThemeConfig(isDarkTheme = true, seedColor = null)
     private var dozeFraction: Float = 0f
     private var formatKindOverride: TimeFormatKind? = null
@@ -357,11 +362,18 @@ class ZeroOneLockStudioClockView(
 
     private val configObserver = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) {
-            spec = StudioSpec.read(context)
-            updateSensorsAndTickers()
-            requestLayout()
-            invalidate()
+            refreshSpecIfChanged()
         }
+    }
+
+    fun refreshSpecIfChanged() {
+        val raw = StudioSpec.readRaw(context)
+        if (raw == lastRawConfig) return
+        lastRawConfig = raw
+        spec = StudioSpec.parse(raw)
+        updateSensorsAndTickers()
+        requestLayout()
+        invalidate()
     }
 
     private val sensorListener = object : SensorEventListener {
@@ -404,6 +416,7 @@ class ZeroOneLockStudioClockView(
     fun specSummary(): String = "${spec.presetName} (layout=${spec.layout}, mat=${spec.material})"
 
     fun onTimeTick() {
+        refreshSpecIfChanged()
         nowMs = System.currentTimeMillis()
         invalidate()
     }
@@ -440,7 +453,8 @@ class ZeroOneLockStudioClockView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        spec = StudioSpec.read(context)
+        lastRawConfig = StudioSpec.readRaw(context)
+        spec = StudioSpec.parse(lastRawConfig)
         nowMs = System.currentTimeMillis()
         runCatching {
             context.contentResolver.registerContentObserver(
@@ -451,6 +465,7 @@ class ZeroOneLockStudioClockView(
         }
         updateSensorsAndTickers()
         requestLayout()
+        invalidate()
     }
 
     override fun onDetachedFromWindow() {
@@ -516,11 +531,12 @@ class ZeroOneLockStudioClockView(
                 else -> (dm.heightPixels * 0.62f).roundToInt()
             }.coerceAtLeast((180f * density).roundToInt())
         } else {
-            val sDens = density * (availW / (390f * density)).coerceIn(0.40f, 1.20f)
-            val compactScale = computeSmallClockScale(availW.toFloat(), dm.heightPixels.toFloat(), sDens)
-            val (topRel, botRel) = estimateLocalExtents(availW.toFloat(), sDens, compactScale)
-            val desiredH = ((botRel - topRel) + 18f * sDens).roundToInt()
-                .coerceIn((64f * sDens).roundToInt(), (152f * sDens).roundToInt())
+            val sDens = density * (availW / (390f * density)).coerceIn(0.32f, 1.35f)
+            val wordLines = currentWordLineCount()
+            val compactScale = computeSmallClockScale(availW.toFloat(), dm.heightPixels.toFloat(), sDens, wordLines)
+            val (topRel, botRel) = estimateLocalExtents(availW.toFloat(), sDens, compactScale, wordLines)
+            val desiredH = ((botRel - topRel) + 20f * sDens).roundToInt()
+                .coerceIn((72f * sDens).roundToInt(), (204f * sDens).roundToInt())
             when (MeasureSpec.getMode(heightMeasureSpec)) {
                 MeasureSpec.EXACTLY -> MeasureSpec.getSize(heightMeasureSpec)
                 MeasureSpec.AT_MOST -> min(desiredH, MeasureSpec.getSize(heightMeasureSpec))
@@ -545,7 +561,8 @@ class ZeroOneLockStudioClockView(
             1 -> 0xFFFFFFFF.toInt() to 0xFFE2E8F0.toInt()
             2 -> spec.primaryColor to spec.secondaryColor
             else -> {
-                val primary = themeConfig.seedColor ?: runCatching {
+                // Match Lock Studio Live Preview 1:1 (bright Monet accent1_100 + accent2_200)
+                val primary = runCatching {
                     context.getColor(android.R.color.system_accent1_100)
                 }.getOrDefault(0xFFFFFFFF.toInt())
                 val secondary = runCatching {
@@ -556,7 +573,31 @@ class ZeroOneLockStudioClockView(
         }
     }
 
-    private fun estimateLocalExtents(w: Float, sDens: Float, scale: Float): Pair<Float, Float> {
+    private fun currentWordLineCount(): Int {
+        if (spec.layout != LAYOUT_WORD_CLOCK) return 2
+        val cal = Calendar.getInstance(customTimeZone, currentLocale).apply { timeInMillis = nowMs }
+        val is24 = when (spec.use24h) {
+            1 -> true
+            2 -> false
+            else -> when (formatKindOverride) {
+                TimeFormatKind.FULL_DAY -> true
+                TimeFormatKind.HALF_DAY -> false
+                else -> DateFormat.is24HourFormat(context)
+            }
+        }
+        val hourInt = if (is24) cal.get(Calendar.HOUR_OF_DAY) else {
+            val h12 = cal.get(Calendar.HOUR)
+            if (h12 == 0) 12 else h12
+        }
+        return buildWordClockLines(hourInt, cal.get(Calendar.MINUTE), is24).size
+    }
+
+    private fun estimateLocalExtents(
+        w: Float,
+        sDens: Float,
+        scale: Float,
+        wordLineCount: Int = 2,
+    ): Pair<Float, Float> {
         val lh = spec.lineHeightScale
         var topY: Float
         var bottomY: Float
@@ -585,7 +626,7 @@ class ZeroOneLockStudioClockView(
             }
             LAYOUT_WORD_CLOCK -> {
                 val ts = w * 0.145f * scale
-                val totalH = ts * 1.02f * lh * 3f
+                val totalH = ts * 1.02f * lh * wordLineCount.coerceIn(2, 3).toFloat()
                 topY = -totalH / 2f; bottomY = totalH / 2f + ts * 0.24f
             }
             LAYOUT_MAGAZINE_FRAME -> {
@@ -635,17 +676,22 @@ class ZeroOneLockStudioClockView(
         return topY to bottomY
     }
 
-    private fun computeSmallClockScale(w: Float, screenH: Float, sDens: Float): Float {
-        val (ft, fb) = estimateLocalExtents(w, sDens, spec.scale)
+    private fun computeSmallClockScale(
+        w: Float,
+        screenH: Float,
+        sDens: Float,
+        wordLineCount: Int = 2,
+    ): Float {
+        val (ft, fb) = estimateLocalExtents(w, sDens, spec.scale, wordLineCount)
         val fullH = (fb - ft).coerceAtLeast(1f)
         val maxCompactH = when (spec.layout) {
             LAYOUT_HORIZONTAL, LAYOUT_MINIMAL_PILL, LAYOUT_ASYMMETRIC, LAYOUT_SPLIT_BAR, LAYOUT_DOT_MATRIX ->
-                min(106f * sDens, screenH * 0.135f)
-            LAYOUT_ANALOG_HYBRID, LAYOUT_ORBIT_RINGS -> min(124f * sDens, screenH * 0.155f)
-            LAYOUT_MAGAZINE_FRAME -> min(118f * sDens, screenH * 0.15f)
-            else -> min(132f * sDens, screenH * 0.165f)
+                min(148f * sDens, screenH * 0.175f)
+            LAYOUT_ANALOG_HYBRID, LAYOUT_ORBIT_RINGS -> min(172f * sDens, screenH * 0.20f)
+            LAYOUT_MAGAZINE_FRAME -> min(168f * sDens, screenH * 0.195f)
+            else -> min(188f * sDens, screenH * 0.215f)
         }
-        return min(spec.scale * 0.70f, spec.scale * (maxCompactH / fullH)).coerceIn(0.28f, 0.92f)
+        return min(spec.scale * 0.84f, spec.scale * (maxCompactH / fullH)).coerceIn(0.36f, 1.00f)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -708,11 +754,16 @@ class ZeroOneLockStudioClockView(
             }
             rotation = spec.rotationDeg
         } else {
-            effectiveScale = computeSmallClockScale(w, screenH, sDens)
-            val (ct, cb) = estimateLocalExtents(w, sDens, effectiveScale)
-            anchorX = w * 0.5f
+            val wordLines = if (spec.layout == LAYOUT_WORD_CLOCK) {
+                buildWordClockLines(hourInt, minInt, is24).size
+            } else {
+                2
+            }
+            effectiveScale = computeSmallClockScale(w, screenH, sDens, wordLines)
+            val (ct, cb) = estimateLocalExtents(w, sDens, effectiveScale, wordLines)
+            anchorX = w * (0.5f + spec.offsetX * 0.25f)
             anchorY = (h - (ct + cb)) * 0.5f
-            rotation = 0f
+            rotation = spec.rotationDeg * 0.25f
         }
 
         val dateText = if (spec.showDate) formatLockDate(Date(nowMs), spec.dateFormat, currentLocale) else ""
@@ -1212,20 +1263,20 @@ class ZeroOneLockStudioClockView(
         private const val LIQUID_GLASS_AGSL = """
             uniform float2 uSize; uniform float2 uTilt; uniform float4 uTint; uniform float4 uAccent; uniform float uOpacity;
             half4 main(float2 fragCoord) {
-                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
                 float2 p = uv * 2.0 - 1.0;
                 float2 lightDir = normalize(float2(-0.55 + uTilt.x * 0.9, -0.75 + uTilt.y * 0.9));
                 float sweep = dot(p, lightDir);
                 float caustic = 0.5 + 0.5 * sin((uv.x * 5.2 + uv.y * 3.8 + uTilt.x * 1.4) * 3.14159);
                 float rim = smoothstep(0.15, 0.95, abs(sweep));
-                float spec = pow(clamp(1.0 - abs(sweep - 0.18), 0.0, 1.0), 5.0);
-                float3 baseCol = mix(uTint.rgb, float3(1.0), 0.32);
+                float spec = pow(clamp(1.0 - abs(sweep - 0.18), 0.0, 1.0), 4.2);
+                float3 baseCol = mix(uTint.rgb, float3(1.0), 0.44);
                 float3 chroma = float3(
-                    mix(baseCol.r, 1.0, spec * 0.85),
-                    mix(baseCol.g, uAccent.g, caustic * 0.25 + spec * 0.55),
-                    mix(baseCol.b, uAccent.b, rim * 0.35 + spec * 0.75)
+                    mix(baseCol.r, 1.0, spec * 0.88),
+                    mix(baseCol.g, mix(1.0, uAccent.g, 0.55), caustic * 0.25 + spec * 0.55),
+                    mix(baseCol.b, mix(1.0, uAccent.b, 0.65), rim * 0.35 + spec * 0.75)
                 );
-                float glassAlpha = clamp((0.46 + 0.24 * rim + 0.28 * spec) * uOpacity, 0.18, 0.96);
+                float glassAlpha = clamp((0.64 + 0.18 * rim + 0.22 * spec) * uOpacity, 0.42, 0.98);
                 return half4(half3(chroma * glassAlpha), half(glassAlpha));
             }
         """
@@ -1233,13 +1284,13 @@ class ZeroOneLockStudioClockView(
         private const val GYRO_METALLIC_AGSL = """
             uniform float2 uSize; uniform float2 uTilt; uniform float4 uTint; uniform float4 uAccent; uniform float uOpacity;
             half4 main(float2 fragCoord) {
-                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
                 float grain = 0.92 + 0.08 * sin(fragCoord.y * 1.85 + fragCoord.x * 0.25);
-                float diag = (uv.x * 0.82 + uv.y * 0.57) - (0.48 + uTilt.x * 0.55 + uTilt.y * 0.25);
+                float diag = (uv.x * 0.82 + uv.y * 0.57) - (0.68 + uTilt.x * 0.55 + uTilt.y * 0.25);
                 float band1 = exp(-diag * diag * 26.0);
                 float band2 = exp(-(diag - 0.22) * (diag - 0.22) * 90.0) * 0.65;
                 float darkTrough = smoothstep(0.0, 0.45, abs(diag + 0.14));
-                float3 col = mix(uTint.rgb * 0.46, mix(uTint.rgb * 0.88, uAccent.rgb * 0.72, 0.25), darkTrough) * grain;
+                float3 col = mix(uTint.rgb * 0.52, mix(uTint.rgb * 0.90, uAccent.rgb * 0.76, 0.25), darkTrough) * grain;
                 col = mix(col, float3(1.0), clamp(band1 * 0.92 + band2, 0.0, 1.0));
                 return half4(half3(col * uOpacity), half(uOpacity));
             }
@@ -1249,7 +1300,7 @@ class ZeroOneLockStudioClockView(
             uniform float2 uSize; uniform float2 uTilt; uniform float4 uTint; uniform float4 uAccent; uniform float uOpacity;
             float3 spectral(float t) { return 0.55 + 0.45 * cos(6.28318 * (t + float3(0.0, 0.33, 0.67))); }
             half4 main(float2 fragCoord) {
-                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
                 float phase = uv.x * 0.65 + uv.y * 0.55 + uTilt.x * 0.42 - uTilt.y * 0.32;
                 float3 rainbow = spectral(phase);
                 float shimmer = pow(0.5 + 0.5 * cos((uv.x - uv.y + uTilt.x) * 8.0), 3.0);
@@ -1261,12 +1312,12 @@ class ZeroOneLockStudioClockView(
         private const val LIQUID_CHROME_AGSL = """
             uniform float2 uSize; uniform float2 uTilt; uniform float4 uTint; uniform float4 uAccent; uniform float uOpacity;
             half4 main(float2 fragCoord) {
-                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
                 float ripple = 0.055 * sin(uv.x * 9.0 + uTilt.x * 3.2) + 0.035 * cos(uv.y * 7.0 - uTilt.y * 2.5);
-                float horizon = uv.y + ripple - (0.48 + uTilt.y * 0.28);
+                float horizon = uv.y + ripple - (0.50 + uTilt.y * 0.28);
                 float skyMask = smoothstep(-0.04, 0.04, -horizon);
                 float3 sky = mix(float3(0.96, 0.98, 1.0), uAccent.rgb, clamp(uv.y * 1.1, 0.0, 0.55));
-                float3 ground = mix(uTint.rgb * 0.22, uTint.rgb * 0.65, smoothstep(0.0, 0.42, horizon));
+                float3 ground = mix(uTint.rgb * 0.26, uTint.rgb * 0.72, smoothstep(0.0, 0.42, horizon));
                 float3 col = mix(ground, sky, skyMask);
                 float ridge = exp(-horizon * horizon * 260.0);
                 float glint = pow(clamp(1.0 - abs(uv.x - (0.5 + uTilt.x * 0.45)), 0.0, 1.0), 6.0);
@@ -1278,7 +1329,7 @@ class ZeroOneLockStudioClockView(
         private const val AURORA_SILK_AGSL = """
             uniform float2 uSize; uniform float2 uTilt; uniform float4 uTint; uniform float4 uAccent; uniform float uOpacity; uniform float uTime;
             half4 main(float2 fragCoord) {
-                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
                 float t = uTime * 1.15;
                 float w1 = 0.5 + 0.5 * sin(uv.x * 4.2 + uv.y * 2.1 + t + uTilt.x * 2.0);
                 float w2 = 0.5 + 0.5 * cos(uv.x * 2.8 - uv.y * 4.6 - t * 0.8 + uTilt.y * 1.8);
@@ -1294,13 +1345,13 @@ class ZeroOneLockStudioClockView(
         private const val FROSTED_GLASS_AGSL = """
             uniform float2 uSize; uniform float2 uTilt; uniform float4 uTint; uniform float4 uAccent; uniform float uOpacity;
             half4 main(float2 fragCoord) {
-                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+                float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
                 float keyLight = clamp(1.0 - (uv.x * 0.65 + uv.y * 0.85) + uTilt.x * 0.25 + uTilt.y * 0.25, 0.0, 1.0);
                 float noise = 0.96 + 0.04 * sin(fragCoord.x * 1.7 + fragCoord.y * 2.3);
-                float3 milk = mix(uTint.rgb, float3(0.98, 0.99, 1.0), 0.58);
-                float3 col = mix(milk * 0.82, float3(1.0), pow(keyLight, 2.2) * 0.65) * noise;
+                float3 milk = mix(uTint.rgb, float3(0.98, 0.99, 1.0), 0.60);
+                float3 col = mix(milk * 0.84, float3(1.0), pow(keyLight, 2.2) * 0.65) * noise;
                 col = mix(col, uAccent.rgb, (1.0 - keyLight) * 0.14);
-                float a = clamp((0.68 + keyLight * 0.24) * uOpacity, 0.24, 0.96);
+                float a = clamp((0.72 + keyLight * 0.22) * uOpacity, 0.46, 0.98);
                 return half4(half3(col * a), half(a));
             }
         """
@@ -1331,7 +1382,7 @@ class ZeroOneLockStudioClockView(
                 MATERIAL_AURORA_SILK -> createAgsl(AURORA_SILK_AGSL, sw, sh, tiltX, tiltY, primaryArgb, secondaryArgb, opacity, timeSec)
                 MATERIAL_FROSTED_GLASS -> createAgsl(FROSTED_GLASS_AGSL, sw, sh, tiltX, tiltY, primaryArgb, secondaryArgb, opacity)
                 MATERIAL_GRADIENT -> LinearGradient(
-                    0f, 0f, sw * 0.85f, sh,
+                    -sw * 0.45f, -sh * 0.45f, sw * 0.45f, sh * 0.45f,
                     applyAlpha(primaryArgb, opacity), applyAlpha(secondaryArgb, opacity),
                     Shader.TileMode.CLAMP,
                 )

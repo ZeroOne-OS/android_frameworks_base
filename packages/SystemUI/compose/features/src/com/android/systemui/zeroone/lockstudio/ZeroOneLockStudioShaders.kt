@@ -27,7 +27,7 @@ object ZeroOneLockStudioShaders {
         uniform float uOpacity;
 
         half4 main(float2 fragCoord) {
-            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
             float2 p = uv * 2.0 - 1.0;
 
             // Directional specular reflection driven by device tilt
@@ -35,16 +35,16 @@ object ZeroOneLockStudioShaders {
             float sweep = dot(p, lightDir);
             float caustic = 0.5 + 0.5 * sin((uv.x * 5.2 + uv.y * 3.8 + uTilt.x * 1.4) * 3.14159);
             float rim = smoothstep(0.15, 0.95, abs(sweep));
-            float spec = pow(clamp(1.0 - abs(sweep - 0.18), 0.0, 1.0), 5.0);
+            float spec = pow(clamp(1.0 - abs(sweep - 0.18), 0.0, 1.0), 4.2);
 
             // Subtle chromatic glass dispersion along the specular crest
-            float3 baseCol = mix(uTint.rgb, float3(1.0), 0.32);
+            float3 baseCol = mix(uTint.rgb, float3(1.0), 0.44);
             float3 chroma = float3(
-                mix(baseCol.r, 1.0, spec * 0.85),
-                mix(baseCol.g, uAccent.g, caustic * 0.25 + spec * 0.55),
-                mix(baseCol.b, uAccent.b, rim * 0.35 + spec * 0.75)
+                mix(baseCol.r, 1.0, spec * 0.88),
+                mix(baseCol.g, mix(1.0, uAccent.g, 0.55), caustic * 0.25 + spec * 0.55),
+                mix(baseCol.b, mix(1.0, uAccent.b, 0.65), rim * 0.35 + spec * 0.75)
             );
-            float glassAlpha = clamp((0.46 + 0.24 * rim + 0.28 * spec) * uOpacity, 0.18, 0.96);
+            float glassAlpha = clamp((0.64 + 0.18 * rim + 0.22 * spec) * uOpacity, 0.42, 0.98);
             return half4(half3(chroma * glassAlpha), half(glassAlpha));
         }
     """
@@ -58,17 +58,17 @@ object ZeroOneLockStudioShaders {
         uniform float uOpacity;
 
         half4 main(float2 fragCoord) {
-            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
             // Fine brushed grain along diagonal angle
             float grain = 0.92 + 0.08 * sin(fragCoord.y * 1.85 + fragCoord.x * 0.25);
             // Primary metallic specular band moving smoothly with phone tilt
-            float diag = (uv.x * 0.82 + uv.y * 0.57) - (0.48 + uTilt.x * 0.55 + uTilt.y * 0.25);
+            float diag = (uv.x * 0.82 + uv.y * 0.57) - (0.68 + uTilt.x * 0.55 + uTilt.y * 0.25);
             float band1 = exp(-diag * diag * 26.0);
             float band2 = exp(-(diag - 0.22) * (diag - 0.22) * 90.0) * 0.65;
             float darkTrough = smoothstep(0.0, 0.45, abs(diag + 0.14));
 
-            float3 shadowTone = uTint.rgb * 0.46;
-            float3 midTone = mix(uTint.rgb * 0.88, uAccent.rgb * 0.72, 0.25);
+            float3 shadowTone = uTint.rgb * 0.52;
+            float3 midTone = mix(uTint.rgb * 0.90, uAccent.rgb * 0.76, 0.25);
             float3 col = mix(shadowTone, midTone, darkTrough) * grain;
             col = mix(col, float3(1.0), clamp(band1 * 0.92 + band2, 0.0, 1.0));
             return half4(half3(col * uOpacity), half(uOpacity));
@@ -88,7 +88,7 @@ object ZeroOneLockStudioShaders {
         }
 
         half4 main(float2 fragCoord) {
-            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
             float phase = uv.x * 0.65 + uv.y * 0.55 + uTilt.x * 0.42 - uTilt.y * 0.32;
             float3 rainbow = spectral(phase);
             float shimmer = pow(0.5 + 0.5 * cos((uv.x - uv.y + uTilt.x) * 8.0), 3.0);
@@ -106,12 +106,12 @@ object ZeroOneLockStudioShaders {
         uniform float uOpacity;
 
         half4 main(float2 fragCoord) {
-            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
             float ripple = 0.055 * sin(uv.x * 9.0 + uTilt.x * 3.2) + 0.035 * cos(uv.y * 7.0 - uTilt.y * 2.5);
-            float horizon = uv.y + ripple - (0.48 + uTilt.y * 0.28);
+            float horizon = uv.y + ripple - (0.50 + uTilt.y * 0.28);
             float skyMask = smoothstep(-0.04, 0.04, -horizon);
             float3 sky = mix(float3(0.96, 0.98, 1.0), uAccent.rgb, clamp(uv.y * 1.1, 0.0, 0.55));
-            float3 ground = mix(uTint.rgb * 0.22, uTint.rgb * 0.65, smoothstep(0.0, 0.42, horizon));
+            float3 ground = mix(uTint.rgb * 0.26, uTint.rgb * 0.72, smoothstep(0.0, 0.42, horizon));
             float3 col = mix(ground, sky, skyMask);
             float ridge = exp(-horizon * horizon * 260.0);
             float glint = pow(clamp(1.0 - abs(uv.x - (0.5 + uTilt.x * 0.45)), 0.0, 1.0), 6.0);
@@ -130,7 +130,7 @@ object ZeroOneLockStudioShaders {
         uniform float uTime;
 
         half4 main(float2 fragCoord) {
-            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
             float t = uTime * 1.15;
             float w1 = 0.5 + 0.5 * sin(uv.x * 4.2 + uv.y * 2.1 + t + uTilt.x * 2.0);
             float w2 = 0.5 + 0.5 * cos(uv.x * 2.8 - uv.y * 4.6 - t * 0.8 + uTilt.y * 1.8);
@@ -152,13 +152,13 @@ object ZeroOneLockStudioShaders {
         uniform float uOpacity;
 
         half4 main(float2 fragCoord) {
-            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+            float2 uv = fragCoord / max(uSize, float2(1.0, 1.0)) + 0.5;
             float keyLight = clamp(1.0 - (uv.x * 0.65 + uv.y * 0.85) + uTilt.x * 0.25 + uTilt.y * 0.25, 0.0, 1.0);
             float noise = 0.96 + 0.04 * sin(fragCoord.x * 1.7 + fragCoord.y * 2.3);
-            float3 milk = mix(uTint.rgb, float3(0.98, 0.99, 1.0), 0.58);
-            float3 col = mix(milk * 0.82, float3(1.0), pow(keyLight, 2.2) * 0.65) * noise;
+            float3 milk = mix(uTint.rgb, float3(0.98, 0.99, 1.0), 0.60);
+            float3 col = mix(milk * 0.84, float3(1.0), pow(keyLight, 2.2) * 0.65) * noise;
             col = mix(col, uAccent.rgb, (1.0 - keyLight) * 0.14);
-            float a = clamp((0.68 + keyLight * 0.24) * uOpacity, 0.24, 0.96);
+            float a = clamp((0.72 + keyLight * 0.22) * uOpacity, 0.46, 0.98);
             return half4(half3(col * a), half(a));
         }
     """
@@ -196,7 +196,7 @@ object ZeroOneLockStudioShaders {
                 FROSTED_GLASS_AGSL, w, h, tiltX, tiltY, primaryArgb, secondaryArgb, opacity,
             )
             LockStudioKeys.MATERIAL_GRADIENT -> LinearGradient(
-                0f, 0f, w * 0.85f, h,
+                -w * 0.45f, -h * 0.45f, w * 0.45f, h * 0.45f,
                 applyAlpha(primaryArgb, opacity),
                 applyAlpha(secondaryArgb, opacity),
                 Shader.TileMode.CLAMP,
