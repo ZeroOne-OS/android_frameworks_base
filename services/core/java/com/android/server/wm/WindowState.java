@@ -1611,7 +1611,10 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
 
     @Override
     void onDisplayChanged(DisplayContent dc) {
-        if (mDisplayContent != null && dc != mDisplayContent) {
+        final DisplayContent prevDisplayContent = mDisplayContent;
+        final boolean wasImeInputTarget = prevDisplayContent != null && dc != null
+                && dc != prevDisplayContent && prevDisplayContent.getImeInputTarget() == this;
+        if (prevDisplayContent != null && dc != prevDisplayContent) {
             if (mInsetsSourceProviders != null && mInsetsSourceProviders.size() > 0) {
                 boolean notifyInsetsChange = false;
                 for (int i = mInsetsSourceProviders.size() - 1; i >= 0; i--) {
@@ -1620,7 +1623,7 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
                         break;
                     }
                 }
-                mDisplayContent.getInsetsStateController().updateAboveInsetsState(
+                prevDisplayContent.getInsetsStateController().updateAboveInsetsState(
                         notifyInsetsChange);
             }
             if (dc != null) {
@@ -1628,20 +1631,22 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
                         // This window needs to be notified about the new insets (if there is any)
                         // of the new display.
                         true /* notifyInsetsChange */);
-
-                if (mDisplayContent.getImeInputTarget() == this) {
-                    dc.updateImeInputAndControlTarget(getImeInputTarget());
-                    mDisplayContent.setImeInputTarget(null /* target */);
-                }
             }
         }
-        updateClientHardwareRendererOutputState(mDisplayContent, dc);
-        updateClientRenderingLimitationsState(mDisplayContent, dc);
+        updateClientHardwareRendererOutputState(prevDisplayContent, dc);
+        updateClientRenderingLimitationsState(prevDisplayContent, dc);
         super.onDisplayChanged(dc);
         // Window was not laid out for this display yet, so make sure mLayoutSeq does not match.
         if (dc != null && mInputWindowHandle.getDisplayId() != dc.getDisplayId()) {
             mLayoutSeq = dc.mLayoutSeq - 1;
             mInputWindowHandle.setDisplayId(dc.getDisplayId());
+        }
+        if (wasImeInputTarget) {
+            // Transfer IME target after super.onDisplayChanged(dc) so getDisplayContent()
+            // reflects the new display's IME policy (e.g. moving from a fallback-IME virtual
+            // display to the default display).
+            prevDisplayContent.setImeInputTarget(null /* target */);
+            dc.updateImeInputAndControlTarget(getImeInputTarget());
         }
     }
 

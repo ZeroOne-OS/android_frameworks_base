@@ -60,7 +60,23 @@ public final class ImeFocusController {
         // display is changed, the delegate also needs to be refreshed (by getImmDelegate).
         // See the comment in {@link android.app.SystemServiceRegistry} for InputMethodManager
         // and {@link android.view.inputmethod.InputMethodManager#forContext}.
+        final InputMethodManagerDelegate prevDelegate = mDelegate;
         mDelegate = null;
+        if (mViewRootImpl.mView != null && mViewRootImpl.mAttachInfo.mHasWindowFocus
+                && mHasImeFocus && !isInLocalFocusMode(mViewRootImpl.mWindowAttributes)) {
+            final InputMethodManagerDelegate newDelegate = getImmDelegate();
+            if (prevDelegate != null && prevDelegate != newDelegate) {
+                prevDelegate.onWindowLostFocus(mViewRootImpl);
+            }
+            if (prevDelegate != newDelegate) {
+                newDelegate.onPreWindowGainedFocus(mViewRootImpl);
+                final View focusedView = mViewRootImpl.mView.findFocus();
+                final View viewForWindowFocus =
+                        focusedView != null ? focusedView : mViewRootImpl.mView;
+                newDelegate.onPostWindowGainedFocus(viewForWindowFocus,
+                        mViewRootImpl.mWindowAttributes);
+            }
+        }
     }
 
     @UiThread

@@ -4251,7 +4251,8 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
         final var userData = getUserData(userId);
         enforceDevicePolicyLocked(userId, bindingController, editorInfo);
 
-        final boolean sameWindowFocused = userData.mImeBindingState.mFocusedWindow == windowToken;
+        final boolean sameWindowFocused = userData.mImeBindingState.mFocusedWindow == windowToken
+                && userData.mImeBindingState.mFocusedWindowClient == cs;
         final boolean isTextEditor = (startInputFlags & StartInputFlags.IS_TEXT_EDITOR) != 0;
         final boolean isStartInputByWindowGainFocus =
                 (startInputFlags & StartInputFlags.WINDOW_GAINED_FOCUS) != 0;
