@@ -133,8 +133,11 @@ public final class DuckRkpManager {
                 mAutomaticPaused = saved.optBoolean("paused", false);
                 mFailure = saved.optString("error", "");
                 mDetail = saved.optInt("detail", 0);
-                if (mAutomaticPaused && (mFailure.equals("hal_unsupported")
-                        || mFailure.equals("hal_rejected")) && DuckRkpNative.available()) {
+                if (mAutomaticPaused && (mFailure.equals("submission_unknown")
+                        || mFailure.equals("timeout")
+                        || ((mFailure.equals("hal_unsupported")
+                                || mFailure.equals("hal_rejected"))
+                                && DuckRkpNative.available()))) {
                     mAutomaticPaused = false;
                     mFailure = "";
                     mFailures = 0;
@@ -262,11 +265,14 @@ public final class DuckRkpManager {
             synchronized (this) {
                 if (mBusy && generation == mGeneration) {
                     mGeneration++;
+                    mBusy = false;
                     mFailure = "timeout";
-                    mAutomaticPaused = true;
-                    mNextAttempt = 0;
+                    mFailures = Math.min(5, mFailures + 1);
+                    mAutomaticPaused = false;
+                    mNextAttempt = System.currentTimeMillis() + retryDelay(mFailures);
                     mStage = "idle";
                     saveAutomaticState();
+                    requestSchedule();
                 }
             }
         };
@@ -458,6 +464,7 @@ public final class DuckRkpManager {
 
     private static boolean isRetryable(String error, int detail) {
         return "network_error".equals(error) || "hal_unavailable".equals(error)
+                || "timeout".equals(error) || "submission_unknown".equals(error)
                 || ("http_error".equals(error)
                         && (detail == 408 || detail == 429 || (detail >= 500 && detail <= 599)));
     }
