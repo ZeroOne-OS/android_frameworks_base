@@ -1693,6 +1693,16 @@ final class InstallPackageHelper {
                     "Pixel Camera from Play Store is blocked on non-Google devices");
         }
 
+        // Sessions that did not name the package get here; createSession checked the others
+        if (PackageInstallerService.shouldBlockReVancedUpdate(parsedPackage.getPackageName(),
+                (installFlags & PackageManager.INSTALL_FROM_ADB) != 0)) {
+            Slog.i(TAG, "Blocking update of " + parsedPackage.getPackageName()
+                    + " while ReVanced is on");
+            throw new PrepareFailure(PackageManager.INSTALL_FAILED_ABORTED,
+                    parsedPackage.getPackageName() + " is patched by ReVanced: turn ReVanced"
+                            + " off in ZeroOne Hub to update it");
+        }
+
         // Block the install of apps using a lower target SDK version than required.
         // This helps improve security and privacy as malware can target older SDK versions
         // to avoid enforcement of new API behavior.

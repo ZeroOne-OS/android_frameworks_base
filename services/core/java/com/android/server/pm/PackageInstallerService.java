@@ -784,6 +784,32 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
                 || "com.android.vending".equals(initiatingPackageName);
     }
 
+    // ReVanced (vendor/revanced) bind-mounts a patched APK over these system apps. It only runs
+    // while the system copy is in use: an update from a store replaces it with the stock app.
+    private static final String PROP_REVANCED = "persist.sys.revan.mod";
+    private static final String[][] REVANCED_PATCHED_APKS = {
+        {"com.google.android.youtube", "/product/etc/rv/YTPatched.apk"},
+        {"com.google.android.apps.youtube.music", "/product/etc/rv/YTMusicPatched.apk"},
+    };
+
+    /**
+     * Whether an install of {@code packageName} is refused because ReVanced patches it. Holds
+     * while ReVanced is on in ZeroOne Hub (on unless {@link #PROP_REVANCED} is false); turning
+     * it off there lets updates through again. ADB installs are never refused.
+     */
+    static boolean shouldBlockReVancedUpdate(@Nullable String packageName, boolean fromAdb) {
+        if (packageName == null || fromAdb) {
+            return false;
+        }
+        for (String[] entry : REVANCED_PATCHED_APKS) {
+            if (entry[0].equals(packageName)) {
+                return SystemProperties.getBoolean(PROP_REVANCED, true)
+                        && new File(entry[1]).isFile();
+            }
+        }
+        return false;
+    }
+
     int createSessionInternal(SessionParams params, String installerPackageName,
             String installerAttributionTag, int callingUid, int userId)
             throws IOException {
@@ -848,6 +874,13 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
             Slog.i(TAG, "Blocking Play Store install of Pixel Camera on non-Google device");
             throw new SecurityException(
                     "Pixel Camera from Play Store is blocked on non-Google devices");
+        }
+
+        if (shouldBlockReVancedUpdate(params.appPackageName,
+                PackageManagerServiceUtils.isRootOrShell(callingUid))) {
+            Slog.i(TAG, "Blocking update of " + params.appPackageName + " while ReVanced is on");
+            throw new SecurityException(params.appPackageName
+                    + " is patched by ReVanced: turn ReVanced off in ZeroOne Hub to update it");
         }
 
         if (PackageManagerServiceUtils.isRootOrShell(callingUid)
