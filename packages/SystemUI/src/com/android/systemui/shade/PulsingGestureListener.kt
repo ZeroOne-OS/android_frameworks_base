@@ -26,6 +26,7 @@ import android.os.Vibrator
 import android.provider.Settings
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import com.android.systemui.Dumpable
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dock.DockManager
@@ -40,6 +41,7 @@ import com.android.systemui.tuner.TunerService
 import com.android.systemui.tuner.TunerService.Tunable
 import java.io.PrintWriter
 import javax.inject.Inject
+import kotlin.math.abs
 
 /**
  * If tap and/or double tap to wake is enabled, this gestureListener will wake the display on
@@ -105,16 +107,67 @@ constructor(
         dumpManager.registerDumpable(this)
     }
 
-    override fun onSingleTapUp(e: MotionEvent): Boolean {
-        return onSingleTapUp(e.x, e.y)
+    /*
+     * A tap on the dozing panel moves further between down and up than the regular touch slop
+     * (8 dp) allows: on onyx a pulsing notification often ignored taps because the
+     * GestureDetector took them for a scroll or the falsing tap classifier rejected them
+     * ("dY too big for a tap: 43.0 vs 25.0"), and only the power key woke the screen. Taps that
+     * reach the shade window while dozing are therefore measured here against a wider slop.
+     */
+    private val dozeTapSlop =
+        ViewConfiguration.get(context).scaledTouchSlop * DOZE_TAP_SLOP_SCALE
+    private var dozeDownX = 0f
+    private var dozeDownY = 0f
+    private var dozeDownTime = 0L
+    private var dozeTapCandidate = false
+
+    /**
+     * Receives every touch event that reaches the shade window while dozing (the same events the
+     * pulsing [GestureDetector] gets) and wakes the device on a single tap. A tap is one pointer,
+     * shorter than a long press, that stays within [dozeTapSlop] of where it went down.
+     */
+    fun onDozingTouchEvent(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                dozeDownX = e.x
+                dozeDownY = e.y
+                dozeDownTime = e.eventTime
+                dozeTapCandidate = true
+            }
+            MotionEvent.ACTION_MOVE ->
+                if (dozeTapCandidate && !isWithinDozeTapSlop(e)) dozeTapCandidate = false
+            MotionEvent.ACTION_POINTER_DOWN,
+            MotionEvent.ACTION_CANCEL -> dozeTapCandidate = false
+            MotionEvent.ACTION_UP -> {
+                if (
+                    dozeTapCandidate &&
+                        isWithinDozeTapSlop(e) &&
+                        e.eventTime - dozeDownTime < ViewConfiguration.getLongPressTimeout()
+                ) {
+                    handleSingleTap(e.x, e.y, checkFalseTap = false)
+                }
+                dozeTapCandidate = false
+            }
+        }
     }
 
-    fun onSingleTapUp(x: Float, y: Float): Boolean {
+    private fun isWithinDozeTapSlop(e: MotionEvent): Boolean =
+        abs(e.x - dozeDownX) < dozeTapSlop && abs(e.y - dozeDownY) < dozeTapSlop
+
+    override fun onSingleTapUp(e: MotionEvent): Boolean {
+        // The pulsing GestureDetector only runs while dozing, next to onDozingTouchEvent, which
+        // handles its taps with the doze slop.
+        return statusBarStateController.isDozing && singleTapEnabled
+    }
+
+    fun onSingleTapUp(x: Float, y: Float): Boolean = handleSingleTap(x, y, checkFalseTap = true)
+
+    private fun handleSingleTap(x: Float, y: Float, checkFalseTap: Boolean): Boolean {
         val isNotDocked = !dockManager.isDocked
         shadeLogger.logSingleTapUp(statusBarStateController.isDozing, singleTapEnabled, isNotDocked)
         if (statusBarStateController.isDozing && singleTapEnabled && isNotDocked) {
             val proximityIsNotNear = !falsingManager.isProximityNear
-            val isNotAFalseTap = !falsingManager.isFalseTap(LOW_PENALTY)
+            val isNotAFalseTap = !checkFalseTap || !falsingManager.isFalseTap(LOW_PENALTY)
             shadeLogger.logSingleTapUpFalsingState(proximityIsNotNear, isNotAFalseTap)
             if (proximityIsNotNear && isNotAFalseTap) {
                 shadeLogger.d("Single tap handled, requesting centralSurfaces.wakeUpIfDozing")
@@ -180,5 +233,11 @@ constructor(
         pw.println("doubleTapVibrate=$doubleTapVibrate")
         pw.println("isDocked=${dockManager.isDocked}")
         pw.println("isProxCovered=${falsingManager.isProximityNear}")
+        pw.println("dozeTapSlop=$dozeTapSlop")
+    }
+
+    private companion object {
+        /** The doze tap slop, as a multiple of the regular scaled touch slop (8 dp). */
+        const val DOZE_TAP_SLOP_SCALE = 3f
     }
 }

@@ -454,6 +454,7 @@ public class NotificationShadeWindowViewController implements Dumpable {
                 // otherwise lockscreen DT2S and AOD DT2W will conflict.
                 if (!SceneContainerFlag.isEnabled() && mStatusBarStateController.isDozing()) {
                     mPulsingWakeupGestureHandler.onTouchEvent(ev);
+                    mPulsingGestureListener.onDozingTouchEvent(ev);
                 }
 
                 if (!SceneContainerFlag.isEnabled()
