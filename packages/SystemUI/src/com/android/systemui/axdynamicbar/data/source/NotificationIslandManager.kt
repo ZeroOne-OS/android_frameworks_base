@@ -559,6 +559,8 @@ constructor(
                         _promotedOngoingEvents.value.filter { it.sbn.key != sbn.key }
                 }
                 if (isPersistentOrForeground) return
+                if (sbn.notification?.fullScreenIntent != null) return
+                if (isCallStyle || category == Notification.CATEGORY_CALL) return
                 if (isLowPriorityOrSilent) return
                 if (!settings.isNotificationEventsActive()) return
                 if (category == Notification.CATEGORY_TRANSPORT ||

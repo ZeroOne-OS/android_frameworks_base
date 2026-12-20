@@ -175,10 +175,12 @@ class PeekAxDynamicBarSuppressor(
         }
 
         // Never swallow full-screen alerts (e.g. alarms/emergencies), ongoing foreground alerts,
-        // group summaries, active media player updates, or transport/service/system categories
-        // that NotificationIslandManager ignores.
+        // active media player updates, or transport/service/system categories that
+        // NotificationIslandManager ignores.
+        // Note: Do NOT exempt FLAG_GROUP_SUMMARY here — if the group summary is allowed to peek,
+        // HeadsUpCoordinator transfers its heads-up to a child notification, overriding child
+        // suppression and causing duplicate Dynamic Island + AOSP heads-up popups on grouped apps.
         if (hasFsi || isPersistentOrForeground) return false
-        if ((notifFlags and Notification.FLAG_GROUP_SUMMARY) != 0) return false
         val category = notification.category
         if (category == CATEGORY_TRANSPORT ||
             category == CATEGORY_SERVICE ||
