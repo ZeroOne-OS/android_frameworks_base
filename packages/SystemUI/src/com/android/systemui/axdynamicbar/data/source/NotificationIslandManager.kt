@@ -664,19 +664,21 @@ constructor(
                 var latestMessageText: String? = null
                 var isConversation = false
                 var isGroupConversation = false
-                var conversationTitle: String? = null
+                var conversationTitle: String? =
+                    notif?.extras
+                        ?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+                        ?.toString()
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
                 if (
                     notif != null &&
                         isMessagingStyle &&
                         notif.extras != null
                 ) {
                     isConversation = true
-                    isGroupConversation = notif.extras.getBoolean(
+                    val rawIsGroup = notif.extras.getBoolean(
                         Notification.EXTRA_IS_GROUP_CONVERSATION, false
                     )
-                    conversationTitle = notif.extras.getCharSequence(
-                        Notification.EXTRA_CONVERSATION_TITLE
-                    )?.toString()?.takeIf { it.isNotEmpty() }
                     val messagesArray =
                         notif.extras.getParcelableArray(
                             Notification.EXTRA_MESSAGES,
@@ -689,8 +691,9 @@ constructor(
                             )
                         val lastMessage = messages.maxByOrNull { it.timestamp }
                         val sender = lastMessage?.senderPerson
-                        senderName = sender?.name?.toString()
-                        latestMessageText = lastMessage?.text?.toString()
+                        senderName = sender?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        latestMessageText =
+                            lastMessage?.text?.toString()?.takeIf { it.isNotBlank() }
                         senderIcon =
                             try {
                                 sender?.icon?.loadDrawable(context)
@@ -698,6 +701,28 @@ constructor(
                                 null
                             }
                     }
+
+                    // Fallback for chat apps that encode the group name in EXTRA_TITLE
+                    // (e.g. "GroupName: Sender" or "GroupName") without EXTRA_CONVERSATION_TITLE.
+                    if (conversationTitle == null && !title.isNullOrBlank() && senderName != null) {
+                        val trimmedTitle = title.trim()
+                        val colonSuffix = ": $senderName"
+                        val dotSuffix = " · $senderName"
+                        conversationTitle = when {
+                            trimmedTitle.endsWith(colonSuffix) ->
+                                trimmedTitle.removeSuffix(colonSuffix).trim().takeIf { it.isNotEmpty() }
+                            trimmedTitle.endsWith(dotSuffix) ->
+                                trimmedTitle.removeSuffix(dotSuffix).trim().takeIf { it.isNotEmpty() }
+                            rawIsGroup && !trimmedTitle.equals(senderName, ignoreCase = true) ->
+                                trimmedTitle
+                            else -> null
+                        }
+                    }
+
+                    val hasDistinctGroupTitle =
+                        conversationTitle != null &&
+                            (senderName == null || !conversationTitle.equals(senderName, ignoreCase = true))
+                    isGroupConversation = rawIsGroup || hasDistinctGroupTitle
 
                     if (senderIcon == null) {
                         senderIcon =
@@ -721,6 +746,8 @@ constructor(
                                 null
                             }
                     }
+                } else if (conversationTitle != null && !conversationTitle.equals(title?.trim(), ignoreCase = true)) {
+                    isGroupConversation = true
                 }
 
                 val notificationImage = extractNotificationImage(extras, sbn)

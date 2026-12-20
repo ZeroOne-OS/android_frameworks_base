@@ -119,25 +119,47 @@ internal fun NotificationExpanded(
         ) {
             NotifExpandedAvatar(event, SizeCompactIcon)
 
+            val groupTitle = resolveGroupTitle(event)
+            val senderName = event.senderName?.takeIf { it.isNotBlank() }
+
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(SpaceXxs),
             ) {
-                if (event.isConversation && event.senderName != null) {
-                    val subtitle = if (event.isGroupConversation && event.conversationTitle != null)
-                        "${event.appName} · ${event.conversationTitle}"
-                    else
-                        "${event.appName} · ${event.senderName}"
+                if (groupTitle != null) {
+                    val subtitle =
+                        if (senderName != null && event.appName.isNotEmpty())
+                            "${event.appName} · $senderName"
+                        else if (event.appName.isNotEmpty())
+                            event.appName
+                        else
+                            senderName ?: ""
+                    if (subtitle.isNotEmpty()) {
+                        Text(
+                            subtitle,
+                            color = SubtleGray,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
-                        subtitle,
+                        groupTitle,
+                        color = OnCardText,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else if (event.isConversation && senderName != null) {
+                    Text(
+                        "${event.appName} · $senderName",
                         color = SubtleGray,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        if (event.isGroupConversation) event.senderName
-                        else event.title ?: event.senderName,
+                        event.title ?: senderName,
                         color = OnCardText,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,

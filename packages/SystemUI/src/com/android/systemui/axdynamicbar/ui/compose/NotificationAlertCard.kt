@@ -73,8 +73,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -216,11 +220,17 @@ fun NotificationAlertCard(
     } ?: false
     val title = notification.title
     val body = notification.text
-    val redundantGroupTitle = notification.senderName != null && (
-        title == notification.senderName ||
-            (notification.conversationTitle != null &&
-                title == "${notification.conversationTitle}: ${notification.senderName}")
-        )
+    val groupTitle = resolveGroupTitle(notification)
+    val redundantGroupTitle =
+        (groupTitle != null && (
+            title == groupTitle ||
+                (notification.senderName != null && (
+                    title == notification.senderName ||
+                        title == "$groupTitle: ${notification.senderName}" ||
+                        title == "$groupTitle · ${notification.senderName}"
+                    ))
+            )) ||
+            (notification.senderName != null && title == notification.senderName)
     val hasTitleAndBody = title != null && !redundantGroupTitle && !body.isNullOrEmpty()
     val buttonCount = notification.actions.size + if (notification.replyAction != null) 1 else 0
     val hasExtraActions = buttonCount > MAX_COLLAPSED_ACTIONS
@@ -597,11 +607,22 @@ private fun ContentScope.CompactScene(
                     modifier = Modifier.element(AlertCardElements.AppIcon),
                 )
             }
+            val groupTitle = resolveGroupTitle(notification)
+            val senderName = notification.senderName?.takeIf { it.isNotBlank() }
             if (isTicker) {
-                val label = notification.senderName
+                val label = groupTitle
+                    ?: senderName
                     ?: notification.title
                     ?: notification.appName
-                val preview = notification.text ?: notification.title ?: ""
+                val rawPreview =
+                    if (groupTitle != null) notification.text ?: ""
+                    else notification.text ?: notification.title ?: ""
+                val preview =
+                    if (groupTitle != null && senderName != null) {
+                        formatGroupPreviewText(senderName, rawPreview)
+                    } else {
+                        rawPreview
+                    }
                 Row(
                     modifier = Modifier
                         .element(AlertCardElements.CompactLabel)
@@ -635,7 +656,8 @@ private fun ContentScope.CompactScene(
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
-                    val label = notification.senderName
+                    val label = groupTitle
+                        ?: senderName
                         ?: notification.title
                         ?: notification.appName
                     Text(
@@ -646,10 +668,28 @@ private fun ContentScope.CompactScene(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val preview = notification.text ?: notification.title ?: ""
-                    if (preview.isNotEmpty() && preview != label) {
+                    val rawPreview =
+                        if (groupTitle != null) notification.text ?: ""
+                        else notification.text ?: notification.title ?: ""
+                    if (groupTitle != null && senderName != null) {
+                        val styledPreview =
+                            buildGroupMessageLine(
+                                senderName = senderName,
+                                body = rawPreview,
+                                senderColor = OnCardText.copy(alpha = 0.92f),
+                                bodyColor = SubtleGray,
+                            )
+                        if (styledPreview.isNotEmpty()) {
+                            Text(
+                                styledPreview,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else if (rawPreview.isNotEmpty() && rawPreview != label) {
                         Text(
-                            preview,
+                            rawPreview,
                             color = SubtleGray,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
@@ -706,12 +746,10 @@ private fun ContentScope.CardScene(
             color = Color.Transparent,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            val appTag =
-                if (notification.isGroupConversation && notification.conversationTitle != null) {
-                    "${notification.appName} · ${notification.conversationTitle}"
-                } else {
-                    notification.appName
-                }
+            val groupTitle = resolveGroupTitle(notification)
+            val senderName = notification.senderName?.takeIf { it.isNotBlank() }
+            val headerTitle = groupTitle ?: senderName ?: notification.title ?: notification.appName
+            val appTag = notification.appName
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.Top,
@@ -737,9 +775,8 @@ private fun ContentScope.CardScene(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        val sender = notification.senderName ?: notification.title ?: notification.appName
                         Text(
-                            sender,
+                            headerTitle,
                             color = ObsidianOnCard,
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -747,7 +784,7 @@ private fun ContentScope.CardScene(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).element(AlertCardElements.SenderName),
                         )
-                        if (showAppName && appTag.isNotEmpty() && appTag != sender) {
+                        if (showAppName && appTag.isNotEmpty() && appTag != headerTitle) {
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 appTag,
@@ -760,46 +797,50 @@ private fun ContentScope.CardScene(
                         }
                     }
 
-                    if (expanded) {
-                        if (hasTitleAndBody) {
-                            Text(
-                                title!!,
-                                color = ObsidianOnCard.copy(alpha = 0.92f),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                    val bodyMaxLines = if (expanded) 5 else 2
+                    if (groupTitle != null && senderName != null) {
+                        val styledMessage =
+                            buildGroupMessageLine(
+                                senderName = senderName,
+                                body = body ?: "",
+                                senderColor = ObsidianOnCard.copy(alpha = 0.96f),
+                                bodyColor = ObsidianOnCard.copy(alpha = 0.84f),
                             )
+                        if (styledMessage.isNotEmpty()) {
                             Text(
-                                body!!,
-                                color = ObsidianOnCard.copy(alpha = 0.84f),
+                                styledMessage,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
-                                maxLines = 5,
+                                maxLines = bodyMaxLines,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        } else {
-                            val preview = body ?: title ?: ""
-                            if (preview.isNotEmpty()) {
-                                Text(
-                                    preview,
-                                    color = ObsidianOnCard.copy(alpha = 0.84f),
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                    maxLines = 5,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
                         }
+                    } else if (expanded && hasTitleAndBody) {
+                        Text(
+                            title!!,
+                            color = ObsidianOnCard.copy(alpha = 0.92f),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            body!!,
+                            color = ObsidianOnCard.copy(alpha = 0.84f),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            maxLines = bodyMaxLines,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     } else {
                         val preview = body ?: title ?: ""
-                        if (preview.isNotEmpty()) {
+                        if (preview.isNotEmpty() && preview != headerTitle) {
                             Text(
                                 preview,
                                 color = ObsidianOnCard.copy(alpha = 0.84f),
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
-                                maxLines = 2,
+                                maxLines = bodyMaxLines,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -1183,6 +1224,46 @@ private fun ReplyField(
                     tint = ObsidianOnAccent,
                     modifier = Modifier.size(15.dp),
                 )
+            }
+        }
+    }
+}
+
+internal fun resolveGroupTitle(notification: IslandEvent.Notification): String? {
+    val convTitle = notification.conversationTitle?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val sender = notification.senderName?.trim()?.takeIf { it.isNotEmpty() }
+    if (sender != null && convTitle.equals(sender, ignoreCase = true)) {
+        return null
+    }
+    return if (notification.isGroupConversation || sender != null) convTitle else null
+}
+
+private fun formatGroupPreviewText(senderName: String, body: String): String {
+    val cleanBody = body.trim()
+    if (cleanBody.isEmpty()) return senderName
+    if (cleanBody.startsWith("$senderName:", ignoreCase = true)) return cleanBody
+    return "$senderName: $cleanBody"
+}
+
+private fun buildGroupMessageLine(
+    senderName: String,
+    body: String,
+    senderColor: Color,
+    bodyColor: Color,
+): AnnotatedString {
+    val cleanBody = body.trim()
+    val hasSenderPrefix = cleanBody.startsWith("$senderName:", ignoreCase = true)
+    val strippedBody =
+        if (hasSenderPrefix) cleanBody.substring(senderName.length + 1).trimStart()
+        else cleanBody
+    return buildAnnotatedString {
+        withStyle(SpanStyle(color = senderColor, fontWeight = FontWeight.SemiBold)) {
+            append(senderName)
+            if (strippedBody.isNotEmpty()) append(": ")
+        }
+        if (strippedBody.isNotEmpty()) {
+            withStyle(SpanStyle(color = bodyColor)) {
+                append(strippedBody)
             }
         }
     }
