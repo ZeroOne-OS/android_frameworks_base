@@ -65,6 +65,14 @@ final class VibrationScaler {
      * @return one of ExternalVibrationScale.ScaleLevel.SCALE_*
      */
     public int getScaleLevel(int usageHint) {
+        int customPct = mVibrationSettings.getCustomStrengthPercent(usageHint);
+        if (customPct > 0) {
+            if (customPct <= 35) return SCALE_VERY_LOW;
+            if (customPct <= 70) return SCALE_LOW;
+            if (customPct <= 110) return SCALE_NONE;
+            if (customPct <= 130) return SCALE_HIGH;
+            return SCALE_VERY_HIGH;
+        }
         int defaultIntensity = mVibrationSettings.getDefaultIntensity(usageHint);
         int currentIntensity = mVibrationSettings.getCurrentIntensity(usageHint);
         if (currentIntensity == Vibrator.VIBRATION_INTENSITY_OFF) {
@@ -92,6 +100,10 @@ final class VibrationScaler {
      * @return The scale factor.
      */
     public float getScaleFactor(int usageHint, boolean isExternalVibration) {
+        int customPct = mVibrationSettings.getCustomStrengthPercent(usageHint);
+        if (customPct > 0) {
+            return Math.max(0.05f, Math.min(1.50f, customPct / 100f));
+        }
         int currentIntensity = mVibrationSettings.getCurrentIntensity(usageHint);
         if (currentIntensity == Vibrator.VIBRATION_INTENSITY_OFF) {
             // Bypassing user settings, or it has changed between checking and scaling. Use default.
@@ -265,6 +277,12 @@ final class VibrationScaler {
     }
 
     private int getEffectStrength(int usageHint) {
+        int customPct = mVibrationSettings.getCustomStrengthPercent(usageHint);
+        if (customPct > 0) {
+            if (customPct <= 55) return VibrationEffect.EFFECT_STRENGTH_LIGHT;
+            if (customPct <= 115) return VibrationEffect.EFFECT_STRENGTH_MEDIUM;
+            return VibrationEffect.EFFECT_STRENGTH_STRONG;
+        }
         int currentIntensity = mVibrationSettings.getCurrentIntensity(usageHint);
         if (currentIntensity == Vibrator.VIBRATION_INTENSITY_OFF) {
             // Bypassing user settings, or it has changed between checking and scaling. Use default.

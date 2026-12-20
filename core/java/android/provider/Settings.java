@@ -7499,6 +7499,54 @@ public final class Settings {
                 "zeroone_reverse_charging_enabled";
 
         /**
+         * Custom touch & UI haptic strength percentage (-1 = stock default, 0 = off, 1..150 = %).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_HAPTIC_TOUCH_STRENGTH =
+                "zeroone_haptic_touch_strength";
+
+        /**
+         * Custom keyboard haptic strength percentage (-1 = stock default, 0 = off, 1..150 = %).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_HAPTIC_KEYBOARD_STRENGTH =
+                "zeroone_haptic_keyboard_strength";
+
+        /**
+         * Custom notification vibration strength percentage (-1 = stock default, 0 = off, 1..150 = %).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_HAPTIC_NOTIFICATION_STRENGTH =
+                "zeroone_haptic_notification_strength";
+
+        /**
+         * Custom ringtone vibration strength percentage (-1 = stock default, 0 = off, 1..150 = %).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_HAPTIC_RING_STRENGTH =
+                "zeroone_haptic_ring_strength";
+
+        /**
+         * Custom alarm vibration strength percentage (-1 = stock default, 0 = off, 1..150 = %).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_HAPTIC_ALARM_STRENGTH =
+                "zeroone_haptic_alarm_strength";
+
+        /**
+         * Custom media & gaming haptic strength percentage (-1 = stock default, 0 = off, 1..150 = %).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_HAPTIC_MEDIA_STRENGTH =
+                "zeroone_haptic_media_strength";
+
+        /**
          * Whether media controls are shown in the dynamic island.
          * @hide
          */

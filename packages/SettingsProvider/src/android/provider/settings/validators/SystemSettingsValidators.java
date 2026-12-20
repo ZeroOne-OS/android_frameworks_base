@@ -332,5 +332,17 @@ public class SystemSettingsValidators {
         VALIDATORS.put(System.VOLUME_BLUR_OPACITY,
                 new InclusiveIntegerRangeValidator(-1, 100));
         VALIDATORS.put(System.ZEROONE_REVERSE_CHARGING_ENABLED, BOOLEAN_VALIDATOR);
+        VALIDATORS.put(System.ZEROONE_HAPTIC_TOUCH_STRENGTH,
+                new InclusiveIntegerRangeValidator(-1, 150));
+        VALIDATORS.put(System.ZEROONE_HAPTIC_KEYBOARD_STRENGTH,
+                new InclusiveIntegerRangeValidator(-1, 150));
+        VALIDATORS.put(System.ZEROONE_HAPTIC_NOTIFICATION_STRENGTH,
+                new InclusiveIntegerRangeValidator(-1, 150));
+        VALIDATORS.put(System.ZEROONE_HAPTIC_RING_STRENGTH,
+                new InclusiveIntegerRangeValidator(-1, 150));
+        VALIDATORS.put(System.ZEROONE_HAPTIC_ALARM_STRENGTH,
+                new InclusiveIntegerRangeValidator(-1, 150));
+        VALIDATORS.put(System.ZEROONE_HAPTIC_MEDIA_STRENGTH,
+                new InclusiveIntegerRangeValidator(-1, 150));
     }
 }

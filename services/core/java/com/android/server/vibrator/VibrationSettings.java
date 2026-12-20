@@ -194,6 +194,8 @@ final class VibrationSettings {
     @GuardedBy("mLock")
     private SparseIntArray mCurrentVibrationIntensities = new SparseIntArray();
     @GuardedBy("mLock")
+    private SparseIntArray mCustomStrengthPercents = new SparseIntArray();
+    @GuardedBy("mLock")
     private boolean mBatterySaverMode;
     @GuardedBy("mLock")
     private boolean mVibrateOn;
@@ -291,6 +293,18 @@ final class VibrationSettings {
                 Settings.System.getUriFor(Settings.System.KEYBOARD_VIBRATION_ENABLED));
         registerSettingsObserver(
                 Settings.System.getUriFor(Settings.System.KEYBOARD_VIBRATION_INTENSITY));
+        registerSettingsObserver(
+                Settings.System.getUriFor(Settings.System.ZEROONE_HAPTIC_TOUCH_STRENGTH));
+        registerSettingsObserver(
+                Settings.System.getUriFor(Settings.System.ZEROONE_HAPTIC_KEYBOARD_STRENGTH));
+        registerSettingsObserver(
+                Settings.System.getUriFor(Settings.System.ZEROONE_HAPTIC_NOTIFICATION_STRENGTH));
+        registerSettingsObserver(
+                Settings.System.getUriFor(Settings.System.ZEROONE_HAPTIC_RING_STRENGTH));
+        registerSettingsObserver(
+                Settings.System.getUriFor(Settings.System.ZEROONE_HAPTIC_ALARM_STRENGTH));
+        registerSettingsObserver(
+                Settings.System.getUriFor(Settings.System.ZEROONE_HAPTIC_MEDIA_STRENGTH));
 
         if (mVibrationConfig.ignoreVibrationsOnWirelessCharger()) {
             Intent batteryStatus = mContext.registerReceiver(
@@ -357,6 +371,19 @@ final class VibrationSettings {
         int defaultIntensity = getDefaultIntensity(usageHint);
         synchronized (mLock) {
             return mCurrentVibrationIntensities.get(usageHint, defaultIntensity);
+        }
+    }
+
+    /**
+     * Returns the user's granular custom strength percentage for the given usage, or {@code -1}
+     * when untouched (stock intensity tier scaling applies).
+     *
+     * @param usageHint one of VibrationAttributes.USAGE_*
+     * @return {@code -1} for default, {@code 0} for muted, or {@code 1..150} for custom %.
+     */
+    public int getCustomStrengthPercent(@VibrationAttributes.Usage int usageHint) {
+        synchronized (mLock) {
+            return mCustomStrengthPercents.get(usageHint, -1);
         }
     }
 
@@ -520,6 +547,9 @@ final class VibrationSettings {
         }
 
         // Apply individual user setting based on usage.
+        if (usage != USAGE_ACCESSIBILITY && getCustomStrengthPercent(usage) == 0) {
+            return false;
+        }
         return getCurrentIntensity(usage) != Vibrator.VIBRATION_INTENSITY_OFF;
     }
 
@@ -613,6 +643,51 @@ final class VibrationSettings {
 
             // A11y is not disabled by any haptic feedback setting.
             mCurrentVibrationIntensities.put(USAGE_ACCESSIBILITY, positiveHapticFeedbackIntensity);
+
+            int touchPct = clampCustomStrength(loadSystemSetting(
+                    Settings.System.ZEROONE_HAPTIC_TOUCH_STRENGTH, -1, userHandle));
+            int keyboardPct = clampCustomStrength(loadSystemSetting(
+                    Settings.System.ZEROONE_HAPTIC_KEYBOARD_STRENGTH, -1, userHandle));
+            int notifPct = clampCustomStrength(loadSystemSetting(
+                    Settings.System.ZEROONE_HAPTIC_NOTIFICATION_STRENGTH, -1, userHandle));
+            int ringPct = clampCustomStrength(loadSystemSetting(
+                    Settings.System.ZEROONE_HAPTIC_RING_STRENGTH, -1, userHandle));
+            int alarmPct = clampCustomStrength(loadSystemSetting(
+                    Settings.System.ZEROONE_HAPTIC_ALARM_STRENGTH, -1, userHandle));
+            int mediaPct = clampCustomStrength(loadSystemSetting(
+                    Settings.System.ZEROONE_HAPTIC_MEDIA_STRENGTH, -1, userHandle));
+
+            mCustomStrengthPercents.clear();
+            putCustomStrengthIfSet(USAGE_TOUCH, touchPct);
+            putCustomStrengthIfSet(USAGE_HARDWARE_FEEDBACK, touchPct);
+            putCustomStrengthIfSet(USAGE_PHYSICAL_EMULATION, touchPct);
+            putCustomStrengthIfSet(USAGE_GESTURE_INPUT, touchPct);
+            if (touchPct > 0) {
+                putCustomStrengthIfSet(USAGE_ACCESSIBILITY, touchPct);
+            }
+            putCustomStrengthIfSet(USAGE_IME_FEEDBACK, keyboardPct);
+            putCustomStrengthIfSet(USAGE_NOTIFICATION, notifPct);
+            if (notifPct > 0) {
+                putCustomStrengthIfSet(USAGE_COMMUNICATION_REQUEST, notifPct);
+            }
+            putCustomStrengthIfSet(USAGE_RINGTONE, ringPct);
+            putCustomStrengthIfSet(USAGE_ALARM, alarmPct);
+            putCustomStrengthIfSet(USAGE_MEDIA, mediaPct);
+            putCustomStrengthIfSet(USAGE_UNKNOWN, mediaPct);
+        }
+    }
+
+    private static int clampCustomStrength(int raw) {
+        if (raw < 0) {
+            return -1;
+        }
+        return Math.min(raw, 150);
+    }
+
+    @GuardedBy("mLock")
+    private void putCustomStrengthIfSet(@VibrationAttributes.Usage int usage, int pct) {
+        if (pct >= 0) {
+            mCustomStrengthPercents.put(usage, pct);
         }
     }
 
@@ -676,9 +751,12 @@ final class VibrationSettings {
             for (int i = 0; i < mCurrentVibrationIntensities.size(); i++) {
                 int usage = mCurrentVibrationIntensities.keyAt(i);
                 int intensity = mCurrentVibrationIntensities.valueAt(i);
+                int customPct = mCustomStrengthPercents.get(usage, -1);
+                String customSuffix = customPct >= 0 ? (", custom: " + customPct + "%") : "";
                 pw.println(VibrationAttributes.usageToString(usage) + " = "
                         + intensityToString(intensity)
-                        + ", default: " + intensityToString(getDefaultIntensity(usage)));
+                        + ", default: " + intensityToString(getDefaultIntensity(usage))
+                        + customSuffix);
             }
             pw.decreaseIndent();
 
