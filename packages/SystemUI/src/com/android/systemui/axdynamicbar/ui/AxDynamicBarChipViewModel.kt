@@ -150,8 +150,15 @@ constructor(
                 interactor.uiState,
                 interactor.settings.isEnabled,
                 interactor.settings.disabledEventTypes,
-            ) { state, _, _ ->
-                if (!interactor.settings.isNotificationEventsActive()) {
+                interactor.settings.isDynamicIslandCallsActive,
+                interactor.isOnKeyguard,
+            ) { state, isMainEnabled, _, islandHasCalls, onKeyguard ->
+                val axBarOwnsCall =
+                    isMainEnabled &&
+                        interactor.settings.isNotificationEventsActive() &&
+                        interactor.settings.isCallEventsActive() &&
+                        (onKeyguard || !islandHasCalls)
+                if (!axBarOwnsCall) {
                     null
                 } else {
                     state.events
@@ -165,7 +172,9 @@ constructor(
                     if (incomingCallId != null) {
                         interactor.dismissNotificationAlert()
                         if (interactor.isOnKeyguard.value) {
-                            keyguardExpansion.expand()
+                            if (interactor.settings.isKeyguardEnabled.value) {
+                                keyguardExpansion.expand()
+                            }
                         } else {
                             statusBarExpansion.expand()
                         }

@@ -379,7 +379,7 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
         notifVisible.targetState = showNotif
     }
 
-    LaunchedEffect(chipState) {
+    LaunchedEffect(chipState, isExpanded) {
         val filtered = chipState?.allEvents?.filter { it !is IslandEvent.AospChip }
         if (filtered.isNullOrEmpty() && isExpanded) {
             viewModel.statusBarExpansion.collapse()

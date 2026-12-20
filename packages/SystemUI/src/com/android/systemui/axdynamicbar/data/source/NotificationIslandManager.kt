@@ -1061,11 +1061,20 @@ constructor(
         }
 
     private fun handleCallNotification(sbn: StatusBarNotification, extras: Bundle) {
-        val callerName = extras.getText("android.title")
+        val callPerson =
+            try {
+                extras.getParcelable(Notification.EXTRA_CALL_PERSON, Person::class.java)
+            } catch (_: Exception) {
+                null
+            }
+        val callerName =
+            extras.getText("android.title")?.takeIf { it.isNotBlank() }
+                ?: callPerson?.name?.toString()?.takeIf { it.isNotBlank() }
         val number = extras.getText("android.text")
         val callerPhoto =
             try {
                 sbn.notification?.getLargeIcon()?.loadDrawable(context)
+                    ?: callPerson?.icon?.loadDrawable(context)
             } catch (_: Exception) {
                 null
             }
@@ -1079,6 +1088,7 @@ constructor(
                     a.title?.let { IslandEvent.NotificationAction(label = it, action = a) }
                 }
 
+        val controls = callControls(extras, allActions)
         val androidCallType = extras.getInt(
             Notification.EXTRA_CALL_TYPE,
             Notification.CallStyle.CALL_TYPE_UNKNOWN,
@@ -1120,7 +1130,7 @@ constructor(
                 callStartTimeMs = callStart,
                 actions = actions,
                 connected = connected,
-                controls = callControls(extras, allActions),
+                controls = controls,
             )
 
         val current = _callEvents.value.toMutableList()
@@ -1510,7 +1520,7 @@ constructor(
     }
 
     private fun isOngoingCallAllowed(): Boolean {
-        return "call" !in disabledTypes || settings.isDynamicIslandCallsActive.value
+        return settings.isCallEventsActive()
     }
 
     private fun contentSignature(sbn: StatusBarNotification, extras: Bundle): Long {

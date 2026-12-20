@@ -126,11 +126,45 @@ class PeekDisabledSuppressor(
 
 class PeekAxDynamicBarSuppressor(
     private val settings: AxDynamicBarSettings,
-) : VisualInterruptionCondition(
+) : VisualInterruptionFilter(
     types = setOf(PEEK),
     reason = "suppressed by AxDynamicBar"
 ) {
-    override fun shouldSuppress(): Boolean = settings.isNotificationEventsActive()
+    override fun shouldSuppress(entry: NotificationEntry): Boolean {
+        if (!settings.isNotificationEventsActive()) return false
+
+        val sbn = entry.sbn
+        // Never suppress AOSP heads-up for apps excluded from Dynamic Island.
+        if (settings.isPackageExcluded(sbn.packageName)) return false
+
+        val notification = sbn.notification
+        val extras = notification.extras
+        val isCallStyle =
+            extras != null &&
+                (extras.containsKey(Notification.EXTRA_ANSWER_INTENT) ||
+                    extras.containsKey(Notification.EXTRA_DECLINE_INTENT) ||
+                    extras.containsKey(Notification.EXTRA_HANG_UP_INTENT))
+        val isCallCategory = notification.category == CATEGORY_CALL
+        val hasFsi = notification.fullScreenIntent != null
+        val notifFlags = notification.flags
+        val isPersistentOrForeground =
+            sbn.isOngoing ||
+                (notifFlags and Notification.FLAG_FOREGROUND_SERVICE) != 0 ||
+                (notifFlags and Notification.FLAG_NO_CLEAR) != 0
+
+        if (isCallStyle || isCallCategory) {
+            // Only let Dynamic Island replace the AOSP incoming-call HUN for CallStyle
+            // notifications when the island call card is actually active; non-CallStyle
+            // legacy call apps and disabled call islands keep the AOSP HUN.
+            return isCallStyle && settings.isCallEventsActive()
+        }
+
+        // Never swallow full-screen alerts (e.g. alarms/emergencies) or ongoing foreground
+        // alerts that NotificationIslandManager ignores as non-popup persistent items.
+        if (hasFsi || isPersistentOrForeground) return false
+
+        return true
+    }
 }
 
 class PulseDisabledSuppressor(

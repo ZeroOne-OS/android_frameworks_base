@@ -348,6 +348,10 @@ class AxDynamicBarSettings @Inject constructor(
         (_isEnabled.value || _isDynamicIslandEnabled.value) &&
             "notification" !in _disabledEventTypes.value
 
+    fun isCallEventsActive(): Boolean =
+        (_isEnabled.value && "call" !in _disabledEventTypes.value) ||
+            _isDynamicIslandCallsActive.value
+
     fun isKeyguardBiometricUnlockEventsActive(): Boolean =
         _isEnabled.value && _isKeyguardEnabled.value &&
             "biometric_unlock" !in _disabledEventTypes.value
