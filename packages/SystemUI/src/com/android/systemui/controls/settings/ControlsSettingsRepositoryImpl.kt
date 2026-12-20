@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -50,11 +51,24 @@ constructor(
     private val secureSettings: SecureSettings
 ) : ControlsSettingsRepository {
 
-    override val canShowControlsInLockscreen =
-        makeFlowForSetting(Settings.Secure.LOCKSCREEN_SHOW_CONTROLS)
-
     override val allowActionOnTrivialControlsInLockscreen =
         makeFlowForSetting(Settings.Secure.LOCKSCREEN_ALLOW_TRIVIAL_CONTROLS)
+
+    /**
+     * Controls may show on the lock screen when "Show device controls" is set, or when the user
+     * turned on "Use device controls without unlocking". With the customizable lock screen,
+     * Settings hides the first switch and only keeps it in step with the lock screen shortcut,
+     * so the second switch alone used to do nothing: the controls tile still asked to unlock.
+     * Controls that need authentication still go through the bouncer either way.
+     */
+    override val canShowControlsInLockscreen: StateFlow<Boolean> =
+        combine(
+                makeFlowForSetting(Settings.Secure.LOCKSCREEN_SHOW_CONTROLS),
+                allowActionOnTrivialControlsInLockscreen,
+            ) { showControls, allowTrivial ->
+                showControls || allowTrivial
+            }
+            .stateIn(scope, started = SharingStarted.Eagerly, initialValue = false)
 
     private fun makeFlowForSetting(setting: String): StateFlow<Boolean> {
         return userRepository.selectedUserInfo
