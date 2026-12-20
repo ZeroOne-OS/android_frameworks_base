@@ -20,6 +20,7 @@ import android.app.Notification;
 import android.os.PowerManager;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 
 import com.android.systemui.DejankUtils;
@@ -84,6 +85,12 @@ public final class NotificationClicker implements View.OnClickListener {
             mLogger.logGutsExposed(row.getLoggingKey());
             return;
         }
+
+        // ZeroOne: a click when the tap opens the notification. The row turns its own view
+        // haptics off (its controller plays the long-press one), so this one ignores that view
+        // setting; the system Touch feedback setting still applies.
+        row.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY,
+                HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
 
         // Mark notification for one frame.
         row.setJustClicked(true);

@@ -57,6 +57,7 @@ import android.util.FloatProperty;
 import android.util.IndentingPrintWriter;
 import android.util.Log;
 import android.util.MathUtils;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -383,6 +384,12 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     private final OnClickListener mExpandClickListener = new OnClickListener() {
         @Override
         public void onClick(View v) {
+            // ZeroOne: a light tick when the expand button or header is tapped. Calls that pass
+            // the row itself (accessibility actions, expandNotification()) stay silent.
+            if (v != null && v != ExpandableNotificationRow.this) {
+                v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK,
+                        HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            }
             toggleExpansionState(v, /* shouldLogExpandClickMetric = */true);
         }
     };
