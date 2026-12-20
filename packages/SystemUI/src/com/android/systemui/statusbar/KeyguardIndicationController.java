@@ -77,6 +77,7 @@ import android.os.UserManager;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.text.format.Formatter;
+import android.util.Log;
 import android.util.Pair;
 import android.view.View;
 import android.view.ViewGroup;
@@ -245,8 +246,10 @@ public class KeyguardIndicationController {
     private Pair<String, BiometricSourceType> mBiometricErrorMessageToShowOnScreenOn;
     private Set<Integer> mCoExFaceAcquisitionMsgIdsToShow;
     private final FaceHelpMessageDeferral mFaceAcquiredMessageDeferral;
-    private int mChargingCurrent;
-    private double mChargingVoltage;
+    // Live battery current (mA) and voltage (mV). BatteryStatus.maxCharging* is the charger's
+    // advertised rating, which stays fixed and does not match what the battery takes.
+    private int mChargingCurrentMa;
+    private int mChargingVoltageMv;
     private int mTemperature;
     private int mCurrentDivider;
     private boolean mHasDashCharger;
@@ -721,6 +724,35 @@ public class KeyguardIndicationController {
                 }
             });
         });
+    }
+
+    /**
+     * Reads the current the battery takes now (BATTERY_PROPERTY_CURRENT_NOW, microamperes) and
+     * the battery voltage of the last ACTION_BATTERY_CHANGED (millivolts). The sign of the
+     * current differs between fuel gauges, so only its size is shown.
+     */
+    private void readLiveChargingInfo() {
+        int currentMa = 0;
+        int voltageMv = 0;
+        try {
+            BatteryManager batteryManager = mContext.getSystemService(BatteryManager.class);
+            if (batteryManager != null) {
+                int currentUa = batteryManager.getIntProperty(
+                        BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+                if (currentUa != Integer.MIN_VALUE) {
+                    currentMa = Math.abs(currentUa) / 1000;
+                }
+            }
+            Intent battery = mContext.registerReceiver(null,
+                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery != null) {
+                voltageMv = battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Cannot read the live charging current and voltage", e);
+        }
+        mChargingCurrentMa = currentMa;
+        mChargingVoltageMv = voltageMv;
     }
 
     private void updateLockScreenBatteryMsg(boolean animate) {
@@ -1420,16 +1452,16 @@ public class KeyguardIndicationController {
                 Settings.System.LOCKSCREEN_BATTERY_INFO, 1, UserHandle.USER_CURRENT) == 1;
         if (showbatteryInfo) {
             List<String> chargingDetails = new ArrayList<>();
-            if (mChargingCurrent >= mCurrentDivider * 1000) {
+            readLiveChargingInfo();
+            if (mChargingCurrentMa >= 1000) {
                 chargingDetails.add(String.format(Locale.US, "%.1f",
-                        (mChargingCurrent / (float) mCurrentDivider / 1000f)) + "A");
-            } else if (mChargingCurrent > 0) {
-                chargingDetails.add(String.format(Locale.US, "%.0f",
-                        (mChargingCurrent / (float) mCurrentDivider)) + "mA");
+                        mChargingCurrentMa / 1000f) + "A");
+            } else if (mChargingCurrentMa > 0) {
+                chargingDetails.add(mChargingCurrentMa + "mA");
             }
-            if (mChargingVoltage > 0) {
-                chargingDetails.add(String.format(Locale.US, "%.1f",
-                        (mChargingVoltage / 1000000f)) + "V");
+            if (mChargingVoltageMv > 0) {
+                chargingDetails.add(String.format(Locale.US, "%.2f",
+                        mChargingVoltageMv / 1000f) + "V");
             }
             if (mTemperature > 0) {
                 chargingDetails.add(String.format(Locale.US, "%.1f",
@@ -1594,8 +1626,6 @@ public class KeyguardIndicationController {
             mPowerPluggedInDock = status.isPluggedInDock() && isChargingOrFull;
             mPowerPluggedIn = isPowerPluggedIn(status, isChargingOrFull);
             mPowerCharged = status.isCharged();
-            mChargingCurrent = status.maxChargingCurrent;
-            mChargingVoltage = status.maxChargingVoltage;
             mChargingWattage = status.maxChargingWattage;
             mChargingSpeed = status.getChargingSpeed(mContext);
             mTemperature = status.temperature;
