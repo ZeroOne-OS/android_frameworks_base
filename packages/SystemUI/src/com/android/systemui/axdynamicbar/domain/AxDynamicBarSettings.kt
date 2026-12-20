@@ -120,9 +120,18 @@ class AxDynamicBarSettings @Inject constructor(
     private val _areLyricsShowingOnLockscreen = MutableStateFlow(false)
     val areLyricsShowingOnLockscreen: StateFlow<Boolean> = _areLyricsShowingOnLockscreen.asStateFlow()
 
+    @Volatile private var notificationListenerActive = false
+    @Volatile var activeMediaPackageProvider: (() -> String?)? = null
+
     fun setAreLyricsShowingOnLockscreen(showing: Boolean) {
         _areLyricsShowingOnLockscreen.value = showing
     }
+
+    fun setNotificationListenerActive(active: Boolean) {
+        notificationListenerActive = active
+    }
+
+    fun isNotificationListenerActive(): Boolean = notificationListenerActive
 
     init {
         refresh()

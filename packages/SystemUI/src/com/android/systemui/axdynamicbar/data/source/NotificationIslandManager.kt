@@ -785,11 +785,13 @@ constructor(
         if (listening) return
         listening = true
         ScrimUtils.get().addListener(scrimListener)
+        settings.setNotificationListenerActive(true)
     }
 
     fun stopListening() {
         if (!listening) return
         listening = false
+        settings.setNotificationListenerActive(false)
         ScrimUtils.get().removeListener(scrimListener)
         seenSignatures.clear()
         synchronized(notificationLock) {

@@ -154,6 +154,7 @@ constructor(
         repository.system.onClipboardCopied = { scheduleAutoDismiss(it) }
 
         repository.notification.activeMediaPackageProvider = { repository.media.activeMediaPackage }
+        settings.activeMediaPackageProvider = { repository.media.activeMediaPackage }
         repository.notification.onAlarmEvent = {
             scheduleAutoDismiss(it, if (it.isRinging) 30_000L else 5_000L)
         }
@@ -292,6 +293,20 @@ constructor(
         applicationScope.launch {
             settings.disabledEventTypes.collect {
                 repository.refreshListeners()
+            }
+        }
+
+        applicationScope.launch {
+            combine(
+                settings.isEnabled,
+                settings.isDynamicIslandEnabled,
+                settings.disabledEventTypes,
+            ) { _, _, _ ->
+                settings.isNotificationEventsActive()
+            }.distinctUntilChanged().collect { notifActive ->
+                if (!notifActive) {
+                    dismissNotificationAlert()
+                }
             }
         }
 

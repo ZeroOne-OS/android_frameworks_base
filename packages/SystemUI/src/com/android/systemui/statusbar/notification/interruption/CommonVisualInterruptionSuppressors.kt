@@ -27,6 +27,9 @@ import android.app.Notification.CATEGORY_CAR_WARNING
 import android.app.Notification.CATEGORY_EVENT
 import android.app.Notification.CATEGORY_NAVIGATION
 import android.app.Notification.CATEGORY_REMINDER
+import android.app.Notification.CATEGORY_SERVICE
+import android.app.Notification.CATEGORY_SYSTEM
+import android.app.Notification.CATEGORY_TRANSPORT
 import android.app.Notification.VISIBILITY_PRIVATE
 import android.app.NotificationManager
 import android.app.NotificationManager.IMPORTANCE_DEFAULT
@@ -60,6 +63,7 @@ import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.settings.UserTracker
 import com.android.systemui.shared.notifications.domain.interactor.NotificationSettingsInteractor
+import com.android.systemui.statusbar.StatusBarState.KEYGUARD
 import com.android.systemui.statusbar.StatusBarState.SHADE
 import com.android.systemui.statusbar.notification.collection.NotificationEntry
 import com.android.systemui.statusbar.notification.headsup.HeadsUpManager
@@ -126,12 +130,23 @@ class PeekDisabledSuppressor(
 
 class PeekAxDynamicBarSuppressor(
     private val settings: AxDynamicBarSettings,
+    private val statusBarStateController: StatusBarStateController,
 ) : VisualInterruptionFilter(
     types = setOf(PEEK),
     reason = "suppressed by AxDynamicBar"
 ) {
+    override fun start() {
+        // Ensure settings ContentObserver is registered regardless of CoreStartable startup order.
+        settings.init()
+    }
+
     override fun shouldSuppress(entry: NotificationEntry): Boolean {
         if (!settings.isNotificationEventsActive()) return false
+
+        // Never suppress AOSP heads-up if NotificationIslandManager is not actively listening,
+        // or while on keyguard where AxDynamicBarInteractor drops transient notification alerts.
+        if (!settings.isNotificationListenerActive()) return false
+        if (statusBarStateController.state == KEYGUARD) return false
 
         val sbn = entry.sbn
         // Never suppress AOSP heads-up for apps excluded from Dynamic Island.
@@ -159,9 +174,17 @@ class PeekAxDynamicBarSuppressor(
             return isCallStyle && settings.isCallEventsActive()
         }
 
-        // Never swallow full-screen alerts (e.g. alarms/emergencies) or ongoing foreground
-        // alerts that NotificationIslandManager ignores as non-popup persistent items.
+        // Never swallow full-screen alerts (e.g. alarms/emergencies), ongoing foreground alerts,
+        // group summaries, active media player updates, or transport/service/system categories
+        // that NotificationIslandManager ignores.
         if (hasFsi || isPersistentOrForeground) return false
+        if ((notifFlags and Notification.FLAG_GROUP_SUMMARY) != 0) return false
+        val category = notification.category
+        if (category == CATEGORY_TRANSPORT ||
+            category == CATEGORY_SERVICE ||
+            category == CATEGORY_SYSTEM
+        ) return false
+        if (sbn.packageName == settings.activeMediaPackageProvider?.invoke()) return false
 
         return true
     }

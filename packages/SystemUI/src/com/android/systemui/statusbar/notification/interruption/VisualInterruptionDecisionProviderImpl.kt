@@ -164,7 +164,7 @@ constructor(
         check(!started)
 
         addCondition(PeekDisabledSuppressor(globalSettings, headsUpManager, logger, mainHandler))
-        addFilter(PeekAxDynamicBarSuppressor(axDynamicBarSettings))
+        addFilter(PeekAxDynamicBarSuppressor(axDynamicBarSettings, statusBarStateController))
         addCondition(PulseDisabledSuppressor(ambientDisplayConfiguration, userTracker))
         addCondition(PulseBatterySaverSuppressor(batteryController))
         addFilter(PeekPackageSnoozedSuppressor(headsUpManager))

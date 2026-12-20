@@ -142,6 +142,8 @@ constructor(
             if (isTypeEnabled("clipboard")) system.startClipboard()
             else system.stopClipboard()
 
+            notification.startListening()
+
             if (isTypeEnabled("app_switch")) appTracking.startListening()
             else appTracking.stopListening()
             if (isTypeEnabled("torch")) torch.startListening()
