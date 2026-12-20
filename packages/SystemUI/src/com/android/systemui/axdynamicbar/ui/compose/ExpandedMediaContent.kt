@@ -536,6 +536,7 @@ internal fun MediaCard(
     event: IslandEvent.Media,
     interactor: IslandActions,
     lyricsModel: MediaControlChipModel? = null,
+    showShadow: Boolean = true,
 ) {
     val colors = rememberMediaColors(event)
     val accent = colors.accent
@@ -554,6 +555,7 @@ internal fun MediaCard(
 
     ObsidianCapsuleContainer(
         accent = accent,
+        showShadow = showShadow,
         modifier =
             Modifier
                 .fillMaxWidth()

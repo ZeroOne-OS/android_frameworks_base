@@ -888,13 +888,14 @@ internal fun ObsidianCapsuleContainer(
     accent: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+    showShadow: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalObsidianIsland provides true) {
         Box(
             modifier =
                 modifier
-                    .dynamicIslandSurface(accent)
+                    .dynamicIslandSurface(accent, showShadow = showShadow)
                     .padding(contentPadding),
             content = content,
         )

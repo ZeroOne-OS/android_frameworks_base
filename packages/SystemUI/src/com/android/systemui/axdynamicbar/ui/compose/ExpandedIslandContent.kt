@@ -394,12 +394,14 @@ internal fun BiometricUnlockExpanded(event: IslandEvent.BiometricUnlock) {
 @Composable
 internal fun PrimaryCard(
     accent: Color = MaterialTheme.colorScheme.primary,
+    showShadow: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     ObsidianCapsuleContainer(
         accent = accent,
         modifier = Modifier.fillMaxWidth().wrapContentHeight(),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        showShadow = showShadow,
     ) {
         content()
     }

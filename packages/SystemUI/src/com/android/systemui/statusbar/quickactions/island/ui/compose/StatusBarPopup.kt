@@ -538,12 +538,13 @@ private fun IslandPopupBody(
                                 event = eventMedia,
                                 interactor = popupActions,
                                 lyricsModel = if (hasLyrics) model else null,
+                                showShadow = false,
                             )
                         }
                     }
                     is PopupContentModel.ScreenRecord -> {
                         Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard(accent = ObsidianCrimson) {
+                            PrimaryCard(accent = ObsidianCrimson, showShadow = false) {
                                 when (val model = popupContent.model) {
                                     is ScreenRecordPopupModel.Starting ->
                                         ScreenRecordExpanded(
@@ -588,7 +589,7 @@ private fun IslandPopupBody(
                                 )
                             }
                         Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard {
+                            PrimaryCard(showShadow = false) {
                                 SportsExpanded(event = eventSports, interactor = popupActions)
                             }
                         }
@@ -603,7 +604,7 @@ private fun IslandPopupBody(
                                 )
                             }
                         Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard(accent = ObsidianAmber) {
+                            PrimaryCard(accent = ObsidianAmber, showShadow = false) {
                                 TorchExpanded(
                                     event = eventTorch,
                                     interactor = popupActions,
@@ -647,7 +648,7 @@ private fun IslandPopupBody(
                                 }
                             }
                         Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard(accent = ObsidianEmerald) {
+                            PrimaryCard(accent = ObsidianEmerald, showShadow = false) {
                                 StopwatchExpanded(
                                     event = event,
                                     interactor = popupActions,
@@ -683,7 +684,7 @@ private fun IslandPopupBody(
                                 }
                             }
                         Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard(accent = ObsidianAmber) {
+                            PrimaryCard(accent = ObsidianAmber, showShadow = false) {
                                 AlarmExpanded(
                                     event = event,
                                     interactor = popupActions,
@@ -695,7 +696,7 @@ private fun IslandPopupBody(
                     }
                     is PopupContentModel.PromotedOngoing -> {
                         Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard {
+                            PrimaryCard(showShadow = false) {
                                 PromotedOngoingExpanded(
                                     event = popupContent.event,
                                     interactor = popupActions,
