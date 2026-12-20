@@ -348,5 +348,18 @@ public class SystemSettingsValidators {
                 new InclusiveIntegerRangeValidator(0, 7));
         VALIDATORS.put(System.ZEROONE_RECENTS_CORNER_RADIUS,
                 new InclusiveIntegerRangeValidator(0, 48));
+        VALIDATORS.put(System.ZEROONE_COLOR_RGB, ANY_STRING_VALIDATOR);
+        VALIDATORS.put(System.ZEROONE_COLOR_SATURATION,
+                new InclusiveIntegerRangeValidator(0, 150));
+        VALIDATORS.put(System.ZEROONE_APP_READING_MODES, ANY_STRING_VALIDATOR);
+        VALIDATORS.put(System.ZEROONE_GAME_VISUAL_FILTER, ANY_STRING_VALIDATOR);
+        VALIDATORS.put(System.ZEROONE_APP_AUTO_ROTATE, ANY_STRING_VALIDATOR);
+        VALIDATORS.put(System.ZEROONE_APP_KEEP_SCREEN_ON, ANY_STRING_VALIDATOR);
+        VALIDATORS.put(System.ZEROONE_CLIPBOARD_AUTO_CLEAR_SEC,
+                new InclusiveIntegerRangeValidator(0, 3600));
+        VALIDATORS.put(System.ZEROONE_NOTIF_COOLDOWN_SEC,
+                new InclusiveIntegerRangeValidator(0, 300));
+        VALIDATORS.put(System.ZEROONE_NOTIF_MUTE_KEYWORDS, ANY_STRING_VALIDATOR);
+        VALIDATORS.put(System.ZEROONE_NOTIF_COOLDOWN_EXEMPT, ANY_STRING_VALIDATOR);
     }
 }

@@ -52,6 +52,10 @@ public class DisplayTransformManager {
      */
     public static final int LEVEL_COLOR_MATRIX_DISPLAY_WHITE_BALANCE = 125;
     /**
+     * Color transform level used by ZeroOne user RGB white balance & saturation calibration.
+     */
+    public static final int LEVEL_COLOR_MATRIX_ZEROONE_COLOR = 135;
+    /**
      * Color transform level used to adjust the color saturation of the display.
      */
     public static final int LEVEL_COLOR_MATRIX_SATURATION = 150;
@@ -59,6 +63,14 @@ public class DisplayTransformManager {
      * Color transform level used by A11y services to make the display monochromatic.
      */
     public static final int LEVEL_COLOR_MATRIX_GRAYSCALE = 200;
+    /**
+     * Color transform level used by ZeroOne per-app Reading Mode (Grayscale / Warm Paper).
+     */
+    public static final int LEVEL_COLOR_MATRIX_ZEROONE_READING = 210;
+    /**
+     * Color transform level used by ZeroEngine in-game visual filters.
+     */
+    public static final int LEVEL_COLOR_MATRIX_ZEROONE_GAME_FILTER = 220;
     /**
      * Color transform level used by A11y services to reduce bright colors.
      */

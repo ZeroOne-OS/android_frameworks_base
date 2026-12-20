@@ -47,6 +47,8 @@ constructor(
     @Application private val context: Context,
     @Application private val applicationScope: CoroutineScope,
     private val settings: com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings,
+    private val zeroOneNotificationFilter:
+        com.android.systemui.statusbar.notification.interruption.ZeroOneNotificationFilter,
 ) {
     companion object {
         private const val TAG = "NotificationIslandManager"
@@ -563,6 +565,7 @@ constructor(
                 if (isCallStyle || category == Notification.CATEGORY_CALL) return
                 if (isLowPriorityOrSilent) return
                 if (!settings.isNotificationEventsActive()) return
+                if (zeroOneNotificationFilter.shouldSuppressPopup(sbn)) return
                 if (category == Notification.CATEGORY_TRANSPORT ||
                     category == Notification.CATEGORY_SERVICE ||
                     category == Notification.CATEGORY_SYSTEM
@@ -786,6 +789,7 @@ constructor(
     fun startListening() {
         if (listening) return
         listening = true
+        zeroOneNotificationFilter.init()
         ScrimUtils.get().addListener(scrimListener)
         settings.setNotificationListenerActive(true)
     }

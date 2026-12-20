@@ -7564,6 +7564,87 @@ public final class Settings {
                 "zeroone_recents_corner_radius";
 
         /**
+         * Custom RGB white balance as "R,G,B" percentages (50..100 each, default "100,100,100").
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_COLOR_RGB =
+                "zeroone_color_rgb";
+
+        /**
+         * Custom display saturation percentage (0..150, default 100).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_COLOR_SATURATION =
+                "zeroone_color_saturation";
+
+        /**
+         * Per-app reading mode pairs "pkg=mode" (1 = Grayscale E-Ink, 2 = Warm Paper Sepia).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_APP_READING_MODES =
+                "zeroone_app_reading_modes";
+
+        /**
+         * Active ZeroEngine in-game visual filter as "pkg=mode"
+         * (1 = Shadow Boost, 2 = Esports Vivid, 3 = Night Grind, empty = off).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_GAME_VISUAL_FILTER =
+                "zeroone_game_visual_filter";
+
+        /**
+         * Comma-separated package names that temporarily enable auto-rotate while focused.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_APP_AUTO_ROTATE =
+                "zeroone_app_auto_rotate";
+
+        /**
+         * Comma-separated package names that keep the screen awake while focused.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_APP_KEEP_SCREEN_ON =
+                "zeroone_app_keep_screen_on";
+
+        /**
+         * Auto-clear clipboard delay in seconds (0 = disabled, 10..3600).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_CLIPBOARD_AUTO_CLEAR_SEC =
+                "zeroone_clipboard_auto_clear_sec";
+
+        /**
+         * Per-app notification alert cooldown window in seconds (0 = disabled, 1..300).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_NOTIF_COOLDOWN_SEC =
+                "zeroone_notif_cooldown_sec";
+
+        /**
+         * Pipe-separated lowercase keywords that silently mute matching notifications.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_NOTIF_MUTE_KEYWORDS =
+                "zeroone_notif_mute_keywords";
+
+        /**
+         * Comma-separated package names exempt from ZeroOne notification cooldown.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_NOTIF_COOLDOWN_EXEMPT =
+                "zeroone_notif_cooldown_exempt";
+
+        /**
          * Whether media controls are shown in the dynamic island.
          * @hide
          */

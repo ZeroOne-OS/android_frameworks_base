@@ -342,6 +342,10 @@ public class ClipboardService extends SystemService {
         /** The text classifier session that is used to annotate the text in the primary clip. */
         TextClassifier mTextClassifier;
 
+        /** Generation counter & pending runnable for ZeroOne clipboard auto-clear. */
+        long mAutoClearGen;
+        Runnable mAutoClearRunnable;
+
         Clipboard(int userId, int deviceId) {
             this.userId = userId;
             this.deviceId = deviceId;
@@ -1087,7 +1091,53 @@ public class ClipboardService extends SystemService {
                 description.setTimestamp(System.currentTimeMillis());
             }
         }
+        scheduleZeroOneAutoClearLocked(clipboard, clip);
         sendClipChangedBroadcast(clipboard);
+    }
+
+    @GuardedBy("mLock")
+    private void scheduleZeroOneAutoClearLocked(Clipboard clipboard, @Nullable ClipData clip) {
+        if (clipboard.mAutoClearRunnable != null) {
+            mWorkerHandler.removeCallbacks(clipboard.mAutoClearRunnable);
+            clipboard.mAutoClearRunnable = null;
+        }
+        final long gen = ++clipboard.mAutoClearGen;
+        if (clip == null) {
+            return;
+        }
+        final int delaySec = readZeroOneAutoClearSec(clipboard.userId);
+        if (delaySec < 10) {
+            return;
+        }
+        final Runnable task = () -> {
+            if (readZeroOneAutoClearSec(clipboard.userId) < 10) {
+                return;
+            }
+            synchronized (mLock) {
+                if (clipboard.mAutoClearGen == gen && clipboard.primaryClip != null) {
+                    setPrimaryClipInternalNoClassifyLocked(
+                            clipboard, null, Process.SYSTEM_UID, null);
+                }
+            }
+        };
+        clipboard.mAutoClearRunnable = task;
+        mWorkerHandler.postDelayed(task, delaySec * 1000L);
+    }
+
+    private int readZeroOneAutoClearSec(int userId) {
+        final long ident = Binder.clearCallingIdentity();
+        try {
+            int sec = Settings.System.getIntForUser(
+                    getContext().getContentResolver(),
+                    Settings.System.ZEROONE_CLIPBOARD_AUTO_CLEAR_SEC,
+                    0,
+                    userId);
+            return Math.max(0, Math.min(sec, 3600));
+        } catch (Throwable ignored) {
+            return 0;
+        } finally {
+            Binder.restoreCallingIdentity(ident);
+        }
     }
 
     private void sendClipChangedBroadcast(Clipboard clipboard) {

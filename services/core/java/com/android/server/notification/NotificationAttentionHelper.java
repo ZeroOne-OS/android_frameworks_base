@@ -231,6 +231,14 @@ public final class NotificationAttentionHelper {
 
     private boolean mSoundVibScreenOn;
 
+    // ZeroOne Smart Notification Cooldown & Promo Keyword Mute
+    private volatile int mZeroOneCooldownSec = 0;
+    private volatile String[] mZeroOneMuteKeywords = new String[0];
+    private final android.util.ArraySet<String> mZeroOneCooldownExempt =
+            new android.util.ArraySet<>();
+    private final android.util.ArrayMap<String, Long> mZeroOneLastAlertUptimeMs =
+            new android.util.ArrayMap<>();
+
     public NotificationAttentionHelper(Context context, Object lock, LightsManager lightsManager,
             AccessibilityManager accessibilityManager, PackageManager packageManager,
             UserManager userManager, NotificationUsageStats usageStats,
@@ -394,6 +402,15 @@ public final class NotificationAttentionHelper {
                 UserHandle.USER_ALL);
         mContext.getContentResolver().registerContentObserver(
                 SettingsObserver.NOTIFICATION_SOUND_VIB_SCREEN_ON_URI, false, mSettingsObserver,
+                UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                SettingsObserver.ZEROONE_NOTIF_COOLDOWN_SEC_URI, false, mSettingsObserver,
+                UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                SettingsObserver.ZEROONE_NOTIF_MUTE_KEYWORDS_URI, false, mSettingsObserver,
+                UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                SettingsObserver.ZEROONE_NOTIF_COOLDOWN_EXEMPT_URI, false, mSettingsObserver,
                 UserHandle.USER_ALL);
 
         if (favoritesIncomingCallLights()) {
@@ -809,7 +826,100 @@ public final class NotificationAttentionHelper {
             }
         }
 
+        if (shouldMuteForZeroOneFilterLocked(record)) {
+            return MUTE_REASON_COOLDOWN;
+        }
+
         return MUTE_REASON_NOT_MUTED;
+    }
+
+    private boolean shouldMuteForZeroOneFilterLocked(NotificationRecord record) {
+        final Notification notif = record.getNotification();
+        if (notif == null) return false;
+        // Always exempt calls, alarms, full-screen intents, and ongoing/foreground alerts.
+        final String category = notif.category;
+        if (Notification.CATEGORY_CALL.equals(category)
+                || Notification.CATEGORY_ALARM.equals(category)
+                || notif.fullScreenIntent != null
+                || record.getSbn().isOngoing()
+                || (notif.flags & Notification.FLAG_FOREGROUND_SERVICE) != 0) {
+            return false;
+        }
+        final android.os.Bundle extras = notif.extras;
+        if (extras != null && (extras.containsKey(Notification.EXTRA_ANSWER_INTENT)
+                || extras.containsKey(Notification.EXTRA_DECLINE_INTENT)
+                || extras.containsKey(Notification.EXTRA_HANG_UP_INTENT))) {
+            return false;
+        }
+
+        // 1. Promo / spam keyword filter (case-insensitive substring match on title + text)
+        final String[] keywords = mZeroOneMuteKeywords;
+        if (keywords.length > 0 && extras != null) {
+            final StringBuilder hay = new StringBuilder();
+            final CharSequence t = extras.getCharSequence(Notification.EXTRA_TITLE);
+            final CharSequence body = extras.getCharSequence(Notification.EXTRA_TEXT);
+            final CharSequence big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
+            if (t != null) hay.append(t).append(' ');
+            if (body != null) hay.append(body).append(' ');
+            if (big != null) hay.append(big);
+            if (hay.length() > 0) {
+                final String lower = hay.toString().toLowerCase(java.util.Locale.ROOT);
+                for (String kw : keywords) {
+                    if (!kw.isEmpty() && lower.contains(kw)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        // 2. Per-package notification alert cooldown
+        final int cooldownSec = mZeroOneCooldownSec;
+        if (cooldownSec > 0) {
+            final String pkg = record.getSbn().getPackageName();
+            if (pkg != null && !mZeroOneCooldownExempt.contains(pkg)) {
+                final long now = android.os.SystemClock.uptimeMillis();
+                final Long prev = mZeroOneLastAlertUptimeMs.get(pkg);
+                if (prev != null && (now - prev) < (cooldownSec * 1000L)) {
+                    return true;
+                }
+                mZeroOneLastAlertUptimeMs.put(pkg, now);
+            }
+        }
+        return false;
+    }
+
+    private void reloadZeroOneNotifFilterSettings() {
+        final ContentResolver cr = mContext.getContentResolver();
+        final int cooldown = Math.max(0, Math.min(300, Settings.System.getIntForUser(
+                cr, Settings.System.ZEROONE_NOTIF_COOLDOWN_SEC, 0, UserHandle.USER_CURRENT)));
+        final String kwRaw = Settings.System.getStringForUser(
+                cr, Settings.System.ZEROONE_NOTIF_MUTE_KEYWORDS, UserHandle.USER_CURRENT);
+        final String exemptRaw = Settings.System.getStringForUser(
+                cr, Settings.System.ZEROONE_NOTIF_COOLDOWN_EXEMPT, UserHandle.USER_CURRENT);
+
+        final java.util.ArrayList<String> kwList = new java.util.ArrayList<>();
+        if (kwRaw != null && !kwRaw.isEmpty()) {
+            for (String token : kwRaw.split("\\|")) {
+                final String clean = token.trim().toLowerCase(java.util.Locale.ROOT);
+                if (clean.length() >= 2) {
+                    kwList.add(clean);
+                }
+            }
+        }
+        synchronized (mLock) {
+            mZeroOneCooldownSec = cooldown;
+            mZeroOneMuteKeywords = kwList.toArray(new String[0]);
+            mZeroOneCooldownExempt.clear();
+            if (exemptRaw != null && !exemptRaw.isEmpty()) {
+                for (String p : exemptRaw.split(",")) {
+                    final String pkg = p.trim();
+                    if (!pkg.isEmpty()) mZeroOneCooldownExempt.add(pkg);
+                }
+            }
+            if (cooldown == 0) {
+                mZeroOneLastAlertUptimeMs.clear();
+            }
+        }
     }
 
     private boolean isLoopingRingtoneNotification(final NotificationRecord playingRecord) {
@@ -1959,12 +2069,24 @@ public final class NotificationAttentionHelper {
                 Settings.System.getUriFor(Settings.System.NOTIFICATION_COOLDOWN_VIBRATE_UNLOCKED);
         private static final Uri NOTIFICATION_SOUND_VIB_SCREEN_ON_URI =
                 Settings.System.getUriFor(Settings.System.NOTIFICATION_SOUND_VIB_SCREEN_ON);
+        private static final Uri ZEROONE_NOTIF_COOLDOWN_SEC_URI =
+                Settings.System.getUriFor(Settings.System.ZEROONE_NOTIF_COOLDOWN_SEC);
+        private static final Uri ZEROONE_NOTIF_MUTE_KEYWORDS_URI =
+                Settings.System.getUriFor(Settings.System.ZEROONE_NOTIF_MUTE_KEYWORDS);
+        private static final Uri ZEROONE_NOTIF_COOLDOWN_EXEMPT_URI =
+                Settings.System.getUriFor(Settings.System.ZEROONE_NOTIF_COOLDOWN_EXEMPT);
         public SettingsObserver() {
             super(null);
         }
 
         @Override
         public void onChange(boolean selfChange, Uri uri) {
+            if (uri == null
+                    || ZEROONE_NOTIF_COOLDOWN_SEC_URI.equals(uri)
+                    || ZEROONE_NOTIF_MUTE_KEYWORDS_URI.equals(uri)
+                    || ZEROONE_NOTIF_COOLDOWN_EXEMPT_URI.equals(uri)) {
+                reloadZeroOneNotifFilterSettings();
+            }
             if (uri == null || NOTIFICATION_LIGHT_PULSE_URI.equals(uri)) {
                 boolean pulseEnabled = Settings.System.getIntForUser(
                         mContext.getContentResolver(),

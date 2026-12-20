@@ -188,6 +188,7 @@ public final class ColorDisplayService extends SystemService {
     private int mCurrentUser = UserHandle.USER_NULL;
     private ContentObserver mUserSetupObserver;
     private boolean mBootCompleted;
+    private ZeroOneDisplayBehaviorController mZeroOneBehaviorController;
 
     private ContentObserver mContentObserver;
     private boolean mColorInversionObserverRegistered;
@@ -235,6 +236,12 @@ public final class ColorDisplayService extends SystemService {
     public void onBootPhase(int phase) {
         if (phase >= PHASE_BOOT_COMPLETED) {
             mBootCompleted = true;
+
+            if (mZeroOneBehaviorController == null) {
+                mZeroOneBehaviorController = new ZeroOneDisplayBehaviorController(
+                        getContext(), mHandler);
+                mZeroOneBehaviorController.start();
+            }
 
             // Register listeners now that boot is complete.
             if (mCurrentUser != UserHandle.USER_NULL && mUserSetupObserver == null) {

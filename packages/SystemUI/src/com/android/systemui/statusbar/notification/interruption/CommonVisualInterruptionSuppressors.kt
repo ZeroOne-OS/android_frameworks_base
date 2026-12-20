@@ -128,6 +128,21 @@ class PeekDisabledSuppressor(
     }
 }
 
+class PeekZeroOneFilterSuppressor(
+    private val filter: ZeroOneNotificationFilter,
+) : VisualInterruptionFilter(
+    types = setOf(PEEK),
+    reason = "suppressed by ZeroOne notification filter"
+) {
+    override fun start() {
+        filter.init()
+    }
+
+    override fun shouldSuppress(entry: NotificationEntry): Boolean {
+        return filter.shouldSuppressPopup(entry.sbn)
+    }
+}
+
 class PeekAxDynamicBarSuppressor(
     private val settings: AxDynamicBarSettings,
     private val statusBarStateController: StatusBarStateController,

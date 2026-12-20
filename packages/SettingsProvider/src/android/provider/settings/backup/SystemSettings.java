@@ -166,7 +166,16 @@ public class SystemSettings {
                 Settings.System.ZEROONE_HAPTIC_ALARM_STRENGTH,
                 Settings.System.ZEROONE_HAPTIC_MEDIA_STRENGTH,
                 Settings.System.ZEROONE_RECENTS_CORNER_STYLE,
-                Settings.System.ZEROONE_RECENTS_CORNER_RADIUS
+                Settings.System.ZEROONE_RECENTS_CORNER_RADIUS,
+                Settings.System.ZEROONE_COLOR_RGB,
+                Settings.System.ZEROONE_COLOR_SATURATION,
+                Settings.System.ZEROONE_APP_READING_MODES,
+                Settings.System.ZEROONE_APP_AUTO_ROTATE,
+                Settings.System.ZEROONE_APP_KEEP_SCREEN_ON,
+                Settings.System.ZEROONE_CLIPBOARD_AUTO_CLEAR_SEC,
+                Settings.System.ZEROONE_NOTIF_COOLDOWN_SEC,
+                Settings.System.ZEROONE_NOTIF_MUTE_KEYWORDS,
+                Settings.System.ZEROONE_NOTIF_COOLDOWN_EXEMPT
         ));
         return settings.toArray(new String[0]);
     }
