@@ -7547,6 +7547,23 @@ public final class Settings {
                 "zeroone_haptic_media_strength";
 
         /**
+         * Recents overview card corner style preset
+         * (0 = system, 1 = iOS, 2 = HyperOS, 3 = One UI, 4 = Pixel, 5 = Compact, 6 = Sharp, 7 = Custom).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_RECENTS_CORNER_STYLE =
+                "zeroone_recents_corner_style";
+
+        /**
+         * Custom recents overview card corner radius in dp (0..48), used when style = 7 (Custom).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_RECENTS_CORNER_RADIUS =
+                "zeroone_recents_corner_radius";
+
+        /**
          * Whether media controls are shown in the dynamic island.
          * @hide
          */

@@ -164,7 +164,9 @@ public class SystemSettings {
                 Settings.System.ZEROONE_HAPTIC_NOTIFICATION_STRENGTH,
                 Settings.System.ZEROONE_HAPTIC_RING_STRENGTH,
                 Settings.System.ZEROONE_HAPTIC_ALARM_STRENGTH,
-                Settings.System.ZEROONE_HAPTIC_MEDIA_STRENGTH
+                Settings.System.ZEROONE_HAPTIC_MEDIA_STRENGTH,
+                Settings.System.ZEROONE_RECENTS_CORNER_STYLE,
+                Settings.System.ZEROONE_RECENTS_CORNER_RADIUS
         ));
         return settings.toArray(new String[0]);
     }

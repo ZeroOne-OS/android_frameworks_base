@@ -344,5 +344,9 @@ public class SystemSettingsValidators {
                 new InclusiveIntegerRangeValidator(-1, 150));
         VALIDATORS.put(System.ZEROONE_HAPTIC_MEDIA_STRENGTH,
                 new InclusiveIntegerRangeValidator(-1, 150));
+        VALIDATORS.put(System.ZEROONE_RECENTS_CORNER_STYLE,
+                new InclusiveIntegerRangeValidator(0, 7));
+        VALIDATORS.put(System.ZEROONE_RECENTS_CORNER_RADIUS,
+                new InclusiveIntegerRangeValidator(0, 48));
     }
 }
