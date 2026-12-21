@@ -23,6 +23,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.input.InputManager
 import android.hardware.input.InputManagerGlobal
+import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
@@ -31,6 +32,7 @@ import android.os.SystemClock
 import android.os.UserHandle
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyCharacterMap
@@ -403,9 +405,11 @@ class ZeroOneOverlaysController @Inject constructor(
             "back" -> injectKey(KeyEvent.KEYCODE_BACK)
             "home" -> injectKey(KeyEvent.KEYCODE_HOME)
             "recents" -> injectKey(KeyEvent.KEYCODE_APP_SWITCH)
-            "notifications" -> expandNotifications()
+            "notifications", "notif" -> expandNotifications()
             "screenshot" -> takeScreenshot()
             "torch" -> toggleTorch()
+            "camera" -> openCamera()
+            "play_pause" -> togglePlayback()
         }
     }
 
@@ -429,6 +433,28 @@ class ZeroOneOverlaysController @Inject constructor(
     private fun expandNotifications() {
         runCatching {
             context.getSystemService(StatusBarManager::class.java)?.expandNotificationsPanel()
+        }
+    }
+
+    private fun openCamera() {
+        runCatching {
+            context.startActivityAsUser(
+                Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                UserHandle.CURRENT,
+            )
+        }
+    }
+
+    private fun togglePlayback() {
+        runCatching {
+            val audio = context.getSystemService(AudioManager::class.java) ?: return
+            val now = SystemClock.uptimeMillis()
+            for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                audio.dispatchMediaKeyEvent(
+                    KeyEvent(now, now, action, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0)
+                )
+            }
         }
     }
 

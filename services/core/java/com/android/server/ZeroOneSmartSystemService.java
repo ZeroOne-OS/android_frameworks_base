@@ -23,6 +23,8 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.hardware.input.InputManager;
+import android.hardware.input.InputManagerGlobal;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.media.Ringtone;
@@ -748,9 +750,35 @@ public final class ZeroOneSmartSystemService extends SystemService {
                 am.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t,
                         android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0));
             }
-        } else if ("notif".equals(action)) {
+        } else if ("back".equals(action)) {
+            injectKey(android.view.KeyEvent.KEYCODE_BACK);
+        } else if ("home".equals(action)) {
+            injectKey(android.view.KeyEvent.KEYCODE_HOME);
+        } else if ("recents".equals(action)) {
+            injectKey(android.view.KeyEvent.KEYCODE_APP_SWITCH);
+        } else if ("notif".equals(action) || "notifications".equals(action)) {
             mContext.sendBroadcastAsUser(
                     new Intent("org.zeroone.action.EXPAND_NOTIFICATIONS"), UserHandle.CURRENT);
+        }
+    }
+
+    private void injectKey(int keyCode) {
+        final long ident = Binder.clearCallingIdentity();
+        try {
+            final long now = SystemClock.uptimeMillis();
+            final InputManagerGlobal im = InputManagerGlobal.getInstance();
+            for (int act : new int[] {
+                    android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP}) {
+                im.injectInputEvent(new android.view.KeyEvent(now, now, act, keyCode, 0, 0,
+                        android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                        android.view.KeyEvent.FLAG_FROM_SYSTEM,
+                        android.view.InputDevice.SOURCE_KEYBOARD),
+                        InputManager.INJECT_INPUT_EVENT_MODE_ASYNC);
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "Cannot inject key " + keyCode, t);
+        } finally {
+            Binder.restoreCallingIdentity(ident);
         }
     }
 

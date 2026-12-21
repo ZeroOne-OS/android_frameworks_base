@@ -86,6 +86,9 @@ public final class ZeroOnePowerOpsService extends SystemService {
     private static final String HOTSPOT_STATE_FILE = "zeroone_hotspot_state.json";
     private static final String FREEZE_STATE_FILE = "zeroone_freeze_state.json";
 
+    /** What ZeroOne Hub shows until another delay is chosen; 0 is manual only. */
+    private static final int DEFAULT_FREEZE_DELAY_MIN = 5;
+
     private static final int PERF_BALANCED = 0;
     private static final int PERF_ECO = 1;
     private static final int PERF_TURBO = 2;
@@ -146,6 +149,8 @@ public final class ZeroOnePowerOpsService extends SystemService {
     // --- Quick Performance Profile state ---
     private int mGlobalPerfProfile = PERF_BALANCED;
     private final Map<String, Integer> mAppPerfProfiles = new HashMap<>();
+    /** ZeroEngine's game list. Games run with their ZeroEngine profile, not with these. */
+    private final Set<String> mGamePackages = new HashSet<>();
     private int mAppliedPerfProfile = PERF_BALANCED;
     private boolean mThermalTurboThrottled;
 
@@ -230,6 +235,7 @@ public final class ZeroOnePowerOpsService extends SystemService {
                 Settings.System.ZEROONE_ZEROFREEZE_TRIGGER,
                 Settings.System.ZEROONE_PERF_PROFILE,
                 Settings.System.ZEROONE_PERF_APP_PROFILES,
+                Settings.System.GAMESPACE_GAME_LIST,
         };
         for (String key : keys) {
             cr.registerContentObserver(
@@ -353,7 +359,8 @@ public final class ZeroOnePowerOpsService extends SystemService {
             }
         }
         mFreezeDelayMin = Math.max(0, Math.min(60, Settings.System.getIntForUser(
-                cr, Settings.System.ZEROONE_ZEROFREEZE_DELAY_MIN, 0, UserHandle.USER_CURRENT)));
+                cr, Settings.System.ZEROONE_ZEROFREEZE_DELAY_MIN,
+                DEFAULT_FREEZE_DELAY_MIN, UserHandle.USER_CURRENT)));
         mLastFreezeTrigger = Settings.System.getLongForUser(
                 cr, Settings.System.ZEROONE_ZEROFREEZE_TRIGGER, 0L, UserHandle.USER_CURRENT);
 
@@ -361,6 +368,8 @@ public final class ZeroOnePowerOpsService extends SystemService {
                 cr, Settings.System.ZEROONE_PERF_PROFILE, PERF_BALANCED, UserHandle.USER_CURRENT));
         parseAppPerfProfiles(Settings.System.getStringForUser(
                 cr, Settings.System.ZEROONE_PERF_APP_PROFILES, UserHandle.USER_CURRENT));
+        parseGameList(Settings.System.getStringForUser(
+                cr, Settings.System.GAMESPACE_GAME_LIST, UserHandle.USER_CURRENT));
     }
 
     private void onSettingsChanged(Uri uri) {
@@ -384,7 +393,8 @@ public final class ZeroOnePowerOpsService extends SystemService {
             evaluateSmart5g(/* screenOffElapsed= */ !mScreenOn);
         }
         if (Settings.System.ZEROONE_PERF_PROFILE.equals(key)
-                || Settings.System.ZEROONE_PERF_APP_PROFILES.equals(key)) {
+                || Settings.System.ZEROONE_PERF_APP_PROFILES.equals(key)
+                || Settings.System.GAMESPACE_GAME_LIST.equals(key)) {
             evaluatePerformanceProfile();
         }
     }
@@ -899,13 +909,28 @@ public final class ZeroOnePowerOpsService extends SystemService {
         }
     }
 
+    /** "pkg=profile;pkg=profile", as ZeroEngine writes it. */
+    private void parseGameList(String raw) {
+        mGamePackages.clear();
+        if (TextUtils.isEmpty(raw)) return;
+        for (String token : raw.split(";")) {
+            int eq = token.indexOf('=');
+            String pkg = (eq >= 0 ? token.substring(0, eq) : token).trim();
+            if (!pkg.isEmpty()) mGamePackages.add(pkg);
+        }
+    }
+
     private void evaluatePerformanceProfile() {
         if (mPowerManagerInternal == null) return;
         // Yield cleanly while Sleep Mode is enforcing Battery Saver
         if (mSleepActive) return;
 
         int target = mGlobalPerfProfile;
-        if (!TextUtils.isEmpty(mForegroundPkg) && mAppPerfProfiles.containsKey(mForegroundPkg)) {
+        if (mGamePackages.contains(mForegroundPkg)) {
+            // ZeroEngine sets the speed of games: hold neither Eco nor Turbo over it
+            target = PERF_BALANCED;
+        } else if (!TextUtils.isEmpty(mForegroundPkg)
+                && mAppPerfProfiles.containsKey(mForegroundPkg)) {
             target = mAppPerfProfiles.get(mForegroundPkg);
         }
 
@@ -923,7 +948,11 @@ public final class ZeroOnePowerOpsService extends SystemService {
         try {
             // Clear previous mode cleanly before applying the next
             if (mAppliedPerfProfile == PERF_ECO) {
-                mPowerManagerInternal.setPowerMode(Mode.LOW_POWER, false);
+                // Battery Saver holds the same mode: it stays while the user has that on
+                PowerManager pm = mContext.getSystemService(PowerManager.class);
+                if (pm == null || !pm.isPowerSaveMode()) {
+                    mPowerManagerInternal.setPowerMode(Mode.LOW_POWER, false);
+                }
             } else if (mAppliedPerfProfile == PERF_TURBO) {
                 mPowerManagerInternal.setPowerMode(Mode.FIXED_PERFORMANCE, false);
             }
