@@ -46,6 +46,20 @@ const val ZEROONE_QS_CC_SHOW_RINGER_KEY = "zeroone_qs_cc_show_ringer"
 const val ZEROONE_QS_CC_SHOW_WIDE_ROW_KEY = "zeroone_qs_cc_show_wide_row"
 const val ZEROONE_QS_CC_SHOW_SMARTHUB_KEY = "zeroone_qs_cc_show_smarthub"
 
+/** ZeroOne Custom QS Studio overrides (0 / -1 = follow active preset default). */
+const val ZEROONE_QS_CC_TILE_SHAPE_KEY = "zeroone_qs_cc_tile_shape"
+const val ZEROONE_QS_CC_TILE_RADIUS_KEY = "zeroone_qs_cc_tile_radius"
+const val ZEROONE_QS_CC_CARD_RADIUS_KEY = "zeroone_qs_cc_card_radius"
+const val ZEROONE_QS_CC_TILE_SIZE_KEY = "zeroone_qs_cc_tile_size"
+const val ZEROONE_QS_CC_OPACITY_KEY = "zeroone_qs_cc_opacity"
+const val ZEROONE_QS_CC_ACTIVE_COLOR_KEY = "zeroone_qs_cc_active_color"
+const val ZEROONE_QS_CC_INACTIVE_COLOR_KEY = "zeroone_qs_cc_inactive_color"
+const val ZEROONE_QS_CC_SLIDER_PERCENT_KEY = "zeroone_qs_cc_slider_percent"
+const val ZEROONE_QS_CC_MEDIA_STYLE_KEY = "zeroone_qs_cc_media_style"
+const val ZEROONE_QS_CC_MEDIA_BAR_KEY = "zeroone_qs_cc_media_bar"
+const val ZEROONE_QS_CC_SHOW_WIDGET_KEY = "zeroone_qs_cc_show_widget"
+const val ZEROONE_QS_CC_FOOTER_TELEMETRY_KEY = "zeroone_qs_cc_footer_telemetry"
+
 /** Available Quick Settings Control Center style presets. */
 enum class ZeroOneQsPreset(val id: Int) {
     /** Standard Android 17 / ZeroOne Expressive QS layout. */
@@ -251,6 +265,9 @@ data class ZeroOneCcStyleSpec(
     val useContourGlow: Boolean = false,
     // Authentic HyperOS thumbnail media card (small rounded-square art top-left + borderless controls)
     val useThumbnailMediaCard: Boolean = false,
+    // Custom QS Studio extensions
+    val hideMediaArtwork: Boolean = false,
+    val sliderPercentMode: Int = 0, // 0=while dragging, 1=always, 2=hidden
 )
 
 /**
@@ -287,7 +304,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
     val iOSBlue = Color(0xFF0A84FF)
     val oxygenBlue = Color(0xFF2979FF)
 
-    return when (preset) {
+    val base = when (preset) {
         ZeroOneQsPreset.OXYGEN_OS -> {
             // Authentic OxygenOS 15/16 Control Center:
             // Translucent smoked frosted glass over full-bleed wallpaper blur, wide hero pills with
@@ -1515,6 +1532,160 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             )
         }
     }
+    return applyZeroOneCcCustomizations(base)
+}
+
+private fun contrastInkFor(bg: Color): Color {
+    val luma = 0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue
+    return if (luma > 0.56f) Color(0xFF12141A) else Color(0xFFF6F8FC)
+}
+
+@Composable
+private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcStyleSpec {
+    val scheme = MaterialTheme.colorScheme
+    val tileShapeMode = rememberSecureIntSetting(ZEROONE_QS_CC_TILE_SHAPE_KEY, 0)
+    val tileRadiusDp = rememberSecureIntSetting(ZEROONE_QS_CC_TILE_RADIUS_KEY, 20).coerceIn(0, 32)
+    val cardRadiusDp = rememberSecureIntSetting(ZEROONE_QS_CC_CARD_RADIUS_KEY, -1)
+    val tileSizeMode = rememberSecureIntSetting(ZEROONE_QS_CC_TILE_SIZE_KEY, 0)
+    val opacityPct = rememberSecureIntSetting(ZEROONE_QS_CC_OPACITY_KEY, 100).coerceIn(40, 100)
+    val activeColorVal = rememberSecureIntSetting(ZEROONE_QS_CC_ACTIVE_COLOR_KEY, 0)
+    val inactiveColorVal = rememberSecureIntSetting(ZEROONE_QS_CC_INACTIVE_COLOR_KEY, 0)
+    val sliderPctMode = rememberSecureIntSetting(ZEROONE_QS_CC_SLIDER_PERCENT_KEY, 0).coerceIn(0, 2)
+    val mediaStyle = rememberSecureIntSetting(ZEROONE_QS_CC_MEDIA_STYLE_KEY, 0).coerceIn(0, 3)
+    val mediaBar = rememberSecureIntSetting(ZEROONE_QS_CC_MEDIA_BAR_KEY, 0).coerceIn(0, 2)
+
+    if (tileShapeMode == 0 && cardRadiusDp < 0 && tileSizeMode == 0 && opacityPct == 100 &&
+        activeColorVal == 0 && inactiveColorVal == 0 && sliderPctMode == 0 &&
+        mediaStyle == 0 && mediaBar == 0
+    ) {
+        return base
+    }
+
+    var spec = base.copy(sliderPercentMode = sliderPctMode)
+
+    // 1. Tile shape & custom corner radius
+    val customTileCorner: Dp? = when (tileShapeMode) {
+        1 -> 99.dp // Circle
+        2 -> 99.dp // Pill
+        3 -> 20.dp // Squircle
+        4 -> 12.dp // Rounded Square
+        5 -> tileRadiusDp.dp // Custom 0..32dp
+        else -> null
+    }
+    if (customTileCorner != null) {
+        val shape = if (tileShapeMode == 1) CircleShape else RoundedCornerShape(customTileCorner)
+        spec = spec.copy(
+            tileShape = shape,
+            tileActiveCorner = customTileCorner,
+            tileInactiveCorner = customTileCorner,
+        )
+    }
+
+    // 2. Card corner radius override (8..32dp)
+    if (cardRadiusDp in 4..36) {
+        val r = cardRadiusDp.dp
+        spec = spec.copy(
+            heroPillCorner = r,
+            heroActiveCorner = r,
+            mediaCorner = r,
+            sliderCorner = r,
+        )
+    }
+
+    // 3. Tile size (0=Balanced, 1=Compact, 2=Large)
+    when (tileSizeMode) {
+        1 -> spec = spec.copy(tileSize = (spec.tileSize - 6.dp).coerceAtLeast(48.dp))
+        2 -> spec = spec.copy(tileSize = (spec.tileSize + 6.dp).coerceAtMost(74.dp))
+    }
+
+    // 4. Glass translucency scale (40%..100%)
+    if (opacityPct < 100) {
+        val factor = opacityPct / 100f
+        fun Color.scaleAlpha(): Color = copy(alpha = (alpha * factor).coerceIn(0.08f, 1f))
+        spec = spec.copy(
+            heroInactiveBg = spec.heroInactiveBg.scaleAlpha(),
+            heroInactiveBrush = null,
+            mediaCardBg = spec.mediaCardBg.scaleAlpha(),
+            mediaCardBrush = null,
+            sliderTrackBg = spec.sliderTrackBg.scaleAlpha(),
+            sliderTrackBrush = null,
+            tileInactiveBg = spec.tileInactiveBg.scaleAlpha(),
+            tileInactiveBrush = null,
+            footerPillBg = spec.footerPillBg.scaleAlpha(),
+        )
+    }
+
+    // 5. Custom active tile color (1=Monet Primary, 2=Monet Tertiary, ARGB int)
+    val resolvedActive: Color? = when (activeColorVal) {
+        0 -> null
+        1 -> scheme.primary
+        2 -> scheme.tertiary
+        else -> Color(activeColorVal)
+    }
+    if (resolvedActive != null) {
+        val ink = contrastInkFor(resolvedActive)
+        spec = spec.copy(
+            tileActiveBg = resolvedActive,
+            tileActiveBrush = null,
+            tileActiveIcon = ink,
+            heroActiveBg = resolvedActive,
+            heroActiveBrush = null,
+            heroIconActiveTint = ink,
+            heroTitleActive = ink,
+            heroSubtitleActive = ink.copy(alpha = 0.78f),
+            sliderFillBg = resolvedActive,
+            sliderFillBrush = null,
+            volumeSliderFillBg = resolvedActive,
+            volumeSliderFillBrush = null,
+            brightnessIconOnFill = ink,
+            volumeIconOnFill = ink,
+            mediaAccentTint = resolvedActive,
+            footerDotActive = resolvedActive,
+            useSemanticHyperOsAccents = false,
+        )
+    }
+
+    // 6. Custom inactive tile color (1=Monet Surface, ARGB int)
+    val resolvedInactive: Color? = when (inactiveColorVal) {
+        0 -> null
+        1 -> scheme.surfaceContainerHigh
+        else -> Color(inactiveColorVal)
+    }
+    if (resolvedInactive != null) {
+        val scaled = if (opacityPct < 100) {
+            resolvedInactive.copy(alpha = (resolvedInactive.alpha * (opacityPct / 100f)).coerceIn(0.12f, 1f))
+        } else {
+            resolvedInactive
+        }
+        val ink = contrastInkFor(resolvedInactive)
+        spec = spec.copy(
+            tileInactiveBg = scaled,
+            tileInactiveBrush = null,
+            tileInactiveIcon = ink,
+            heroInactiveBg = scaled,
+            heroInactiveBrush = null,
+            heroIconInactiveTint = ink,
+            heroTitleInactive = ink,
+            heroSubtitleInactive = ink.copy(alpha = 0.72f),
+            sliderTrackBg = scaled,
+            sliderTrackBrush = null,
+            brightnessIconOnTrack = ink,
+            volumeIconOnTrack = ink,
+        )
+    }
+
+    // 7. Media card style & progress bar style overrides
+    when (mediaStyle) {
+        1 -> spec = spec.copy(useThumbnailMediaCard = false, hideMediaArtwork = false)
+        2 -> spec = spec.copy(useThumbnailMediaCard = true, hideMediaArtwork = false)
+        3 -> spec = spec.copy(useThumbnailMediaCard = false, hideMediaArtwork = true)
+    }
+    when (mediaBar) {
+        1 -> spec = spec.copy(useWavyMediaProgress = true, useCometMediaProgress = false)
+        2 -> spec = spec.copy(useWavyMediaProgress = false, useCometMediaProgress = false)
+    }
+
+    return spec
 }
 
 /**

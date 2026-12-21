@@ -730,9 +730,14 @@ private fun ZeroOneVerticalCapsuleSlider(
             )
         }
 
-        // Live tabular percentage readout near top while dragging
+        // Live tabular percentage readout near top (0=while dragging, 1=always, 2=hidden)
+        val showPct = when (spec.sliderPercentMode) {
+            1 -> true
+            2 -> false
+            else -> isDragging
+        }
         AnimatedVisibility(
-            visible = isDragging,
+            visible = showPct,
             enter = fadeIn(tween(120)),
             exit = fadeOut(tween(180)),
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),

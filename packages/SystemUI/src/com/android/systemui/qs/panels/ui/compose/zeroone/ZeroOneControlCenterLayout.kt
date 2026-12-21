@@ -7,7 +7,9 @@
 
 package com.android.systemui.qs.panels.ui.compose.zeroone
 
+import android.app.ActivityManager
 import android.app.ActivityOptions
+import android.app.AlarmManager
 import android.app.BroadcastOptions
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -18,8 +20,13 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
+import android.os.BatteryManager
 import android.os.SystemClock
+import android.provider.AlarmClock
 import android.provider.Settings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.service.quicksettings.Tile.STATE_ACTIVE
 import android.service.quicksettings.Tile.STATE_INACTIVE
 import android.view.HapticFeedbackConstants
@@ -122,6 +129,7 @@ import com.android.compose.animation.Expandable
 import com.android.compose.animation.rememberExpandableController
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.modifiers.thenIf
+import com.android.compose.settings.rememberSecureIntSetting
 import com.android.systemui.common.shared.model.Icon as SysUiIcon
 import com.android.systemui.common.shared.model.asImageBitmap
 import com.android.systemui.common.ui.compose.Icon as SysUiComposeIcon
@@ -410,6 +418,10 @@ fun ContentScope.ZeroOneControlCenterLayout(
         rememberZeroOneCcModuleEnabled(preset, ZEROONE_QS_CC_SHOW_WIDE_ROW_KEY, spec.defaultSecondaryWideRow)
     val showSmartHubModule =
         rememberZeroOneCcModuleEnabled(preset, ZEROONE_QS_CC_SHOW_SMARTHUB_KEY, spec.showHyperOsSmartHub)
+    val showInfoWidget =
+        rememberSecureIntSetting(ZEROONE_QS_CC_SHOW_WIDGET_KEY, 0) == 1
+    val footerTelemetryMode =
+        rememberSecureIntSetting(ZEROONE_QS_CC_FOOTER_TELEMETRY_KEY, 0)
 
     // Keep all tiles subscribed to live QSTile callbacks while QS is visible.
     TileListener(allTiles, listening)
@@ -790,20 +802,30 @@ fun ContentScope.ZeroOneControlCenterLayout(
                 }
             }
 
-            // 4. Preset-Styled Pager Footer (Page Dots Pill + Edit Shortcut)
-            if (pages.size > 1 || showEditButton) {
+            // 4. Preset-Styled Pager Footer (Live Telemetry Pill + Page Dots + Edit Shortcut)
+            if (pages.size > 1 || showEditButton || footerTelemetryMode > 0) {
                 ZeroOneControlCenterFooter(
                     spec = spec,
                     pagerState = pagerState,
                     pageCount = pages.size,
                     showEditButton = showEditButton,
                     onEditClick = onEditClick,
+                    telemetryMode = footerTelemetryMode,
+                    listening = listening,
                     modifier =
                         Modifier.fillMaxWidth()
                             .padding(top = 2.dp, bottom = 8.dp)
                             .dualShadePart(rank = 6f, key = "zo_cc_footer"),
                 )
             }
+        }
+
+        if (showInfoWidget) {
+            ZeroOneDateAlarmWidgetCard(
+                spec = spec,
+                listening = listening,
+                modifier = Modifier.fillMaxWidth().dualShadePart(rank = 0.8f, key = "zo_cc_info_widget"),
+            )
         }
 
         for (section in sections) {
@@ -1233,8 +1255,9 @@ private fun ZeroOneLiveMediaCardPage(
                     .semantics { contentDescription = card.contentDescription }
         ) {
             // HyperOS uses a clean rounded-square album thumbnail over smoky glass;
-            // other presets use 100% edge-to-edge album artwork + readability scrim.
-            if (!spec.useThumbnailMediaCard && artBitmap != null) {
+            // other presets use 100% edge-to-edge album artwork + readability scrim
+            // (skipped when user selected Clean Minimal in Custom QS Studio).
+            if (!spec.hideMediaArtwork && !spec.useThumbnailMediaCard && artBitmap != null) {
                 Image(
                     bitmap = artBitmap,
                     contentDescription = null,
@@ -2304,23 +2327,78 @@ private fun ZeroOneControlCenterFooter(
     pageCount: Int,
     showEditButton: Boolean,
     onEditClick: () -> Unit,
+    telemetryMode: Int = 0,
+    listening: () -> Boolean = { true },
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val editLabel = stringResource(R.string.qs_edit_edit_tab)
     val editShape = RoundedCornerShape(spec.footerEditCorner)
 
-    val centerEdit = spec.centerEditFooter && pageCount <= 1
+    val telemetryText by produceState(initialValue = "", telemetryMode, listening()) {
+        if (telemetryMode <= 0 || !listening()) {
+            value = ""
+            return@produceState
+        }
+        val parts = mutableListOf<String>()
+        if (telemetryMode == 1 || telemetryMode == 3) {
+            val batt = runCatching {
+                context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            }.getOrNull()
+            val tempC = (batt?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+            if (tempC > 0f) parts.add(String.format(Locale.US, "%.1f°C", tempC))
+        }
+        if (telemetryMode == 2 || telemetryMode == 3) {
+            val am = context.getSystemService(ActivityManager::class.java)
+            val mi = ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(mi)
+            val freeGb = mi.availMem / (1024f * 1024f * 1024f)
+            if (freeGb > 0f) parts.add(String.format(Locale.US, "%.1f GB", freeGb))
+        }
+        value = parts.joinToString(" · ")
+    }
+
+    val centerEdit = spec.centerEditFooter && pageCount <= 1 && telemetryText.isEmpty()
 
     Row(
         modifier = modifier.defaultMinSize(minHeight = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (centerEdit) Arrangement.Center else Arrangement.SpaceBetween,
     ) {
-        // Left spacer balances the centered page dots (omitted when HyperOS centers Edit pill)
+        // Left: Optional Live Telemetry Pill (Battery Temp / Free RAM) or balance spacer
         if (!centerEdit) {
-            Spacer(Modifier.weight(1f))
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (telemetryText.isNotEmpty()) {
+                    Box(
+                        modifier =
+                            Modifier.height(34.dp)
+                                .clip(CircleShape)
+                                .background(spec.footerPillBg, CircleShape)
+                                .thenIf(spec.footerPillBorder != null) {
+                                    Modifier.border(
+                                        spec.footerPillBorder!!.width,
+                                        spec.footerPillBorder.brush,
+                                        CircleShape,
+                                    )
+                                }
+                                .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            text = telemetryText,
+                            style =
+                                TextStyle(
+                                    color = spec.footerIconTint,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
 
         // Center: Animated capsule page dots pill
@@ -2426,6 +2504,122 @@ private fun ZeroOneControlCenterFooter(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Compact native ZeroOne QS Widget card (Date, Next Alarm & Battery Telemetry) styled with the
+ * active [ZeroOneCcStyleSpec]. Refreshes only when QS is visible (zero idle drain).
+ */
+@Composable
+private fun ZeroOneDateAlarmWidgetCard(
+    spec: ZeroOneCcStyleSpec,
+    listening: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(spec.mediaCorner)
+    val info by produceState(initialValue = Triple("", "", ""), listening()) {
+        if (!listening()) return@produceState
+        val now = Date()
+        val dateStr = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(now)
+        val am = context.getSystemService(AlarmManager::class.java)
+        val nextAlarm = runCatching { am?.nextAlarmClock }.getOrNull()
+        val alarmStr = if (nextAlarm != null && nextAlarm.triggerTime > 0L) {
+            "⏰ " + SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(nextAlarm.triggerTime))
+        } else {
+            ""
+        }
+        val batt = runCatching {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        val lvl = batt?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batt?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val pct = if (lvl >= 0 && scale > 0) (lvl * 100 / scale).coerceIn(0, 100) else -1
+        val tempC = (batt?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+        val battStr = buildString {
+            if (pct >= 0) append("$pct%")
+            if (tempC > 0f) {
+                if (isNotEmpty()) append(" · ")
+                append(String.format(Locale.US, "%.1f°C", tempC))
+            }
+        }
+        value = Triple(dateStr, alarmStr, battStr)
+    }
+
+    Row(
+        modifier =
+            modifier
+                .dualShadeControlGesture()
+                .clip(shape)
+                .then(
+                    if (spec.mediaCardBrush != null) Modifier.background(spec.mediaCardBrush, shape)
+                    else Modifier.background(spec.mediaCardBg, shape)
+                )
+                .thenIf(spec.mediaCardBorder != null) {
+                    Modifier.border(spec.mediaCardBorder!!.width, spec.mediaCardBorder.brush, shape)
+                }
+                .clickable {
+                    runCatching {
+                        val intent = Intent(Intent.ACTION_MAIN)
+                            .addCategory(Intent.CATEGORY_APP_CALENDAR)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                    }.onFailure {
+                        runCatching {
+                            context.startActivity(
+                                Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(
+                text = info.first.ifEmpty { "ZeroOne" },
+                style =
+                    TextStyle(
+                        color = spec.mediaContentPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                maxLines = 1,
+            )
+            if (info.second.isNotEmpty()) {
+                BasicText(
+                    text = info.second,
+                    style =
+                        TextStyle(
+                            color = spec.mediaContentSecondary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    maxLines = 1,
+                )
+            }
+        }
+        if (info.third.isNotEmpty()) {
+            Box(
+                modifier =
+                    Modifier.clip(CircleShape)
+                        .background(spec.mediaAccentTint.copy(alpha = 0.22f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                BasicText(
+                    text = info.third,
+                    style =
+                        TextStyle(
+                            color = spec.mediaContentPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    maxLines = 1,
+                )
             }
         }
     }
