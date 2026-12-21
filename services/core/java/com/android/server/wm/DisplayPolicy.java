@@ -1384,6 +1384,9 @@ public class DisplayPolicy {
         if ((attrs.insetsFlags.appearance & APPEARANCE_FORCE_LIGHT_NAVIGATION_BARS) != 0) {
             attrs.insetsFlags.appearance |= APPEARANCE_LIGHT_NAVIGATION_BARS;
         }
+        if (ZeroOneAppDisplayOverride.shouldForceCutout(mContext, win.getOwningPackage())) {
+            attrs.layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        }
 
         if (LayoutParams.isSystemAlertWindowType(attrs.type)) {
             float maxOpacity = mService.mMaximumObscuringOpacityForTouch;

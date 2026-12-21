@@ -1371,6 +1371,9 @@ public class PackageManagerServiceUtils {
     private static void checkDowngrade(long beforeVersionCode, int beforeBaseRevisionCode,
             @NonNull String[] beforeSplitNames, @NonNull int[] beforeSplitRevisionCodes,
             @NonNull PackageInfoLite after) throws PackageManagerException {
+        if (SystemProperties.getBoolean("persist.sys.zeroone.allow_downgrade", false)) {
+            return;
+        }
         if (after.getLongVersionCode() < beforeVersionCode) {
             throw new PackageManagerException(INSTALL_FAILED_VERSION_DOWNGRADE,
                     "Update version code " + after.versionCode + " is older than current "

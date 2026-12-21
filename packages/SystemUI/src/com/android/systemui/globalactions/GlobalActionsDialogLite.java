@@ -1085,8 +1085,18 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         return rebootAction(safeMode, null);
     }
 
+    private boolean isPowerOffVerifyEnabled() {
+        return android.provider.Settings.System.getIntForUser(
+                mContext.getContentResolver(),
+                android.provider.Settings.System.ZEROONE_POWER_OFF_VERIFY,
+                1,
+                android.os.UserHandle.USER_CURRENT) == 1;
+    }
+
     private boolean rebootAction(boolean safeMode, String reason) {
-        if (mKeyguardStateController.isMethodSecure() && mKeyguardStateController.isShowing()) {
+        if (isPowerOffVerifyEnabled()
+                && mKeyguardStateController.isMethodSecure()
+                && mKeyguardStateController.isShowing()) {
             mActivityStarter.postQSRunnableDismissingKeyguard(() -> {
                 mWindowManagerFuncs.reboot(safeMode, reason);
             });
@@ -1178,7 +1188,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             }
             mUiEventLogger.log(GlobalActionsEvent.GA_SHUTDOWN_PRESS);
             // shutdown by making sure radio and power are handled accordingly.
-            if (mKeyguardStateController.isMethodSecure() && mKeyguardStateController.isShowing()) {
+            if (isPowerOffVerifyEnabled()
+                    && mKeyguardStateController.isMethodSecure()
+                    && mKeyguardStateController.isShowing()) {
                   mActivityStarter.postQSRunnableDismissingKeyguard(() -> {
                     mWindowManagerFuncs.shutdown();
                 });

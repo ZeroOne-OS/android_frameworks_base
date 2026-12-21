@@ -1,0 +1,615 @@
+/*
+ * SPDX-FileCopyrightText: 2026 ZeroOne OS
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.systemui.zeroone
+
+import android.app.StatusBarManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Shader
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.hardware.input.InputManager
+import android.hardware.input.InputManagerGlobal
+import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.os.UserHandle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.provider.Settings
+import android.view.Gravity
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import com.android.internal.util.ScreenshotHelper
+import com.android.systemui.CoreStartable
+import com.android.systemui.dagger.SysUISingleton
+import javax.inject.Inject
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
+import org.json.JSONObject
+
+/**
+ * Unified SystemUI controller managing ZeroOne OS's optional visual overlays and edge gestures:
+ *
+ * - Minimalist Battery Bar (top status bar edge) & Punch-Hole Camera Ring
+ * - Smart Pixels AMOLED Battery Extender (12% / 25% / 50% shifting checkerboard)
+ * - One-Handed Edge Gestures (Good Lock OHO+ style straight / diagonal-up / diagonal-down)
+ * - Action bridge for Back Tap screenshot & notification shade expansion
+ *
+ * Every overlay stays completely detached (zero WindowManager overhead) when turned off.
+ */
+@SysUISingleton
+class ZeroOneOverlaysController @Inject constructor(
+    private val context: Context,
+) : CoreStartable {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val wm by lazy { context.getSystemService(WindowManager::class.java) }
+    private val vibrator by lazy { context.getSystemService(Vibrator::class.java) }
+    private val screenshotHelper by lazy { ScreenshotHelper(context) }
+    private var torchCameraId: String? = null
+    private var torchOn: Boolean = false
+
+    // Battery Bar state
+    private var batteryBarMode = 0
+    private var batteryBarThicknessDp = 2
+    private var batteryBarAnimate = true
+    private var batteryLevel = 100
+    private var batteryCharging = false
+    private var batteryBarView: BatteryBarOverlayView? = null
+
+    // Smart Pixels state
+    private var smartPixelsMode = 0 // 0=off, 1=on, 2=auto on battery saver
+    private var smartPixelsPct = 25
+    private var powerSaveActive = false
+    private var smartPixelsView: SmartPixelsOverlayView? = null
+    private val shiftPixelsRunnable = object : Runnable {
+        override fun run() {
+            smartPixelsView?.shiftPhase()
+            if (smartPixelsView != null) {
+                handler.postDelayed(this, 60_000L)
+            }
+        }
+    }
+
+    // One-Handed Edge Gestures (OHO+)
+    private var edgeEnabled = false
+    private var edgeLeftStraight = "back"
+    private var edgeLeftUp = "notifications"
+    private var edgeLeftDown = "screenshot"
+    private var edgeRightStraight = "back"
+    private var edgeRightUp = "notifications"
+    private var edgeRightDown = "screenshot"
+    private var leftHandle: EdgeHandleView? = null
+    private var rightHandle: EdgeHandleView? = null
+
+    override fun start() {
+        val pm = context.getSystemService(PowerManager::class.java)
+        powerSaveActive = pm?.isPowerSaveMode == true
+
+        reloadSettings()
+        initTorchCallback()
+        registerObservers()
+        registerReceivers()
+        applyAllOverlays()
+    }
+
+    private fun initTorchCallback() {
+        runCatching {
+            val cm = context.getSystemService(CameraManager::class.java) ?: return
+            torchCameraId = cm.cameraIdList.firstOrNull {
+                val cc = cm.getCameraCharacteristics(it)
+                cc.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                    cc.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+            }
+            cm.registerTorchCallback(
+                object : CameraManager.TorchCallback() {
+                    override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                        if (cameraId == torchCameraId) torchOn = enabled
+                    }
+                },
+                handler,
+            )
+        }
+    }
+
+    private fun registerObservers() {
+        val cr = context.contentResolver
+        val obs = object : ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean) {
+                reloadSettings()
+                applyAllOverlays()
+            }
+        }
+        val keys = arrayOf(
+            Settings.System.ZEROONE_BATTERY_BAR_MODE,
+            Settings.System.ZEROONE_BATTERY_BAR_THICKNESS,
+            Settings.System.ZEROONE_BATTERY_BAR_ANIMATE,
+            Settings.System.ZEROONE_SMART_PIXELS_MODE,
+            Settings.System.ZEROONE_SMART_PIXELS_PCT,
+            Settings.System.ZEROONE_EDGE_GESTURES_CONFIG,
+        )
+        keys.forEach { k ->
+            cr.registerContentObserver(Settings.System.getUriFor(k), false, obs, UserHandle.USER_ALL)
+        }
+    }
+
+    private fun registerReceivers() {
+        val sysFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }
+        context.registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    val act = intent?.action ?: return
+                    when (act) {
+                        Intent.ACTION_BATTERY_CHANGED -> {
+                            val raw = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, batteryLevel)
+                            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                            batteryLevel = if (scale > 0) (raw * 100 / scale).coerceIn(0, 100) else batteryLevel
+                            batteryCharging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+                            batteryBarView?.updateState(batteryLevel, batteryCharging)
+                        }
+                        PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
+                            val pm = context.getSystemService(PowerManager::class.java)
+                            powerSaveActive = pm?.isPowerSaveMode == true
+                            updateSmartPixelsOverlay()
+                        }
+                    }
+                }
+            },
+            sysFilter,
+            Context.RECEIVER_EXPORTED,
+        )
+
+        // Action bridge restricted to system/privileged senders holding WRITE_SECURE_SETTINGS.
+        val actionFilter = IntentFilter().apply {
+            addAction("org.zeroone.action.TAKE_SCREENSHOT")
+            addAction("org.zeroone.action.EXPAND_NOTIFICATIONS")
+        }
+        context.registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        "org.zeroone.action.TAKE_SCREENSHOT" -> takeScreenshot()
+                        "org.zeroone.action.EXPAND_NOTIFICATIONS" -> expandNotifications()
+                    }
+                }
+            },
+            actionFilter,
+            android.Manifest.permission.WRITE_SECURE_SETTINGS,
+            handler,
+            Context.RECEIVER_EXPORTED,
+        )
+    }
+
+    private fun reloadSettings() {
+        val cr = context.contentResolver
+        batteryBarMode = Settings.System.getIntForUser(
+            cr, Settings.System.ZEROONE_BATTERY_BAR_MODE, 0, UserHandle.USER_CURRENT
+        ).coerceIn(0, 2)
+        batteryBarThicknessDp = Settings.System.getIntForUser(
+            cr, Settings.System.ZEROONE_BATTERY_BAR_THICKNESS, 2, UserHandle.USER_CURRENT
+        ).coerceIn(1, 5)
+        batteryBarAnimate = Settings.System.getIntForUser(
+            cr, Settings.System.ZEROONE_BATTERY_BAR_ANIMATE, 1, UserHandle.USER_CURRENT
+        ) == 1
+
+        smartPixelsMode = Settings.System.getIntForUser(
+            cr, Settings.System.ZEROONE_SMART_PIXELS_MODE, 0, UserHandle.USER_CURRENT
+        ).coerceIn(0, 2)
+        smartPixelsPct = Settings.System.getIntForUser(
+            cr, Settings.System.ZEROONE_SMART_PIXELS_PCT, 25, UserHandle.USER_CURRENT
+        ).let { if (it in setOf(12, 25, 50)) it else 25 }
+
+        val edgeRaw = Settings.System.getStringForUser(
+            cr, Settings.System.ZEROONE_EDGE_GESTURES_CONFIG, UserHandle.USER_CURRENT
+        ).orEmpty()
+        val ej = runCatching { JSONObject(edgeRaw) }.getOrElse { JSONObject() }
+        edgeEnabled = ej.optBoolean("enabled", false)
+        edgeLeftStraight = ej.optString("leftStraight", "back")
+        edgeLeftUp = ej.optString("leftUp", "notifications")
+        edgeLeftDown = ej.optString("leftDown", "screenshot")
+        edgeRightStraight = ej.optString("rightStraight", "back")
+        edgeRightUp = ej.optString("rightUp", "notifications")
+        edgeRightDown = ej.optString("rightDown", "screenshot")
+    }
+
+    private fun applyAllOverlays() {
+        updateBatteryBarOverlay()
+        updateSmartPixelsOverlay()
+        updateEdgeHandles()
+    }
+
+    // ==================== #9 BATTERY BAR & PUNCH-HOLE RING ====================
+
+    private fun updateBatteryBarOverlay() {
+        val manager = wm ?: return
+        if (batteryBarMode == 0) {
+            batteryBarView?.let { runCatching { manager.removeViewImmediate(it) } }
+            batteryBarView = null
+            return
+        }
+        val density = context.resources.displayMetrics.density
+        val heightPx = if (batteryBarMode == 2) (64f * density).toInt()
+        else (batteryBarThicknessDp * density).toInt().coerceAtLeast(2)
+
+        if (batteryBarView == null) {
+            val view = BatteryBarOverlayView(context)
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                heightPx,
+                WindowManager.LayoutParams.TYPE_STATUS_BAR_SUB_PANEL,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                title = "ZeroOneBatteryBar"
+            }
+            runCatching {
+                manager.addView(view, lp)
+                batteryBarView = view
+            }
+        } else {
+            val v = batteryBarView!!
+            val lp = v.layoutParams as? WindowManager.LayoutParams
+            if (lp != null && lp.height != heightPx) {
+                lp.height = heightPx
+                runCatching { manager.updateViewLayout(v, lp) }
+            }
+        }
+        batteryBarView?.configure(batteryBarMode, batteryBarThicknessDp, batteryBarAnimate)
+        batteryBarView?.updateState(batteryLevel, batteryCharging)
+    }
+
+    // ==================== #10 SMART PIXELS AMOLED EXTENDER ====================
+
+    private fun updateSmartPixelsOverlay() {
+        val manager = wm ?: return
+        val shouldShow = smartPixelsMode == 1 || (smartPixelsMode == 2 && powerSaveActive)
+        if (!shouldShow) {
+            handler.removeCallbacks(shiftPixelsRunnable)
+            smartPixelsView?.let { runCatching { manager.removeViewImmediate(it) } }
+            smartPixelsView = null
+            return
+        }
+        if (smartPixelsView == null) {
+            val view = SmartPixelsOverlayView(context)
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_STATUS_BAR_SUB_PANEL,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                title = "ZeroOneSmartPixels"
+            }
+            runCatching {
+                manager.addView(view, lp)
+                smartPixelsView = view
+                handler.removeCallbacks(shiftPixelsRunnable)
+                handler.postDelayed(shiftPixelsRunnable, 60_000L)
+            }
+        }
+        smartPixelsView?.setDensityPercent(smartPixelsPct)
+    }
+
+    // ==================== #15 ONE-HANDED EDGE GESTURES (OHO+) ====================
+
+    private fun updateEdgeHandles() {
+        val manager = wm ?: return
+        if (!edgeEnabled) {
+            leftHandle?.let { runCatching { manager.removeViewImmediate(it) } }
+            rightHandle?.let { runCatching { manager.removeViewImmediate(it) } }
+            leftHandle = null
+            rightHandle = null
+            return
+        }
+        val dm = context.resources.displayMetrics
+        val handleW = (18f * dm.density).toInt()
+        val handleH = (dm.heightPixels * 0.38f).toInt()
+        val yOffset = (dm.heightPixels * 0.14f).toInt()
+
+        if (leftHandle == null) {
+            val v = EdgeHandleView(context, isLeft = true) { dir ->
+                val act = when (dir) {
+                    1 -> edgeLeftUp
+                    -1 -> edgeLeftDown
+                    else -> edgeLeftStraight
+                }
+                performEdgeAction(act)
+            }
+            val lp = WindowManager.LayoutParams(
+                handleW,
+                handleH,
+                WindowManager.LayoutParams.TYPE_NAVIGATION_BAR_PANEL,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.START or Gravity.BOTTOM
+                y = yOffset
+                title = "ZeroOneEdgeLeft"
+            }
+            runCatching {
+                manager.addView(v, lp)
+                leftHandle = v
+            }
+        }
+        if (rightHandle == null) {
+            val v = EdgeHandleView(context, isLeft = false) { dir ->
+                val act = when (dir) {
+                    1 -> edgeRightUp
+                    -1 -> edgeRightDown
+                    else -> edgeRightStraight
+                }
+                performEdgeAction(act)
+            }
+            val lp = WindowManager.LayoutParams(
+                handleW,
+                handleH,
+                WindowManager.LayoutParams.TYPE_NAVIGATION_BAR_PANEL,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.END or Gravity.BOTTOM
+                y = yOffset
+                title = "ZeroOneEdgeRight"
+            }
+            runCatching {
+                manager.addView(v, lp)
+                rightHandle = v
+            }
+        }
+    }
+
+    private fun performEdgeAction(action: String) {
+        if (action.isBlank() || action == "none") return
+        runCatching {
+            vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+        }
+        when (action) {
+            "back" -> injectKey(KeyEvent.KEYCODE_BACK)
+            "home" -> injectKey(KeyEvent.KEYCODE_HOME)
+            "recents" -> injectKey(KeyEvent.KEYCODE_APP_SWITCH)
+            "notifications" -> expandNotifications()
+            "screenshot" -> takeScreenshot()
+            "torch" -> toggleTorch()
+        }
+    }
+
+    private fun injectKey(keyCode: Int) {
+        val now = SystemClock.uptimeMillis()
+        val im = InputManagerGlobal.getInstance()
+        runCatching {
+            im.injectInputEvent(
+                KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, 0,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM),
+                InputManager.INJECT_INPUT_EVENT_MODE_ASYNC,
+            )
+            im.injectInputEvent(
+                KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, 0,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM),
+                InputManager.INJECT_INPUT_EVENT_MODE_ASYNC,
+            )
+        }
+    }
+
+    private fun expandNotifications() {
+        runCatching {
+            context.getSystemService(StatusBarManager::class.java)?.expandNotificationsPanel()
+        }
+    }
+
+    private fun takeScreenshot() {
+        runCatching {
+            screenshotHelper.takeScreenshot(
+                WindowManager.ScreenshotSource.SCREENSHOT_OTHER, handler, null
+            )
+        }
+    }
+
+    private fun toggleTorch() {
+        runCatching {
+            val cm = context.getSystemService(CameraManager::class.java) ?: return
+            val id = torchCameraId ?: cm.cameraIdList.firstOrNull {
+                val cc = cm.getCameraCharacteristics(it)
+                cc.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                    cc.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+            } ?: return
+            torchCameraId = id
+            cm.setTorchMode(id, !torchOn)
+        }
+    }
+}
+
+private class BatteryBarOverlayView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x26FFFFFF
+        style = Paint.Style.STROKE
+    }
+    private val rect = RectF()
+    private var mode = 1
+    private var thicknessDp = 2
+    private var animateCharging = true
+    private var level = 100
+    private var charging = false
+
+    fun configure(mode: Int, thicknessDp: Int, animate: Boolean) {
+        this.mode = mode
+        this.thicknessDp = thicknessDp
+        this.animateCharging = animate
+        invalidate()
+    }
+
+    fun updateState(level: Int, charging: Boolean) {
+        this.level = level.coerceIn(0, 100)
+        this.charging = charging
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val density = resources.displayMetrics.density
+        val strokePx = (thicknessDp * density).coerceAtLeast(2f)
+        val col = when {
+            charging -> 0xFF5AC8C0.toInt()
+            level <= 20 -> 0xFFF38BA8.toInt()
+            level <= 45 -> 0xFFF6C177.toInt()
+            else -> 0xFF6EE7A0.toInt()
+        }
+        paint.color = col
+
+        if (mode == 2) {
+            // Punch-hole camera ring hugging the top display cutout (or top-center fallback)
+            val cutout = rootWindowInsets?.displayCutout?.boundingRectTop
+            val cx = if (cutout != null && !cutout.isEmpty) cutout.exactCenterX() else width / 2f
+            val cy = if (cutout != null && !cutout.isEmpty) cutout.exactCenterY() else 18f * density
+            val r = if (cutout != null && !cutout.isEmpty) {
+                (maxOf(cutout.width(), cutout.height()) / 2f) + strokePx * 1.3f
+            } else {
+                13f * density
+            }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = strokePx
+            paint.strokeCap = Paint.Cap.ROUND
+            trackPaint.strokeWidth = strokePx
+            rect.set(cx - r, cy - r, cx + r, cy + r)
+            canvas.drawOval(rect, trackPaint)
+            canvas.drawArc(rect, -90f, 360f * (level / 100f), false, paint)
+        } else {
+            // Minimalist top status-bar edge line
+            paint.style = Paint.Style.FILL
+            val barW = width * (level / 100f)
+            canvas.drawRect(0f, 0f, barW, strokePx, paint)
+        }
+    }
+}
+
+private class SmartPixelsOverlayView(context: Context) : View(context) {
+    private val paint = Paint()
+    private var pct = 25
+    private var phase = 0
+
+    fun setDensityPercent(percent: Int) {
+        if (pct == percent && paint.shader != null) return
+        pct = percent
+        rebuildPattern()
+    }
+
+    fun shiftPhase() {
+        phase = (phase + 1) % 4
+        rebuildPattern()
+    }
+
+    private fun rebuildPattern() {
+        val tile = when (pct) {
+            50 -> 2
+            12 -> 4
+            else -> 2
+        }
+        val bmp = Bitmap.createBitmap(tile, tile, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.TRANSPARENT)
+        when (pct) {
+            50 -> {
+                val p = phase % 2
+                bmp.setPixel(p, 0, Color.BLACK)
+                bmp.setPixel(1 - p, 1, Color.BLACK)
+            }
+            12 -> {
+                val x = phase % 4
+                val y = (phase / 2) % 4
+                bmp.setPixel(x, y, Color.BLACK)
+                bmp.setPixel((x + 2) % 4, (y + 2) % 4, Color.BLACK)
+            }
+            else -> { // 25%
+                val x = phase % 2
+                val y = (phase / 2) % 2
+                bmp.setPixel(x, y, Color.BLACK)
+            }
+        }
+        paint.shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (paint.shader == null) rebuildPattern()
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+}
+
+private class EdgeHandleView(
+    context: Context,
+    private val isLeft: Boolean,
+    private val onSwipe: (direction: Int) -> Unit, // 1 = diag up, 0 = straight, -1 = diag down
+) : View(context) {
+
+    private var downX = 0f
+    private var downY = 0f
+    private var triggered = false
+    private val thresholdPx = 42f * resources.displayMetrics.density
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.rawX
+                downY = event.rawY
+                triggered = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (triggered) return true
+                val dx = event.rawX - downX
+                val dy = event.rawY - downY
+                val inward = if (isLeft) dx else -dx
+                if (inward > thresholdPx && hypot(dx.toDouble(), dy.toDouble()) > thresholdPx) {
+                    triggered = true
+                    val angleDeg = Math.toDegrees(atan2((-dy).toDouble(), inward.toDouble()))
+                    val dir = when {
+                        angleDeg > 25.0 -> 1
+                        angleDeg < -25.0 -> -1
+                        else -> 0
+                    }
+                    onSwipe(dir)
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                triggered = false
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+}

@@ -1604,7 +1604,12 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
                         break;
                     }
                     if (mScreenLocked) {
-                        if (!mConnected) {
+                        boolean usbGuard = Settings.System.getIntForUser(
+                                mContentResolver,
+                                Settings.System.ZEROONE_USB_DATA_GUARD,
+                                0,
+                                UserHandle.USER_CURRENT) == 1;
+                        if (!mConnected || usbGuard) {
                             setEnabledFunctions(UsbManager.FUNCTION_NONE, false, operationId);
                         }
                     } else {

@@ -7,6 +7,7 @@ package com.android.systemui.dagger
 import com.axion.applocker.AxAppLockerHelper
 import com.android.systemui.CoreStartable
 import com.android.systemui.statusbar.policy.NetworkSpeedController
+import com.android.systemui.zeroone.ZeroOneOverlaysController
 import dagger.Binds
 import dagger.Module
 import dagger.multibindings.ClassKey
@@ -24,4 +25,9 @@ abstract class ZeroStartableModule {
     @IntoMap
     @ClassKey(NetworkSpeedController::class)
     abstract fun bindNetworkSpeedController(impl: NetworkSpeedController): CoreStartable
+
+    @Binds
+    @IntoMap
+    @ClassKey(ZeroOneOverlaysController::class)
+    abstract fun bindZeroOneOverlaysController(impl: ZeroOneOverlaysController): CoreStartable
 }

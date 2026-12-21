@@ -18,6 +18,7 @@ package com.android.systemui.screenshot
 
 import android.media.MediaActionSound
 import android.media.MediaPlayer
+import android.os.SystemProperties
 import android.util.Log
 import com.android.app.tracing.coroutines.asyncTraced as async
 import com.android.app.tracing.coroutines.launchTraced as launch
@@ -86,7 +87,7 @@ constructor(
             try {
                 if (soundPolicy.shouldForceShutterSound()) {
                     forcedShutterSound.await()?.play(MediaActionSound.SHUTTER_CLICK)
-                } else {
+                } else if (SystemProperties.getBoolean("persist.sys.zeroone.screenshot_sound", true)) {
                     player.await()?.start()
                 }
             } catch (e: IllegalStateException) {

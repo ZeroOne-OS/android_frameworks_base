@@ -1673,6 +1673,27 @@ public class AudioService extends IAudioService.Stub
             MAX_STREAM_VOLUME[AudioSystem.STREAM_ALARM] = maxAlarmVolume;
         }
 
+        // ZeroOne Fine Volume Steps overrides
+        int zoMediaSteps = SystemProperties.getInt("persist.sys.zeroone.vol_steps_media", -1);
+        if (zoMediaSteps >= 15 && zoMediaSteps <= 60) {
+            MAX_STREAM_VOLUME[AudioSystem.STREAM_MUSIC] = zoMediaSteps;
+            AudioSystem.DEFAULT_STREAM_VOLUME[AudioSystem.STREAM_MUSIC] = zoMediaSteps / 3;
+        }
+        int zoCallSteps = SystemProperties.getInt("persist.sys.zeroone.vol_steps_call", -1);
+        if (zoCallSteps >= 5 && zoCallSteps <= 25) {
+            MAX_STREAM_VOLUME[AudioSystem.STREAM_VOICE_CALL] = zoCallSteps;
+            AudioSystem.DEFAULT_STREAM_VOLUME[AudioSystem.STREAM_VOICE_CALL] = (zoCallSteps * 3) / 4;
+        }
+        int zoRingSteps = SystemProperties.getInt("persist.sys.zeroone.vol_steps_ring", -1);
+        if (zoRingSteps >= 7 && zoRingSteps <= 30) {
+            MAX_STREAM_VOLUME[AudioSystem.STREAM_RING] = zoRingSteps;
+            MAX_STREAM_VOLUME[AudioSystem.STREAM_NOTIFICATION] = zoRingSteps;
+        }
+        int zoAlarmSteps = SystemProperties.getInt("persist.sys.zeroone.vol_steps_alarm", -1);
+        if (zoAlarmSteps >= 7 && zoAlarmSteps <= 30) {
+            MAX_STREAM_VOLUME[AudioSystem.STREAM_ALARM] = zoAlarmSteps;
+        }
+
         if (alarmMinVolumeZero()) {
             try {
                 int minAlarmVolume = mContext.getResources().getInteger(
@@ -1796,6 +1817,7 @@ public class AudioService extends IAudioService.Stub
         mPlaybackMonitor.registerPlaybackCallback(mPlaybackActivityMonitor, true);
 
         mMediaFocusControl = new MediaFocusControl(mPlaybackMonitor, isMultiFocus());
+        initZeroOneMultiSoundObserver();
 
         readAndSetLowRamDevice();
 
@@ -17015,6 +17037,33 @@ public class AudioService extends IAudioService.Stub
                     mDeviceBroker.postBroadcastBecomingNoisy();
                 }
             }
+        }
+    }
+
+    private void initZeroOneMultiSoundObserver() {
+        try {
+            final ContentResolver cr = mContext.getContentResolver();
+            Runnable apply = () -> {
+                try {
+                    boolean enabled = Settings.System.getIntForUser(
+                            cr, Settings.System.ZEROONE_MULTI_SOUND_ENABLED,
+                            0, UserHandle.USER_CURRENT) == 1;
+                    mMediaFocusControl.updateMultiAudioFocus(enabled || isMultiFocus());
+                } catch (Throwable ignored) {
+                }
+            };
+            apply.run();
+            cr.registerContentObserver(
+                    Settings.System.getUriFor(Settings.System.ZEROONE_MULTI_SOUND_ENABLED),
+                    false,
+                    new ContentObserver(mAudioHandler) {
+                        @Override
+                        public void onChange(boolean selfChange) {
+                            apply.run();
+                        }
+                    },
+                    UserHandle.USER_ALL);
+        } catch (Throwable ignored) {
         }
     }
 

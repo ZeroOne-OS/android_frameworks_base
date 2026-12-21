@@ -51,8 +51,19 @@ final class ZeroOneAppDisplayOverride {
 
     private static volatile boolean sInitialized;
     private static volatile Map<String, OverrideEntry> sOverrides = Collections.emptyMap();
+    private static volatile Set<String> sCutoutPackages = Collections.emptySet();
+    private static volatile Map<String, Integer> sOrientationOverrides = Collections.emptyMap();
 
     private ZeroOneAppDisplayOverride() {}
+
+    static boolean shouldForceCutout(Context context, String packageName) {
+        if (context == null || TextUtils.isEmpty(packageName)
+                || PROTECTED_PACKAGES.contains(packageName)) {
+            return false;
+        }
+        ensureInitialized(context);
+        return sCutoutPackages.contains(packageName);
+    }
 
     static void applyIfNeeded(
             Context context,
@@ -64,6 +75,11 @@ final class ZeroOneAppDisplayOverride {
             return;
         }
         ensureInitialized(context);
+        Integer forcedOrient = sOrientationOverrides.get(packageName);
+        if (forcedOrient != null && (forcedOrient == Configuration.ORIENTATION_PORTRAIT
+                || forcedOrient == Configuration.ORIENTATION_LANDSCAPE)) {
+            resolvedConfig.orientation = forcedOrient;
+        }
         OverrideEntry entry = sOverrides.get(packageName);
         if (entry == null) return;
 
@@ -105,16 +121,21 @@ final class ZeroOneAppDisplayOverride {
             reload(appCtx);
             try {
                 ContentResolver cr = appCtx.getContentResolver();
+                ContentObserver obs = new ContentObserver(BackgroundThread.getHandler()) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        reload(appCtx);
+                    }
+                };
                 cr.registerContentObserver(
                         Settings.System.getUriFor(Settings.System.ZEROONE_APP_DPI_CONFIG),
-                        false,
-                        new ContentObserver(BackgroundThread.getHandler()) {
-                            @Override
-                            public void onChange(boolean selfChange) {
-                                reload(appCtx);
-                            }
-                        },
-                        UserHandle.USER_ALL);
+                        false, obs, UserHandle.USER_ALL);
+                cr.registerContentObserver(
+                        Settings.System.getUriFor(Settings.System.ZEROONE_APP_CUTOUT_PACKAGES),
+                        false, obs, UserHandle.USER_ALL);
+                cr.registerContentObserver(
+                        Settings.System.getUriFor(Settings.System.ZEROONE_APP_ORIENTATION_CONFIG),
+                        false, obs, UserHandle.USER_ALL);
             } catch (Throwable ignored) {
             }
         }
@@ -122,30 +143,66 @@ final class ZeroOneAppDisplayOverride {
 
     private static void reload(Context context) {
         try {
+            ContentResolver cr = context.getContentResolver();
             String raw = Settings.System.getStringForUser(
-                    context.getContentResolver(),
-                    Settings.System.ZEROONE_APP_DPI_CONFIG,
-                    UserHandle.USER_CURRENT);
+                    cr, Settings.System.ZEROONE_APP_DPI_CONFIG, UserHandle.USER_CURRENT);
             if (TextUtils.isEmpty(raw)) {
                 sOverrides = Collections.emptyMap();
-                return;
-            }
-            Map<String, OverrideEntry> next = new HashMap<>();
-            for (String token : raw.split(",")) {
-                String[] parts = token.trim().split(":");
-                if (parts.length < 3 || parts[0].isEmpty()) continue;
-                String pkg = parts[0].trim();
-                if (PROTECTED_PACKAGES.contains(pkg)) continue;
-                try {
-                    int dpi = Math.max(75, Math.min(135, Integer.parseInt(parts[1].trim())));
-                    int font = Math.max(75, Math.min(135, Integer.parseInt(parts[2].trim())));
-                    if (dpi != 100 || font != 100) {
-                        next.put(pkg, new OverrideEntry(dpi, font));
+            } else {
+                Map<String, OverrideEntry> next = new HashMap<>();
+                for (String token : raw.split(",")) {
+                    String[] parts = token.trim().split(":");
+                    if (parts.length < 3 || parts[0].isEmpty()) continue;
+                    String pkg = parts[0].trim();
+                    if (PROTECTED_PACKAGES.contains(pkg)) continue;
+                    try {
+                        int dpi = Math.max(75, Math.min(135, Integer.parseInt(parts[1].trim())));
+                        int font = Math.max(75, Math.min(135, Integer.parseInt(parts[2].trim())));
+                        if (dpi != 100 || font != 100) {
+                            next.put(pkg, new OverrideEntry(dpi, font));
+                        }
+                    } catch (NumberFormatException ignored) {
                     }
-                } catch (NumberFormatException ignored) {
                 }
+                sOverrides = next.isEmpty() ? Collections.emptyMap() : next;
             }
-            sOverrides = next.isEmpty() ? Collections.emptyMap() : next;
+
+            String cutoutRaw = Settings.System.getStringForUser(
+                    cr, Settings.System.ZEROONE_APP_CUTOUT_PACKAGES, UserHandle.USER_CURRENT);
+            if (TextUtils.isEmpty(cutoutRaw)) {
+                sCutoutPackages = Collections.emptySet();
+            } else {
+                java.util.HashSet<String> set = new java.util.HashSet<>();
+                for (String token : cutoutRaw.split(",")) {
+                    String pkg = token.trim();
+                    if (!pkg.isEmpty() && !PROTECTED_PACKAGES.contains(pkg)) set.add(pkg);
+                }
+                sCutoutPackages = set.isEmpty() ? Collections.emptySet() : set;
+            }
+
+            String orientRaw = Settings.System.getStringForUser(
+                    cr, Settings.System.ZEROONE_APP_ORIENTATION_CONFIG, UserHandle.USER_CURRENT);
+            if (TextUtils.isEmpty(orientRaw)) {
+                sOrientationOverrides = Collections.emptyMap();
+            } else {
+                Map<String, Integer> map = new HashMap<>();
+                for (String token : orientRaw.split(",")) {
+                    String[] parts = token.trim().split(":");
+                    if (parts.length == 2 && !parts[0].isEmpty()) {
+                        String pkg = parts[0].trim();
+                        if (PROTECTED_PACKAGES.contains(pkg)) continue;
+                        try {
+                            int ori = Integer.parseInt(parts[1].trim());
+                            if (ori == Configuration.ORIENTATION_PORTRAIT
+                                    || ori == Configuration.ORIENTATION_LANDSCAPE) {
+                                map.put(pkg, ori);
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                }
+                sOrientationOverrides = map.isEmpty() ? Collections.emptyMap() : map;
+            }
         } catch (Throwable ignored) {
         }
     }

@@ -1877,6 +1877,9 @@ public final class PowerManagerService extends SystemService
                 throw new SecurityException("Caller does not have access to display");
             }
         }
+        if (ZeroOneWakelockBlocker.shouldBlock(mContext, flags, tag, packageName, uid)) {
+            return;
+        }
         synchronized (mLock) {
             if (DEBUG_SPEW) {
                 Slog.d(TAG, "acquireWakeLockInternal: lock=" + Objects.hashCode(lock)

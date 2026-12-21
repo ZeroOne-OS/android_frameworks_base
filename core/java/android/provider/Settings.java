@@ -7797,6 +7797,206 @@ public final class Settings {
                 "zeroone_clipboard_history_enabled";
 
         /**
+         * Require secure lockscreen unlock before power off or restart (0/1, default 1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_POWER_OFF_VERIFY =
+                "zeroone_power_off_verify";
+
+        /**
+         * Drop USB data connections immediately when the screen locks (0/1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_USB_DATA_GUARD =
+                "zeroone_usb_data_guard";
+
+        /**
+         * Enable ZeroOne partial wakelock blocker (0/1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_WAKELOCK_BLOCK_ENABLED =
+                "zeroone_wakelock_block_enabled";
+
+        /**
+         * Pipe-separated partial wakelock tags blocked by user.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_WAKELOCK_BLOCK_TAGS =
+                "zeroone_wakelock_block_tags";
+
+        /**
+         * Comma-separated package:scopes for Fake Empty Data privacy sandbox.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_FAKE_EMPTY_PACKAGES =
+                "zeroone_fake_empty_packages";
+
+        /**
+         * Per-network Private DNS JSON config (wifiHost, mobileHost, autoBypassCaptive).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_DNS_CONFIG =
+                "zeroone_dns_config";
+
+        /**
+         * Smart AOD schedule mode: 0 = System default, 1 = Scheduled, 2 = Charge only.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_AOD_SCHEDULE_MODE =
+                "zeroone_aod_schedule_mode";
+
+        /**
+         * Smart AOD active window "HH:MM-HH:MM".
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_AOD_SCHEDULE_WINDOW =
+                "zeroone_aod_schedule_window";
+
+        /**
+         * Scheduled Extra Dim night window "HH:MM-HH:MM" (empty = off).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_EXTRA_DIM_SCHEDULE =
+                "zeroone_extra_dim_schedule";
+
+        /**
+         * Comma-separated package names forced to extend into the display cutout.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_APP_CUTOUT_PACKAGES =
+                "zeroone_app_cutout_packages";
+
+        /**
+         * Comma-separated pkg:orientation (1=portrait, 2=landscape) per-app orientation locks.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_APP_ORIENTATION_CONFIG =
+                "zeroone_app_orientation_config";
+
+        /**
+         * Minimalist battery bar mode: 0 = Off, 1 = Top edge bar, 2 = Punch-hole ring.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_BATTERY_BAR_MODE =
+                "zeroone_battery_bar_mode";
+
+        /**
+         * Battery bar thickness in dp (1..4).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_BATTERY_BAR_THICKNESS =
+                "zeroone_battery_bar_thickness";
+
+        /**
+         * Animate battery bar while charging (0/1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_BATTERY_BAR_ANIMATE =
+                "zeroone_battery_bar_animate";
+
+        /**
+         * Smart Pixels AMOLED extender mode: 0 = Off, 1 = On, 2 = Auto on Battery Saver.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_SMART_PIXELS_MODE =
+                "zeroone_smart_pixels_mode";
+
+        /**
+         * Smart Pixels off-pixel percentage (12, 25, 50).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_SMART_PIXELS_PCT =
+                "zeroone_smart_pixels_pct";
+
+        /**
+         * Multi-Sound / Dual Audio Focus toggle (0/1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_MULTI_SOUND_ENABLED =
+                "zeroone_multi_sound_enabled";
+
+        /**
+         * Smart call haptics & flip-to-silence JSON config.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_CALL_VIBRATE_CONFIG =
+                "zeroone_call_vibrate_config";
+
+        /**
+         * Headset / TWS auto-action & safe volume JSON config.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_HEADSET_AUTO_CONFIG =
+                "zeroone_headset_auto_config";
+
+        /**
+         * One-Handed Edge Gestures (OHO+) JSON config.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_EDGE_GESTURES_CONFIG =
+                "zeroone_edge_gestures_config";
+
+        /**
+         * Back Tap (Quick Tap 2x/3x) JSON config.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_BACK_TAP_CONFIG =
+                "zeroone_back_tap_config";
+
+        /**
+         * Motion gestures JSON config (flipDnd, chopTorch).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_MOTION_GESTURES_CONFIG =
+                "zeroone_motion_gestures_config";
+
+        /**
+         * Battery target chime & alert JSON config (highPct, lowPct, vibrateOnly).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_BATTERY_ALERT_CONFIG =
+                "zeroone_battery_alert_config";
+
+        /**
+         * Weekly scheduled auto-reboot maintenance JSON config.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_AUTO_REBOOT_CONFIG =
+                "zeroone_auto_reboot_config";
+
+        /**
+         * Comma-separated package names configured for VPN split-tunnel bypass metadata.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_VPN_BYPASS_PACKAGES =
+                "zeroone_vpn_bypass_packages";
+
+        /**
          * Whether media controls are shown in the dynamic island.
          * @hide
          */

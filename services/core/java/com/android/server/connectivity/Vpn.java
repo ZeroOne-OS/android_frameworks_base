@@ -2010,6 +2010,42 @@ public class Vpn {
     void addUserToRanges(@NonNull Set<Range<Integer>> ranges, @UserIdInt int userId,
             @Nullable List<String> allowedApplications,
             @Nullable List<String> disallowedApplications) {
+        // ZeroOne OS: honor per-app VPN split-tunnel bypass unless strict lockdown is enabled.
+        if (!mLockdown && mContext != null) {
+            final long ident = Binder.clearCallingIdentity();
+            String rawBypass = null;
+            try {
+                rawBypass = Settings.System.getStringForUser(
+                        mContext.getContentResolver(),
+                        Settings.System.ZEROONE_VPN_BYPASS_PACKAGES,
+                        userId);
+            } catch (Throwable ignored) {
+            } finally {
+                Binder.restoreCallingIdentity(ident);
+            }
+            if (rawBypass != null && !rawBypass.isEmpty()) {
+                List<String> bypassPkgs = new ArrayList<>();
+                for (String token : rawBypass.split(",")) {
+                    String pkg = token.trim();
+                    if (!pkg.isEmpty()) bypassPkgs.add(pkg);
+                }
+                if (!bypassPkgs.isEmpty()) {
+                    if (allowedApplications != null) {
+                        List<String> filtered = new ArrayList<>(allowedApplications);
+                        filtered.removeAll(bypassPkgs);
+                        allowedApplications = filtered;
+                    } else {
+                        List<String> merged = disallowedApplications != null
+                                ? new ArrayList<>(disallowedApplications)
+                                : new ArrayList<>();
+                        for (String pkg : bypassPkgs) {
+                            if (!merged.contains(pkg)) merged.add(pkg);
+                        }
+                        disallowedApplications = merged;
+                    }
+                }
+            }
+        }
         if (allowedApplications != null) {
             // Add ranges covering all UIDs for allowedApplications.
             int start = -1, stop = -1;
