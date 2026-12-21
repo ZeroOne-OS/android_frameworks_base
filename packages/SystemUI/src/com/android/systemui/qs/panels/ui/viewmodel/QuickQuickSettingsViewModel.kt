@@ -26,6 +26,7 @@ import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaCarouselVisibility
 import com.android.systemui.qs.panels.data.repository.QSColumnsRepository
 import com.android.systemui.qs.panels.domain.interactor.QuickQuickSettingsRowInteractor
+import com.android.systemui.qs.panels.shared.model.SizedTile
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
 import com.android.systemui.qs.panels.shared.model.splitInRowsSequence
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
@@ -125,16 +126,16 @@ constructor(
      * earliest fitting 1-span tile so every QQS row stays balanced and full.
      */
     private fun packQqsRows(
-        tiles: List<SizedTileImpl<TileViewModel>>,
+        tiles: List<SizedTile<TileViewModel>>,
         cols: Int,
         maxRows: Int,
-    ): List<SizedTileImpl<TileViewModel>> {
+    ): List<SizedTile<TileViewModel>> {
         if (tiles.isEmpty() || maxRows <= 0) return emptyList()
         if (cols % 2 == 0) {
             return splitInRowsSequence(tiles, cols).take(maxRows).toList().flatten()
         }
         val remaining = tiles.toMutableList()
-        val result = mutableListOf<SizedTileImpl<TileViewModel>>()
+        val result = mutableListOf<SizedTile<TileViewModel>>()
         var builtRows = 0
         while (builtRows < maxRows && remaining.isNotEmpty()) {
             var space = cols
