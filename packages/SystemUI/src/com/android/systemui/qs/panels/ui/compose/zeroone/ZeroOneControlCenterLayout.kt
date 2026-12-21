@@ -21,9 +21,13 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.Environment
+import android.os.StatFs
 import android.os.SystemClock
 import android.provider.AlarmClock
+import android.provider.CalendarContract
 import android.provider.Settings
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -124,6 +128,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 import androidx.core.graphics.drawable.toBitmap
 import com.android.compose.animation.Expandable
@@ -419,8 +424,8 @@ fun ContentScope.ZeroOneControlCenterLayout(
         rememberZeroOneCcModuleEnabled(preset, ZEROONE_QS_CC_SHOW_WIDE_ROW_KEY, spec.defaultSecondaryWideRow)
     val showSmartHubModule =
         rememberZeroOneCcModuleEnabled(preset, ZEROONE_QS_CC_SHOW_SMARTHUB_KEY, spec.showHyperOsSmartHub)
-    val showInfoWidget =
-        rememberSecureIntSetting(ZEROONE_QS_CC_SHOW_WIDGET_KEY, 0) == 1
+    val infoWidgetMode =
+        rememberSecureIntSetting(ZEROONE_QS_CC_SHOW_WIDGET_KEY, 0).coerceIn(0, 3)
     val footerTelemetryMode =
         rememberSecureIntSetting(ZEROONE_QS_CC_FOOTER_TELEMETRY_KEY, 0)
 
@@ -435,7 +440,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
             showMediaModule = showMediaModule,
             showSlidersModule = showSlidersModule,
             showRingerModule = showRingerModule,
-            showInfoWidget = showInfoWidget,
+            infoWidgetMode = infoWidgetMode,
             footerTelemetryMode = footerTelemetryMode,
             showEditButton = showEditButton,
             onEditClick = onEditClick,
@@ -824,8 +829,9 @@ fun ContentScope.ZeroOneControlCenterLayout(
             }
         }
 
-        if (showInfoWidget) {
+        if (infoWidgetMode > 0) {
             ZeroOneDateAlarmWidgetCard(
+                mode = infoWidgetMode,
                 spec = spec,
                 listening = listening,
                 modifier = Modifier.fillMaxWidth().dualShadePart(rank = 0.8f, key = "zo_cc_info_widget"),
@@ -2533,43 +2539,34 @@ private fun ZeroOneControlCenterFooter(
 }
 
 /**
- * Compact native ZeroOne QS Widget card (Date, Next Alarm & Battery Telemetry) styled with the
- * active [ZeroOneCcStyleSpec]. Refreshes only when QS is visible (zero idle drain).
+ * Compact native ZeroOne QS Widget card styled with the active [ZeroOneCcStyleSpec].
+ * Never duplicates AOSP's QS header date or battery percentage; instead provides genuinely
+ * additive system glance info in 3 user-selectable modes:
+ *   1 = Live Power & Thermal (Watts/Voltage · Uptime · Temp · Free RAM)
+ *   2 = Agenda & Next Alarm (Upcoming Calendar event within 48h + Next Alarm pill)
+ *   3 = Network & Storage (Wi-Fi link speed / band / RSSI + Free Storage)
+ * Refreshes only while QS is visible (zero idle drain).
  */
 @Composable
 private fun ZeroOneDateAlarmWidgetCard(
+    mode: Int,
     spec: ZeroOneCcStyleSpec,
     listening: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(spec.mediaCorner)
-    val info by produceState(initialValue = Triple("", "", ""), listening()) {
+    val info by produceState(initialValue = Triple("", "", ""), mode, listening()) {
         if (!listening()) return@produceState
-        val now = Date()
-        val dateStr = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(now)
-        val am = context.getSystemService(AlarmManager::class.java)
-        val nextAlarm = runCatching { am?.nextAlarmClock }.getOrNull()
-        val alarmStr = if (nextAlarm != null && nextAlarm.triggerTime > 0L) {
-            "⏰ " + SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(nextAlarm.triggerTime))
-        } else {
-            ""
-        }
-        val batt = runCatching {
-            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        }.getOrNull()
-        val lvl = batt?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = batt?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val pct = if (lvl >= 0 && scale > 0) (lvl * 100 / scale).coerceIn(0, 100) else -1
-        val tempC = (batt?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
-        val battStr = buildString {
-            if (pct >= 0) append("$pct%")
-            if (tempC > 0f) {
-                if (isNotEmpty()) append(" · ")
-                append(String.format(Locale.US, "%.1f°C", tempC))
+        while (true) {
+            value = when (mode) {
+                2 -> readAgendaAndAlarmWidget(context)
+                3 -> readNetworkAndStorageWidget(context)
+                else -> readPowerAndThermalWidget(context)
             }
+            // Power/thermal refreshes every 2s while QS is open; agenda/network every 10s
+            delay(if (mode == 1) 2000L else 10_000L)
         }
-        value = Triple(dateStr, alarmStr, battStr)
     }
 
     Row(
@@ -2588,16 +2585,34 @@ private fun ZeroOneDateAlarmWidgetCard(
                     runCatching {
                         context.getSystemService(StatusBarManager::class.java)?.collapsePanels()
                     }
-                    runCatching {
-                        val intent = Intent(Intent.ACTION_MAIN)
-                            .addCategory(Intent.CATEGORY_APP_CALENDAR)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(intent)
-                    }.onFailure {
-                        runCatching {
-                            context.startActivity(
-                                Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
+                    when (mode) {
+                        2 -> {
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_MAIN)
+                                    .addCategory(Intent.CATEGORY_APP_CALENDAR)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }.onFailure {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        }
+                        3 -> {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                        else -> {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
                         }
                     }
                 }
@@ -2605,7 +2620,10 @@ private fun ZeroOneDateAlarmWidgetCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             BasicText(
                 text = info.first.ifEmpty { "ZeroOne" },
                 style =
@@ -2615,6 +2633,7 @@ private fun ZeroOneDateAlarmWidgetCard(
                         fontWeight = FontWeight.SemiBold,
                     ),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (info.second.isNotEmpty()) {
                 BasicText(
@@ -2626,6 +2645,7 @@ private fun ZeroOneDateAlarmWidgetCard(
                             fontWeight = FontWeight.Medium,
                         ),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -2649,6 +2669,171 @@ private fun ZeroOneDateAlarmWidgetCard(
             }
         }
     }
+}
+
+private fun readPowerAndThermalWidget(context: Context): Triple<String, String, String> {
+    val battIntent = runCatching {
+        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    }.getOrNull()
+    val bm = context.getSystemService(BatteryManager::class.java)
+    val status = battIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+    val voltageMv = battIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+    val voltageV = if (voltageMv > 100) voltageMv / 1000.0 else 0.0
+    val tempC = (battIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+    val rawCurrentUa = runCatching {
+        bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: Int.MIN_VALUE
+    }.getOrDefault(Int.MIN_VALUE)
+    val currentMa = if (rawCurrentUa != Int.MIN_VALUE && rawCurrentUa != 0) {
+        val absVal = abs(rawCurrentUa)
+        // Guard against kernels reporting mA instead of uA
+        if (absVal > 20_000) absVal / 1000.0 else absVal.toDouble()
+    } else {
+        0.0
+    }
+    val watts = if (currentMa > 0.0 && voltageV > 0.0) (currentMa / 1000.0) * voltageV else 0.0
+
+    val title = when (status) {
+        BatteryManager.BATTERY_STATUS_CHARGING -> {
+            if (watts >= 0.5) String.format(Locale.US, "⚡ Charging · +%.1fW", watts)
+            else "⚡ Charging"
+        }
+        BatteryManager.BATTERY_STATUS_FULL -> "⚡ Fully Charged"
+        else -> {
+            if (watts >= 0.2) String.format(Locale.US, "Power · -%.1fW", watts)
+            else "Power & Thermal"
+        }
+    }
+
+    val uptimeSec = SystemClock.elapsedRealtime() / 1000L
+    val upDays = uptimeSec / 86400
+    val upHours = (uptimeSec % 86400) / 3600
+    val upMins = (uptimeSec % 3600) / 60
+    val upStr = when {
+        upDays > 0 -> "${upDays}d ${upHours}h"
+        upHours > 0 -> "${upHours}h ${upMins}m"
+        else -> "${upMins}m"
+    }
+    val subtitle = buildString {
+        if (voltageV > 0.0) append(String.format(Locale.US, "%.2fV", voltageV))
+        if (currentMa > 1.0) {
+            if (isNotEmpty()) append(" · ")
+            append(String.format(Locale.US, "%.0f mA", currentMa))
+        }
+        if (isNotEmpty()) append(" · ")
+        append("Up $upStr")
+    }
+
+    val am = context.getSystemService(ActivityManager::class.java)
+    val memInfo = ActivityManager.MemoryInfo()
+    val freeGb = runCatching {
+        am?.getMemoryInfo(memInfo)
+        memInfo.availMem / (1024.0 * 1024.0 * 1024.0)
+    }.getOrDefault(0.0)
+
+    val pill = buildString {
+        if (tempC > 0f) append(String.format(Locale.US, "%.1f°C", tempC))
+        if (freeGb > 0.1) {
+            if (isNotEmpty()) append(" · ")
+            append(String.format(Locale.US, "%.1f GB", freeGb))
+        }
+    }
+    return Triple(title, subtitle, pill)
+}
+
+private fun readAgendaAndAlarmWidget(context: Context): Triple<String, String, String> {
+    val nowMs = System.currentTimeMillis()
+    val horizonMs = nowMs + 48L * 3600L * 1000L
+
+    var eventTitle = ""
+    var eventTime = ""
+    runCatching {
+        val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
+        android.content.ContentUris.appendId(builder, nowMs)
+        android.content.ContentUris.appendId(builder, horizonMs)
+        val projection = arrayOf(
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.ALL_DAY,
+        )
+        context.contentResolver.query(
+            builder.build(),
+            projection,
+            "${CalendarContract.Instances.BEGIN} >= ?",
+            arrayOf(nowMs.toString()),
+            "${CalendarContract.Instances.BEGIN} ASC",
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                eventTitle = cursor.getString(0).orEmpty().trim()
+                val beginMs = cursor.getLong(1)
+                val allDay = cursor.getInt(2) == 1
+                eventTime = if (allDay) {
+                    SimpleDateFormat("EEE, d MMM · All day", Locale.getDefault()).format(Date(beginMs))
+                } else {
+                    SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(beginMs))
+                }
+            }
+        }
+    }
+
+    val am = context.getSystemService(AlarmManager::class.java)
+    val nextAlarm = runCatching { am?.nextAlarmClock }.getOrNull()
+    val alarmPill = if (nextAlarm != null && nextAlarm.triggerTime > 0L) {
+        "⏰ " + SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(nextAlarm.triggerTime))
+    } else {
+        "No alarm"
+    }
+
+    val title = eventTitle.ifEmpty {
+        if (nextAlarm != null && nextAlarm.triggerTime > 0L) "No upcoming events"
+        else "Agenda & Alarms"
+    }
+    val sub = eventTime.ifEmpty { "Tap to open Calendar" }
+    return Triple(title, sub, alarmPill)
+}
+
+private fun readNetworkAndStorageWidget(context: Context): Triple<String, String, String> {
+    val wm = context.getSystemService(WifiManager::class.java)
+    @Suppress("DEPRECATION")
+    val wifiInfo = runCatching { wm?.connectionInfo }.getOrNull()
+    val rawSsid = wifiInfo?.ssid?.trim('"').orEmpty()
+    val connected = wifiInfo != null && wifiInfo.networkId != -1 && rawSsid.isNotEmpty() && rawSsid != "<unknown ssid>"
+
+    val title = if (connected) "Wi-Fi · $rawSsid" else "Wi-Fi Disconnected"
+    val sub = if (connected && wifiInfo != null) {
+        val speed = wifiInfo.linkSpeed
+        val freq = wifiInfo.frequency
+        val band = when {
+            freq >= 5925 -> "6 GHz"
+            freq >= 4900 -> "5 GHz"
+            freq >= 2400 -> "2.4 GHz"
+            else -> ""
+        }
+        val rssi = wifiInfo.rssi
+        buildString {
+            if (speed > 0) append("$speed Mbps")
+            if (band.isNotEmpty()) {
+                if (isNotEmpty()) append(" · ")
+                append(band)
+            }
+            if (rssi in -120..-1) {
+                if (isNotEmpty()) append(" · ")
+                append("$rssi dBm")
+            }
+        }.ifEmpty { "Connected" }
+    } else {
+        "Tap for Internet settings"
+    }
+
+    val freeStorageGb = runCatching {
+        val stat = StatFs(Environment.getDataDirectory().path)
+        stat.availableBytes / (1024.0 * 1024.0 * 1024.0)
+    }.getOrDefault(0.0)
+    val pill = if (freeStorageGb > 0.1) {
+        String.format(Locale.US, "%.0f GB free", freeStorageGb)
+    } else {
+        ""
+    }
+    return Triple(title, sub, pill)
 }
 
 /**
@@ -3146,7 +3331,7 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
     showMediaModule: Boolean,
     showSlidersModule: Boolean,
     showRingerModule: Boolean,
-    showInfoWidget: Boolean,
+    infoWidgetMode: Int,
     footerTelemetryMode: Int,
     showEditButton: Boolean,
     onEditClick: () -> Unit,
@@ -3189,8 +3374,9 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
     ) {
         GridAnchor()
 
-        if (showInfoWidget) {
+        if (infoWidgetMode > 0) {
             ZeroOneDateAlarmWidgetCard(
+                mode = infoWidgetMode,
                 spec = spec,
                 listening = listening,
                 modifier = Modifier.fillMaxWidth().dualShadePart(rank = 0.6f, key = "zo_nothing_info_widget"),
