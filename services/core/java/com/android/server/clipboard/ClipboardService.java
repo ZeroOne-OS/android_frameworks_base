@@ -1092,6 +1092,8 @@ public class ClipboardService extends SystemService {
             }
         }
         scheduleZeroOneAutoClearLocked(clipboard, clip);
+        ZeroOneClipboardHistory.recordAsync(
+                getContext(), mWorkerHandler, clipboard.userId, clip, sourcePackage);
         sendClipChangedBroadcast(clipboard);
     }
 

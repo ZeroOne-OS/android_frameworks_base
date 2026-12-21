@@ -7788,6 +7788,8 @@ public final class ActivityRecord extends WindowToken {
         final Configuration resolvedConfig = getResolvedOverrideConfiguration();
 
         applyLocaleOverrideIfNeeded(resolvedConfig);
+        ZeroOneAppDisplayOverride.applyIfNeeded(
+                mAtmService.mContext, packageName, newParentConfiguration, resolvedConfig);
 
         if (isFixedRotationTransforming()) {
             // The resolved configuration is applied with rotated display configuration. If this

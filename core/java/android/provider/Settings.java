@@ -7645,6 +7645,158 @@ public final class Settings {
                 "zeroone_notif_cooldown_exempt";
 
         /**
+         * Sleep Mode manual/scheduled master toggle (0/1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_SLEEP_MODE_ENABLED =
+                "zeroone_sleep_mode_enabled";
+
+        /**
+         * Live status written by ZeroOnePowerOpsService when Sleep Mode is currently enforced (0/1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_SLEEP_MODE_ACTIVE =
+                "zeroone_sleep_mode_active";
+
+        /**
+         * Sleep Mode schedule window "HH:MM-HH:MM" (empty = manual only).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_SLEEP_MODE_SCHEDULE =
+                "zeroone_sleep_mode_schedule";
+
+        /**
+         * Sleep Mode JSON configuration (wifi, data, bt, aod, sync, saver, pauseCharging, delayMin).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_SLEEP_MODE_CONFIG =
+                "zeroone_sleep_mode_config";
+
+        /**
+         * Smart 5G auto-4G power saving toggle (0/1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_SMART_5G_ENABLED =
+                "zeroone_smart_5g_enabled";
+
+        /**
+         * Live status written by ZeroOnePowerOpsService when Smart 5G has downshifted to 4G (0/1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_SMART_5G_DOWNSHIFTED =
+                "zeroone_smart_5g_downshifted";
+
+        /**
+         * Smart 5G JSON config (screenOffMin, lowBatteryPct, onChargingKeep5g).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_SMART_5G_CONFIG =
+                "zeroone_smart_5g_config";
+
+        /**
+         * Hotspot Guard JSON config (dataLimitMb, idleOffMin).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_HOTSPOT_GUARD_CONFIG =
+                "zeroone_hotspot_guard_config";
+
+        /**
+         * Comma-separated package names managed by ZeroFreeze auto-hibernate.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_ZEROFREEZE_PACKAGES =
+                "zeroone_zerofreeze_packages";
+
+        /**
+         * ZeroFreeze screen-off delay in minutes (0 = manual only, 1..60 = auto after screen off).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_ZEROFREEZE_DELAY_MIN =
+                "zeroone_zerofreeze_delay_min";
+
+        /**
+         * Monotonic timestamp written to trigger an immediate manual ZeroFreeze sweep.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_ZEROFREEZE_TRIGGER =
+                "zeroone_zerofreeze_trigger";
+
+        /**
+         * Global non-game quick performance profile: 0 = Balanced, 1 = Eco, 2 = Turbo.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_PERF_PROFILE =
+                "zeroone_perf_profile";
+
+        /**
+         * Per-app non-game performance profile overrides ("pkg1:2,pkg2:1").
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_PERF_APP_PROFILES =
+                "zeroone_perf_app_profiles";
+
+        /**
+         * Comma-separated package names blocked from motion sensors (anti shake-to-open ads).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_SENSOR_BLOCK_PACKAGES =
+                "zeroone_sensor_block_packages";
+
+        /**
+         * Per-app DPI & font scale overrides ("pkg1:85:100,pkg2:115:95").
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_APP_DPI_CONFIG =
+                "zeroone_app_dpi_config";
+
+        /**
+         * Whether ZeroOne Notification Vault records posted & retracted notifications (0/1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_NOTIF_VAULT_ENABLED =
+                "zeroone_notif_vault_enabled";
+
+        /**
+         * Notification Vault retention in days (7 / 14 / 30).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_NOTIF_VAULT_RETENTION_DAYS =
+                "zeroone_notif_vault_retention_days";
+
+        /**
+         * Comma-separated package names excluded from Notification Vault.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_NOTIF_VAULT_EXCLUDED =
+                "zeroone_notif_vault_excluded";
+
+        /**
+         * Whether ZeroOne Smart Clipboard History records non-sensitive plain-text clips (0/1).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_CLIPBOARD_HISTORY_ENABLED =
+                "zeroone_clipboard_history_enabled";
+
+        /**
          * Whether media controls are shown in the dynamic island.
          * @hide
          */

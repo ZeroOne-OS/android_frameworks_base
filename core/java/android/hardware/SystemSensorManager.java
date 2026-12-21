@@ -42,6 +42,10 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.MemoryFile;
 import android.os.MessageQueue;
+import android.os.Process;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.text.TextUtils;
 import android.util.Log;
 import android.util.SparseArray;
 import android.util.SparseBooleanArray;
@@ -124,6 +128,8 @@ public class SystemSensorManager extends SensorManager {
             new SparseArray<>();
 
     private boolean mDynamicSensorListDirty = true;
+    private volatile long mZeroOneSensorCheckMs;
+    private volatile boolean mZeroOneSensorBlocked;
 
     private final HashMap<Integer, Sensor> mHandleToSensor = new HashMap<>();
 
@@ -274,12 +280,62 @@ public class SystemSensorManager extends SensorManager {
         return mFullDynamicSensorsList;
     }
 
+    private boolean isZeroOneMotionSensorBlocked(Sensor sensor) {
+        if (mContext == null || Process.myUid() < Process.FIRST_APPLICATION_UID) {
+            return false;
+        }
+        final int type = sensor.getType();
+        if (type != Sensor.TYPE_ACCELEROMETER
+                && type != Sensor.TYPE_GYROSCOPE
+                && type != Sensor.TYPE_LINEAR_ACCELERATION
+                && type != Sensor.TYPE_GRAVITY
+                && type != Sensor.TYPE_ROTATION_VECTOR
+                && type != Sensor.TYPE_GAME_ROTATION_VECTOR
+                && type != Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR
+                && type != Sensor.TYPE_SIGNIFICANT_MOTION
+                && type != Sensor.TYPE_STEP_DETECTOR
+                && type != Sensor.TYPE_STEP_COUNTER
+                && type != Sensor.TYPE_ACCELEROMETER_UNCALIBRATED
+                && type != Sensor.TYPE_GYROSCOPE_UNCALIBRATED) {
+            return false;
+        }
+        final String pkg = mContext.getOpPackageName();
+        if (TextUtils.isEmpty(pkg) || "android".equals(pkg)
+                || "com.android.systemui".equals(pkg) || "com.android.settings".equals(pkg)) {
+            return false;
+        }
+        final long now = SystemClock.elapsedRealtime();
+        if (now - mZeroOneSensorCheckMs >= 5_000L) {
+            mZeroOneSensorCheckMs = now;
+            boolean blocked = false;
+            try {
+                String raw = Settings.System.getString(
+                        mContext.getContentResolver(),
+                        Settings.System.ZEROONE_SENSOR_BLOCK_PACKAGES);
+                if (!TextUtils.isEmpty(raw)) {
+                    for (String token : raw.split(",")) {
+                        if (pkg.equals(token.trim())) {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            mZeroOneSensorBlocked = blocked;
+        }
+        return mZeroOneSensorBlocked;
+    }
+
     /** @hide */
     @Override
     protected boolean registerListenerImpl(SensorEventListener listener, Sensor sensor,
             int delayUs, Handler handler, int maxBatchReportLatencyUs, int reservedFlags) {
         if (listener == null || sensor == null) {
             Log.e(TAG, "sensor or listener is null");
+            return false;
+        }
+        if (isZeroOneMotionSensorBlocked(sensor)) {
             return false;
         }
         // Trigger Sensors should use the requestTriggerSensor call.
@@ -371,6 +427,8 @@ public class SystemSensorManager extends SensorManager {
         if (listener == null) throw new IllegalArgumentException("listener cannot be null");
 
         if (sensor.getReportingMode() != Sensor.REPORTING_MODE_ONE_SHOT) return false;
+
+        if (isZeroOneMotionSensorBlocked(sensor)) return false;
 
         if (mTriggerListeners.size() >= MAX_LISTENER_COUNT) {
             throw new IllegalStateException("request failed, "

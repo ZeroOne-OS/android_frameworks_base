@@ -2618,6 +2618,10 @@ public final class SystemServer implements Dumpable {
             mSystemServiceManager.startService(ColorDisplayService.class);
             t.traceEnd();
 
+            t.traceBegin("StartZeroOnePowerOps");
+            mSystemServiceManager.startService(ZeroOnePowerOpsService.class);
+            t.traceEnd();
+
             // TODO(aml-jobscheduler): Think about how to do it properly.
             t.traceBegin("StartJobScheduler");
             mSystemServiceManager.startService(JobSchedulerService.class);

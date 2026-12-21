@@ -876,6 +876,7 @@ public class NotificationManagerService extends SystemService {
     private int mAutoGroupAtCount;
     private boolean mIsTelevision;
     protected NotificationAttentionHelper mAttentionHelper;
+    private ZeroOneNotificationVault mZeroOneVault;
 
     private int mWarnRemoteViewsSizeBytes;
     private int mStripRemoteViewsSizeBytes;
@@ -3235,6 +3236,7 @@ public class NotificationManagerService extends SystemService {
                 lightsManager, mAccessibilityManager, mPackageManagerClient, mUm,
                 usageStats, mNotificationManagerPrivate, mZenModeHelper, flagResolver,
                 VibrationStatsWriter.getInstance(getContext()));
+        mZeroOneVault = new ZeroOneNotificationVault(getContext());
 
         // register for various Intents.
         // If this is called within a test, make sure to unregister the intent receivers by
@@ -3785,6 +3787,9 @@ public class NotificationManagerService extends SystemService {
             mPreferencesHelper.updateFixedImportance(mUm.getUsers());
             mPreferencesHelper.migrateNotificationPermissions(mUm.getUsers());
         } else if (phase == SystemService.PHASE_BOOT_COMPLETED) {
+            if (mZeroOneVault != null) {
+                mZeroOneVault.onBootCompleted();
+            }
             NotificationBitmapJobService.scheduleJob(getContext());
         }
     }
@@ -11149,6 +11154,9 @@ public class NotificationManagerService extends SystemService {
                                         position, buzzBeepBlinkLoggingCode,
                                         getGroupInstanceId(r.getSbn().getGroupKey()));
                         notifyListenersPostedAndLogLocked(r, old, mTracker, maybeReport);
+                        if (mZeroOneVault != null) {
+                            mZeroOneVault.onNotificationPosted(r);
+                        }
                         posted = true;
                     } else {
                         Slog.e(TAG, "Not posting notification without small icon: " + notification);
@@ -12124,6 +12132,9 @@ public class NotificationManagerService extends SystemService {
                     r.isCanceled = true;
                 }
                 mListeners.notifyRemovedLocked(r, reason, r.getStats());
+                if (mZeroOneVault != null) {
+                    mZeroOneVault.onNotificationRemoved(r, reason);
+                }
                 mHandler.removeCallbacksAndEqualMessages(r.getKey());
                 mHandler.post(() -> {
                     synchronized (NotificationManagerService.this.mNotificationLock) {
