@@ -131,7 +131,9 @@ public class StatusBarTuner extends SettingsBasePreferenceFragment {
         if (style == null) return;
         Context context = requireContext();
         String key = LineageSettings.System.STATUS_BAR_BATTERY_STYLE;
-        style.setEntryValues(new CharSequence[] {"0", "1", "2", "3", "4", "5"});
+        style.setEntryValues(new CharSequence[] {
+                "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"
+        });
         style.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
         style.setValue(Integer.toString(LineageSettings.System.getInt(
                 context.getContentResolver(), key, 0)));

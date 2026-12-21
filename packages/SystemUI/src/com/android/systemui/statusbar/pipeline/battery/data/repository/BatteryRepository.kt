@@ -122,6 +122,22 @@ interface BatteryRepository {
         const val ICON_STYLE_THEMED = 4
         /** Filled circle that grows from the center with charge level (PA battery). */
         const val ICON_STYLE_FULL_CIRCLE = 5
+        /** Sleek iOS 17/18 rounded capsule with right terminal nub and dual-contrast fill. */
+        const val ICON_STYLE_IOS = 6
+        /** HyperOS thick rounded pill with crisp border and bold inside level. */
+        const val ICON_STYLE_HYPEROS = 7
+        /** One UI 7 full-stadium capless pill with centered dual-contrast digits. */
+        const val ICON_STYLE_ONEUI = 8
+        /** Classic vertical portrait battery with top terminal cap and bottom-up fill. */
+        const val ICON_STYLE_PORTRAIT = 9
+        /** 5-bar segmented horizontal capsule (minimalist/Nothing style). */
+        const val ICON_STYLE_SEGMENTS = 10
+        /** Thick 270-degree open speedometer gauge ring with rounded caps. */
+        const val ICON_STYLE_RING_GAUGE = 11
+        /** ZeroOne Prism capsule with subtle top specular gloss and leading edge glow. */
+        const val ICON_STYLE_PRISM = 12
+        /** Squircle liquid-fill tank with crisp rounded-square frame. */
+        const val ICON_STYLE_SQUIRCLE = 13
         const val SHOW_PERCENT_HIDDEN = 0
         const val SHOW_PERCENT_INSIDE = 1
         const val SHOW_PERCENT_NEXT_TO = 2

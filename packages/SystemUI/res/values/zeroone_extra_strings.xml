@@ -384,6 +384,14 @@
         <item>Dotted circle</item>
         <item>Themed</item>
         <item>Filled circle</item>
+        <item>iOS capsule</item>
+        <item>HyperOS pill</item>
+        <item>One UI pill</item>
+        <item>Classic portrait</item>
+        <item>Segmented bars</item>
+        <item>Gauge ring</item>
+        <item>ZeroOne Prism</item>
+        <item>Squircle tank</item>
     </string-array>
     <string-array name="zeroone_status_bar_battery_percent_modes">
         <item>Hidden</item>

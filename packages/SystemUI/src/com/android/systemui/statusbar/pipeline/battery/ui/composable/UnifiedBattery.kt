@@ -32,9 +32,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
@@ -263,6 +265,18 @@ fun BatteryLayout(
                     showLevelProvider = showLevelProvider,
                     colorsProvider = colorsProvider,
                     modifier = Modifier.layoutId(BatteryMeasurePolicy.LayoutId.FrameCircle),
+                    contentDescription = contentDescription,
+                )
+            } else if (
+                iconStyle in
+                    BatteryRepository.ICON_STYLE_IOS..BatteryRepository.ICON_STYLE_SQUIRCLE
+            ) {
+                ZeroOneCustomBatteryBody(
+                    iconStyle = iconStyle,
+                    attr = attribution,
+                    levelProvider = levelProvider,
+                    showLevelProvider = showLevelProvider,
+                    colorsProvider = colorsProvider,
                     contentDescription = contentDescription,
                 )
             } else if (iconStyle == BatteryRepository.ICON_STYLE_TEXT) {
@@ -652,6 +666,530 @@ private fun circleFillColor(
         colorError
     } else {
         colors.attribution
+    }
+}
+
+/**
+ * Custom ZeroOne status-bar battery styles (6..13):
+ * - 6: iOS 17/18 Capsule
+ * - 7: HyperOS Pill
+ * - 8: One UI 7 Capless Pill
+ * - 9: Classic Portrait
+ * - 10: 5-Bar Segmented Capsule
+ * - 11: Thick 270° Gauge Ring
+ * - 12: ZeroOne Prism Gloss Pill
+ * - 13: Squircle Liquid Tank
+ */
+@Composable
+fun ZeroOneCustomBatteryBody(
+    iconStyle: Int,
+    attr: BatteryGlyph?,
+    levelProvider: () -> Int?,
+    showLevelProvider: () -> Boolean,
+    colorsProvider: () -> BatteryColors,
+    contentDescription: String = "",
+) {
+    val colorError = MaterialTheme.colorScheme.error
+    val textMeasurer = rememberTextMeasurer()
+    val layoutId =
+        when (iconStyle) {
+            BatteryRepository.ICON_STYLE_PORTRAIT ->
+                BatteryMeasurePolicy.LayoutId.FrameThemed(width = 8.6f, height = 13f)
+            BatteryRepository.ICON_STYLE_RING_GAUGE,
+            BatteryRepository.ICON_STYLE_SQUIRCLE ->
+                BatteryMeasurePolicy.LayoutId.FrameThemed(width = 13f, height = 13f)
+            else ->
+                BatteryMeasurePolicy.LayoutId.FrameThemed(width = 24f, height = 12f)
+        }
+
+    Canvas(
+        modifier = Modifier.layoutId(layoutId),
+        contentDescription = contentDescription,
+    ) {
+        val level = (levelProvider() ?: 0).coerceIn(0, 100)
+        val frac = level / 100f
+        val showLevel = showLevelProvider()
+        val colors = colorsProvider()
+        val stateFill =
+            when {
+                attr is BatteryGlyph.Bolt || attr is BatteryGlyph.Defend -> colors.fill
+                attr is BatteryGlyph.Plus -> colors.fill
+                level <= 20 -> colorError
+                else -> colors.fill
+            }
+        val trackColor =
+            if (showLevel) colors.backgroundWithGlyph else colors.backgroundOnly
+
+        fun drawAttrCentered(boxLeft: Float, boxTop: Float, boxW: Float, boxH: Float, tint: Color) {
+            if (attr == null) return
+            val padX = boxW * 0.22f
+            val padY = boxH * 0.20f
+            val availW = (boxW - padX * 2f).coerceAtLeast(1f)
+            val availH = (boxH - padY * 2f).coerceAtLeast(1f)
+            val s = attr.scaleTo(availW, availH)
+            val b = attr.path.getBounds()
+            withTransform({
+                translate(
+                    left = boxLeft + (boxW - b.width * s) / 2f - b.left * s,
+                    top = boxTop + (boxH - b.height * s) / 2f - b.top * s,
+                )
+                scale(s, Offset.Zero)
+            }) {
+                drawPath(
+                    path = attr.path,
+                    color = Color.Black,
+                    style = Stroke(1.6f),
+                    blendMode = BlendMode.Clear,
+                )
+                drawPath(attr.path, tint)
+            }
+        }
+
+        fun drawDualContrastLevel(
+            boxLeft: Float,
+            boxTop: Float,
+            boxW: Float,
+            boxH: Float,
+            fillClipLeft: Float,
+            fillClipTop: Float,
+            fillClipRight: Float,
+            fillClipBottom: Float,
+            fontSizeSp: Float,
+        ) {
+            val layout =
+                textMeasurer.measure(
+                    text = level.toString(),
+                    style =
+                        TextStyle(
+                            fontSize = fontSizeSp.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                )
+            val tx = boxLeft + (boxW - layout.size.width) / 2f
+            val ty = boxTop + (boxH - layout.size.height) / 2f
+            drawText(
+                textLayoutResult = layout,
+                color = colors.attribution,
+                topLeft = Offset(tx, ty),
+            )
+            if (fillClipRight > fillClipLeft && fillClipBottom > fillClipTop) {
+                clipRect(fillClipLeft, fillClipTop, fillClipRight, fillClipBottom) {
+                    drawText(
+                        textLayoutResult = layout,
+                        color = colors.glyph,
+                        topLeft = Offset(tx, ty),
+                    )
+                }
+            }
+        }
+
+        when (iconStyle) {
+            BatteryRepository.ICON_STYLE_IOS -> {
+                // Sleek iOS 17/18 horizontal capsule + subtle terminal nub
+                val stroke = (size.height * 0.085f).coerceAtLeast(1f)
+                val capGap = size.width * 0.035f
+                val capW = size.width * 0.07f
+                val bodyW = size.width - capW - capGap
+                val bodyH = size.height
+                val cr = bodyH * 0.30f
+
+                // Outer translucent shell + subtle crisp border
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset.Zero,
+                    size = Size(bodyW, bodyH),
+                    cornerRadius = CornerRadius(cr, cr),
+                )
+                drawRoundRect(
+                    color = colors.attribution.copy(alpha = 0.42f),
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(bodyW - stroke, bodyH - stroke),
+                    cornerRadius = CornerRadius(cr, cr),
+                    style = Stroke(stroke),
+                )
+                // Right terminal nub
+                val capH = bodyH * 0.36f
+                drawRoundRect(
+                    color = colors.attribution.copy(alpha = if (level >= 100) 0.92f else 0.48f),
+                    topLeft = Offset(bodyW + capGap, (bodyH - capH) / 2f),
+                    size = Size(capW, capH),
+                    cornerRadius = CornerRadius(capW / 2f, capW / 2f),
+                )
+                // Inset fill
+                val pad = stroke * 1.45f
+                val innerW = (bodyW - pad * 2f).coerceAtLeast(0f)
+                val innerH = (bodyH - pad * 2f).coerceAtLeast(0f)
+                val fillW = innerW * frac
+                if (fillW > 0.5f) {
+                    clipRect(pad, pad, pad + fillW, pad + innerH) {
+                        drawRoundRect(
+                            color = stateFill,
+                            topLeft = Offset(pad, pad),
+                            size = Size(innerW, innerH),
+                            cornerRadius = CornerRadius((cr - pad).coerceAtLeast(1f)),
+                        )
+                    }
+                }
+                if (showLevel) {
+                    drawDualContrastLevel(
+                        0f, 0f, bodyW, bodyH,
+                        pad, pad, pad + fillW, pad + innerH,
+                        fontSizeSp = if (level == 100) 6.2f else 7.2f,
+                    )
+                } else if (attr != null) {
+                    drawAttrCentered(0f, 0f, bodyW, bodyH, colors.attribution)
+                }
+            }
+
+            BatteryRepository.ICON_STYLE_HYPEROS -> {
+                // HyperOS thick full-pill body + crisp border + small rounded cap
+                val stroke = (size.height * 0.105f).coerceAtLeast(1.1f)
+                val capGap = size.width * 0.03f
+                val capW = size.width * 0.065f
+                val bodyW = size.width - capW - capGap
+                val bodyH = size.height
+                val cr = bodyH * 0.44f
+
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset.Zero,
+                    size = Size(bodyW, bodyH),
+                    cornerRadius = CornerRadius(cr, cr),
+                )
+                val fillW = bodyW * frac
+                if (fillW > 0.5f) {
+                    clipRect(0f, 0f, fillW, bodyH) {
+                        drawRoundRect(
+                            color = stateFill,
+                            topLeft = Offset.Zero,
+                            size = Size(bodyW, bodyH),
+                            cornerRadius = CornerRadius(cr, cr),
+                        )
+                    }
+                }
+                drawRoundRect(
+                    color = colors.attribution.copy(alpha = 0.72f),
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(bodyW - stroke, bodyH - stroke),
+                    cornerRadius = CornerRadius(cr, cr),
+                    style = Stroke(stroke),
+                )
+                val capH = bodyH * 0.38f
+                drawRoundRect(
+                    color = colors.attribution.copy(alpha = 0.72f),
+                    topLeft = Offset(bodyW + capGap, (bodyH - capH) / 2f),
+                    size = Size(capW, capH),
+                    cornerRadius = CornerRadius(capW / 2f, capW / 2f),
+                )
+                if (showLevel) {
+                    drawDualContrastLevel(
+                        0f, 0f, bodyW, bodyH,
+                        0f, 0f, fillW, bodyH,
+                        fontSizeSp = if (level == 100) 6.4f else 7.4f,
+                    )
+                } else if (attr != null) {
+                    drawAttrCentered(0f, 0f, bodyW, bodyH, colors.attribution)
+                }
+            }
+
+            BatteryRepository.ICON_STYLE_ONEUI -> {
+                // One UI 7 bold capless full-stadium pill
+                val bodyW = size.width
+                val bodyH = size.height
+                val cr = bodyH / 2f
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset.Zero,
+                    size = Size(bodyW, bodyH),
+                    cornerRadius = CornerRadius(cr, cr),
+                )
+                val fillW = bodyW * frac
+                if (fillW > 0.5f) {
+                    clipRect(0f, 0f, fillW, bodyH) {
+                        drawRoundRect(
+                            color = stateFill,
+                            topLeft = Offset.Zero,
+                            size = Size(bodyW, bodyH),
+                            cornerRadius = CornerRadius(cr, cr),
+                        )
+                    }
+                }
+                if (showLevel) {
+                    drawDualContrastLevel(
+                        0f, 0f, bodyW, bodyH,
+                        0f, 0f, fillW, bodyH,
+                        fontSizeSp = if (level == 100) 6.6f else 7.6f,
+                    )
+                } else if (attr != null) {
+                    drawAttrCentered(0f, 0f, bodyW, bodyH, colors.attribution)
+                }
+            }
+
+            BatteryRepository.ICON_STYLE_PORTRAIT -> {
+                // Classic upright vertical battery with top terminal cap
+                val capH = size.height * 0.10f
+                val capW = size.width * 0.44f
+                val capGap = size.height * 0.03f
+                val bodyTop = capH + capGap
+                val bodyH = size.height - bodyTop
+                val bodyW = size.width
+                val cr = bodyW * 0.22f
+                val stroke = (bodyW * 0.11f).coerceAtLeast(1f)
+
+                // Top cap
+                drawRoundRect(
+                    color = colors.attribution.copy(alpha = if (level >= 100) 0.95f else 0.55f),
+                    topLeft = Offset((bodyW - capW) / 2f, 0f),
+                    size = Size(capW, capH),
+                    cornerRadius = CornerRadius(capH / 2f, capH / 2f),
+                )
+                // Body shell
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(0f, bodyTop),
+                    size = Size(bodyW, bodyH),
+                    cornerRadius = CornerRadius(cr, cr),
+                )
+                val fillH = bodyH * frac
+                val fillTop = bodyTop + (bodyH - fillH)
+                if (fillH > 0.5f) {
+                    clipRect(0f, fillTop, bodyW, bodyTop + bodyH) {
+                        drawRoundRect(
+                            color = stateFill,
+                            topLeft = Offset(0f, bodyTop),
+                            size = Size(bodyW, bodyH),
+                            cornerRadius = CornerRadius(cr, cr),
+                        )
+                    }
+                }
+                drawRoundRect(
+                    color = colors.attribution.copy(alpha = 0.55f),
+                    topLeft = Offset(stroke / 2f, bodyTop + stroke / 2f),
+                    size = Size(bodyW - stroke, bodyH - stroke),
+                    cornerRadius = CornerRadius(cr, cr),
+                    style = Stroke(stroke),
+                )
+                if (attr != null) {
+                    drawAttrCentered(0f, bodyTop, bodyW, bodyH, colors.attribution)
+                } else if (showLevel && level < 100) {
+                    drawDualContrastLevel(
+                        0f, bodyTop, bodyW, bodyH,
+                        0f, fillTop, bodyW, bodyTop + bodyH,
+                        fontSizeSp = 5.4f,
+                    )
+                }
+            }
+
+            BatteryRepository.ICON_STYLE_SEGMENTS -> {
+                // 5 crisp vertical segments inside rounded minimalist shell
+                val stroke = (size.height * 0.09f).coerceAtLeast(1f)
+                val capGap = size.width * 0.03f
+                val capW = size.width * 0.065f
+                val bodyW = size.width - capW - capGap
+                val bodyH = size.height
+                val cr = bodyH * 0.26f
+                val activeColor = circleFillColor(attr, level, colors, colorError)
+
+                drawRoundRect(
+                    color = colors.attribution.copy(alpha = 0.55f),
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(bodyW - stroke, bodyH - stroke),
+                    cornerRadius = CornerRadius(cr, cr),
+                    style = Stroke(stroke),
+                )
+                val capH = bodyH * 0.36f
+                drawRoundRect(
+                    color = colors.attribution.copy(alpha = 0.55f),
+                    topLeft = Offset(bodyW + capGap, (bodyH - capH) / 2f),
+                    size = Size(capW, capH),
+                    cornerRadius = CornerRadius(capW / 2f, capW / 2f),
+                )
+                val padX = stroke * 1.9f
+                val padY = stroke * 1.8f
+                val segCount = 5
+                val segGap = size.width * 0.035f
+                val totalSegW = bodyW - padX * 2f - segGap * (segCount - 1)
+                val segW = (totalSegW / segCount).coerceAtLeast(1f)
+                val segH = (bodyH - padY * 2f).coerceAtLeast(1f)
+                val segCr = (segW * 0.38f).coerceAtLeast(0.8f)
+
+                for (i in 0 until segCount) {
+                    val segStartPct = i * 20f
+                    val segFill = ((level - segStartPct) / 20f).coerceIn(0f, 1f)
+                    val sx = padX + i * (segW + segGap)
+                    drawRoundRect(
+                        color = colors.backgroundOnly,
+                        topLeft = Offset(sx, padY),
+                        size = Size(segW, segH),
+                        cornerRadius = CornerRadius(segCr, segCr),
+                    )
+                    if (segFill > 0.05f) {
+                        drawRoundRect(
+                            color = activeColor.copy(alpha = (0.35f + 0.65f * segFill).coerceIn(0f, 1f)),
+                            topLeft = Offset(sx, padY),
+                            size = Size(segW, segH),
+                            cornerRadius = CornerRadius(segCr, segCr),
+                        )
+                    }
+                }
+                if (attr != null) {
+                    drawAttrCentered(0f, 0f, bodyW, bodyH, colors.attribution)
+                }
+            }
+
+            BatteryRepository.ICON_STYLE_RING_GAUGE -> {
+                // Thick 270-degree open speedometer gauge with rounded stroke caps
+                val stroke = size.height / 5.2f
+                val radius = size.minDimension / 2f - stroke / 2f
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val arcTopLeft = Offset(center.x - radius, center.y - radius)
+                val arcSize = Size(radius * 2f, radius * 2f)
+                val activeColor = circleFillColor(attr, level, colors, colorError)
+
+                drawArc(
+                    color = colors.backgroundOnly,
+                    startAngle = 135f,
+                    sweepAngle = 270f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+                if (level > 0) {
+                    drawArc(
+                        color = activeColor,
+                        startAngle = 135f,
+                        sweepAngle = 270f * frac,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                }
+                if (attr != null) {
+                    drawAttrCentered(0f, 0f, size.width, size.height, colors.attribution)
+                } else if (showLevel && level < 100) {
+                    val layout =
+                        textMeasurer.measure(
+                            text = level.toString(),
+                            style =
+                                TextStyle(
+                                    color = colors.attribution,
+                                    fontSize = 5.8.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                ),
+                        )
+                    drawText(
+                        textLayoutResult = layout,
+                        topLeft =
+                            Offset(
+                                center.x - layout.size.width / 2f,
+                                center.y - layout.size.height / 2f,
+                            ),
+                    )
+                }
+            }
+
+            BatteryRepository.ICON_STYLE_PRISM -> {
+                // ZeroOne Prism capsule: crisp glass outline, glossy vertical-gradient fill, leading highlight
+                val stroke = (size.height * 0.085f).coerceAtLeast(1f)
+                val capGap = size.width * 0.03f
+                val capW = size.width * 0.06f
+                val bodyW = size.width - capW - capGap
+                val bodyH = size.height
+                val cr = bodyH * 0.48f
+
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset.Zero,
+                    size = Size(bodyW, bodyH),
+                    cornerRadius = CornerRadius(cr, cr),
+                )
+                val fillW = bodyW * frac
+                if (fillW > 0.5f) {
+                    clipRect(0f, 0f, fillW, bodyH) {
+                        drawRoundRect(
+                            brush =
+                                Brush.verticalGradient(
+                                    listOf(stateFill, stateFill.copy(alpha = 0.78f))
+                                ),
+                            topLeft = Offset.Zero,
+                            size = Size(bodyW, bodyH),
+                            cornerRadius = CornerRadius(cr, cr),
+                        )
+                    }
+                }
+                drawRoundRect(
+                    brush =
+                        Brush.verticalGradient(
+                            listOf(
+                                colors.attribution.copy(alpha = 0.72f),
+                                colors.attribution.copy(alpha = 0.22f),
+                            )
+                        ),
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(bodyW - stroke, bodyH - stroke),
+                    cornerRadius = CornerRadius(cr, cr),
+                    style = Stroke(stroke),
+                )
+                val capH = bodyH * 0.34f
+                drawRoundRect(
+                    color = colors.attribution.copy(alpha = 0.65f),
+                    topLeft = Offset(bodyW + capGap, (bodyH - capH) / 2f),
+                    size = Size(capW, capH),
+                    cornerRadius = CornerRadius(capW / 2f, capW / 2f),
+                )
+                if (showLevel) {
+                    drawDualContrastLevel(
+                        0f, 0f, bodyW, bodyH,
+                        0f, 0f, fillW, bodyH,
+                        fontSizeSp = if (level == 100) 6.4f else 7.4f,
+                    )
+                } else if (attr != null) {
+                    drawAttrCentered(0f, 0f, bodyW, bodyH, colors.attribution)
+                }
+            }
+
+            BatteryRepository.ICON_STYLE_SQUIRCLE -> {
+                // Rounded squircle liquid tank filling bottom-to-top
+                val stroke = (size.height * 0.10f).coerceAtLeast(1f)
+                val cr = size.minDimension * 0.30f
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset.Zero,
+                    size = size,
+                    cornerRadius = CornerRadius(cr, cr),
+                )
+                val fillH = size.height * frac
+                val fillTop = size.height - fillH
+                if (fillH > 0.5f) {
+                    clipRect(0f, fillTop, size.width, size.height) {
+                        drawRoundRect(
+                            color = stateFill,
+                            topLeft = Offset.Zero,
+                            size = size,
+                            cornerRadius = CornerRadius(cr, cr),
+                        )
+                    }
+                }
+                drawRoundRect(
+                    color = colors.attribution.copy(alpha = 0.60f),
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    cornerRadius = CornerRadius(cr, cr),
+                    style = Stroke(stroke),
+                )
+                if (attr != null) {
+                    drawAttrCentered(0f, 0f, size.width, size.height, colors.attribution)
+                } else if (showLevel && level < 100) {
+                    drawDualContrastLevel(
+                        0f, 0f, size.width, size.height,
+                        0f, fillTop, size.width, size.height,
+                        fontSizeSp = 5.8f,
+                    )
+                }
+            }
+        }
     }
 }
 
