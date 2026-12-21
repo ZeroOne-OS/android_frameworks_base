@@ -9,6 +9,7 @@ import android.app.AlarmManager;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothA2dp;
+import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
@@ -22,6 +23,7 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
@@ -29,6 +31,8 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.nfc.NfcAdapter;
 import android.os.BatteryManager;
 import android.os.Binder;
 import android.os.Handler;
@@ -47,7 +51,9 @@ import com.android.internal.os.BackgroundThread;
 
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 
 /**
  * Unified, low-overhead system service coordinating ZeroOne OS's smart automations & gestures:
@@ -138,6 +144,26 @@ public final class ZeroOneSmartSystemService extends SystemService {
     private int mAutoRebootDay = Calendar.SUNDAY;
     private int mAutoRebootHour = 3;
     private int mAutoRebootMinBattery = 30;
+
+    // #25 Idle Radio Guard (Wi-Fi / BT auto-off while screen off & disconnected)
+    private int mWifiIdleOffMin;
+    private int mBtIdleOffMin;
+    private final Runnable mWifiIdleOffRunnable = this::disableWifiIfStillIdle;
+    private final Runnable mBtIdleOffRunnable = this::disableBtIfStillIdle;
+
+    // #26 NFC Auto-Off Timer (0=off, -1=on screen off, >0=minutes after enabled)
+    private int mNfcAutoOffMin;
+    private final Runnable mNfcAutoOffRunnable = this::disableNfcSafely;
+
+    // #27 Caffeine Keep-Awake (0=off, -1=until screen off, >0=minutes)
+    private int mCaffeineMinutes;
+    private PowerManager.WakeLock mCaffeineWakeLock;
+    private final Runnable mCaffeineExpireRunnable = this::expireCaffeine;
+
+    // #28 Headset Auto-Answer & Spam Prefix Blocker
+    private int mCallAutoAnswerSec;
+    private List<String> mSpamPrefixes = new ArrayList<>();
+    private final Runnable mAutoAnswerRunnable = this::performHeadsetAutoAnswer;
 
     private final SensorEventListener mAccelListener = new SensorEventListener() {
         @Override
@@ -254,6 +280,8 @@ public final class ZeroOneSmartSystemService extends SystemService {
             evaluateSchedules();
             scheduleAlarms();
             updateSensorRegistration();
+            applyCaffeineState();
+            scheduleNfcTimerIfEnabled();
         } catch (Throwable t) {
             Slog.e(TAG, "Failed initializing ZeroOneSmartSystemService", t);
         }
@@ -293,6 +321,8 @@ public final class ZeroOneSmartSystemService extends SystemService {
                 evaluateSchedules();
                 scheduleAlarms();
                 updateSensorRegistration();
+                applyCaffeineState();
+                scheduleNfcTimerIfEnabled();
             }
         };
         String[] keys = new String[] {
@@ -306,6 +336,10 @@ public final class ZeroOneSmartSystemService extends SystemService {
                 Settings.System.ZEROONE_MOTION_GESTURES_CONFIG,
                 Settings.System.ZEROONE_BATTERY_ALERT_CONFIG,
                 Settings.System.ZEROONE_AUTO_REBOOT_CONFIG,
+                Settings.System.ZEROONE_IDLE_RADIO_CONFIG,
+                Settings.System.ZEROONE_NFC_AUTO_OFF_MIN,
+                Settings.System.ZEROONE_CAFFEINE_MINUTES,
+                Settings.System.ZEROONE_CALL_AUTOMATION_CONFIG,
         };
         for (String key : keys) {
             cr.registerContentObserver(
@@ -321,6 +355,7 @@ public final class ZeroOneSmartSystemService extends SystemService {
         f.addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED);
         f.addAction(Intent.ACTION_HEADSET_PLUG);
         f.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
+        f.addAction(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED);
         f.addAction(ACTION_SCHEDULE_TICK);
         f.addAction(ACTION_MAINT_REBOOT);
         f.addAction(Intent.ACTION_TIME_CHANGED);
@@ -333,10 +368,26 @@ public final class ZeroOneSmartSystemService extends SystemService {
                 String act = intent.getAction();
                 if (Intent.ACTION_SCREEN_ON.equals(act)) {
                     mScreenOn = true;
+                    cancelIdleRadioTimers();
                     updateSensorRegistration();
                 } else if (Intent.ACTION_SCREEN_OFF.equals(act)) {
                     mScreenOn = false;
                     updateSensorRegistration();
+                    scheduleIdleRadioTimers();
+                    if (mNfcAutoOffMin == -1) {
+                        disableNfcSafely();
+                    }
+                    if (mCaffeineMinutes != 0) {
+                        expireCaffeine();
+                    }
+                } else if (NfcAdapter.ACTION_ADAPTER_STATE_CHANGED.equals(act)) {
+                    int nfcState = intent.getIntExtra(
+                            NfcAdapter.EXTRA_ADAPTER_STATE, NfcAdapter.STATE_OFF);
+                    if (nfcState == NfcAdapter.STATE_ON) {
+                        scheduleNfcTimerIfEnabled();
+                    } else if (nfcState == NfcAdapter.STATE_OFF) {
+                        mHandler.removeCallbacks(mNfcAutoOffRunnable);
+                    }
                 } else if (Intent.ACTION_BATTERY_CHANGED.equals(act)) {
                     onBatteryChanged(intent);
                 } else if (TelephonyManager.ACTION_PHONE_STATE_CHANGED.equals(act)) {
@@ -429,6 +480,32 @@ public final class ZeroOneSmartSystemService extends SystemService {
         mAutoRebootDay = Math.max(1, Math.min(7, ar.optInt("dayOfWeek", Calendar.SUNDAY)));
         mAutoRebootHour = Math.max(0, Math.min(23, ar.optInt("hour", 3)));
         mAutoRebootMinBattery = Math.max(15, Math.min(80, ar.optInt("minBattery", 30)));
+
+        // #25 Idle Radio Guard
+        JSONObject ir = parseJson(getStr(cr, Settings.System.ZEROONE_IDLE_RADIO_CONFIG));
+        mWifiIdleOffMin = Math.max(0, Math.min(120, ir.optInt("wifiIdleMin", 0)));
+        mBtIdleOffMin = Math.max(0, Math.min(120, ir.optInt("btIdleMin", 0)));
+
+        // #26 NFC Auto-Off Timer
+        mNfcAutoOffMin = Settings.System.getIntForUser(
+                cr, Settings.System.ZEROONE_NFC_AUTO_OFF_MIN, 0, UserHandle.USER_CURRENT);
+
+        // #27 Caffeine Keep-Awake
+        mCaffeineMinutes = Settings.System.getIntForUser(
+                cr, Settings.System.ZEROONE_CAFFEINE_MINUTES, 0, UserHandle.USER_CURRENT);
+
+        // #28 Headset Auto-Answer & Spam Prefix Blocker
+        JSONObject ca = parseJson(getStr(cr, Settings.System.ZEROONE_CALL_AUTOMATION_CONFIG));
+        mCallAutoAnswerSec = Math.max(0, Math.min(15, ca.optInt("autoAnswerSec", 0)));
+        String rawPrefixes = ca.optString("spamPrefixes", "");
+        List<String> parsedPrefixes = new ArrayList<>();
+        if (!TextUtils.isEmpty(rawPrefixes)) {
+            for (String token : rawPrefixes.split(",")) {
+                String clean = normalizeDigits(token);
+                if (clean.length() >= 3) parsedPrefixes.add(clean);
+            }
+        }
+        mSpamPrefixes = parsedPrefixes;
     }
 
     // ==================== #5 PER-NETWORK PRIVATE DNS ====================
@@ -561,8 +638,18 @@ public final class ZeroOneSmartSystemService extends SystemService {
         if (state == mLastCallState) return;
         int prev = mLastCallState;
         mLastCallState = state;
+        mHandler.removeCallbacks(mAutoAnswerRunnable);
 
-        if (state == TelephonyManager.CALL_STATE_OFFHOOK && prev != TelephonyManager.CALL_STATE_OFFHOOK) {
+        if (state == TelephonyManager.CALL_STATE_RINGING) {
+            String incoming = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER);
+            if (isSpamNumber(incoming)) {
+                rejectSpamCall();
+                return;
+            }
+            if (mCallAutoAnswerSec > 0 && isAudioAccessoryConnected()) {
+                mHandler.postDelayed(mAutoAnswerRunnable, mCallAutoAnswerSec * 1000L);
+            }
+        } else if (state == TelephonyManager.CALL_STATE_OFFHOOK && prev != TelephonyManager.CALL_STATE_OFFHOOK) {
             mCallConnectedOnce = true;
             if (mCallVibConnect) vibrateEffect(VibrationEffect.EFFECT_HEAVY_CLICK);
         } else if (state == TelephonyManager.CALL_STATE_IDLE && mCallConnectedOnce) {
@@ -758,6 +845,225 @@ public final class ZeroOneSmartSystemService extends SystemService {
         } finally {
             Binder.restoreCallingIdentity(ident);
         }
+    }
+
+    // ==================== IDLE RADIO GUARD, NFC AUTO-OFF, CAFFEINE, CALL AUTO ====================
+
+    private void scheduleIdleRadioTimers() {
+        cancelIdleRadioTimers();
+        if (mWifiIdleOffMin > 0) {
+            mHandler.postDelayed(mWifiIdleOffRunnable, mWifiIdleOffMin * 60_000L);
+        }
+        if (mBtIdleOffMin > 0) {
+            mHandler.postDelayed(mBtIdleOffRunnable, mBtIdleOffMin * 60_000L);
+        }
+    }
+
+    private void cancelIdleRadioTimers() {
+        mHandler.removeCallbacks(mWifiIdleOffRunnable);
+        mHandler.removeCallbacks(mBtIdleOffRunnable);
+    }
+
+    private void disableWifiIfStillIdle() {
+        if (mScreenOn || mWifiIdleOffMin <= 0) return;
+        final long ident = Binder.clearCallingIdentity();
+        try {
+            ConnectivityManager cm = mContext.getSystemService(ConnectivityManager.class);
+            if (cm != null) {
+                Network active = cm.getActiveNetwork();
+                NetworkCapabilities nc = active != null ? cm.getNetworkCapabilities(active) : null;
+                if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    return; // Wi-Fi is actively connected; do not turn off
+                }
+            }
+            WifiManager wm = mContext.getSystemService(WifiManager.class);
+            if (wm != null && wm.isWifiEnabled()) {
+                wm.setWifiEnabled(false);
+                Slog.i(TAG, "Idle Radio Guard disabled disconnected Wi-Fi");
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            Binder.restoreCallingIdentity(ident);
+        }
+    }
+
+    private void disableBtIfStillIdle() {
+        if (mScreenOn || mBtIdleOffMin <= 0) return;
+        final long ident = Binder.clearCallingIdentity();
+        try {
+            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            if (adapter == null || !adapter.isEnabled()) return;
+            if (adapter.getConnectionState() != BluetoothAdapter.STATE_DISCONNECTED) {
+                return; // Device connected; keep Bluetooth on
+            }
+            adapter.disable();
+            Slog.i(TAG, "Idle Radio Guard disabled disconnected Bluetooth");
+        } catch (Throwable ignored) {
+        } finally {
+            Binder.restoreCallingIdentity(ident);
+        }
+    }
+
+    private void scheduleNfcTimerIfEnabled() {
+        mHandler.removeCallbacks(mNfcAutoOffRunnable);
+        if (mNfcAutoOffMin <= 0) return;
+        try {
+            NfcAdapter nfc = NfcAdapter.getDefaultAdapter(mContext);
+            if (nfc != null && nfc.isEnabled()) {
+                mHandler.postDelayed(mNfcAutoOffRunnable, mNfcAutoOffMin * 60_000L);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void disableNfcSafely() {
+        final long ident = Binder.clearCallingIdentity();
+        try {
+            NfcAdapter nfc = NfcAdapter.getDefaultAdapter(mContext);
+            if (nfc != null && nfc.isEnabled()) {
+                nfc.disable();
+                Slog.i(TAG, "NFC Auto-Off disabled NFC");
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            Binder.restoreCallingIdentity(ident);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyCaffeineState() {
+        mHandler.removeCallbacks(mCaffeineExpireRunnable);
+        if (mCaffeineWakeLock != null && mCaffeineWakeLock.isHeld()) {
+            try {
+                mCaffeineWakeLock.release();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (mCaffeineMinutes == 0) return;
+        final long ident = Binder.clearCallingIdentity();
+        try {
+            PowerManager pm = mContext.getSystemService(PowerManager.class);
+            if (pm == null) return;
+            if (mCaffeineWakeLock == null) {
+                mCaffeineWakeLock = pm.newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ON_AFTER_RELEASE,
+                        "ZeroOne:Caffeine");
+                mCaffeineWakeLock.setReferenceCounted(false);
+            }
+            if (mCaffeineMinutes < 0) {
+                mCaffeineWakeLock.acquire();
+            } else {
+                long ms = mCaffeineMinutes * 60_000L;
+                mCaffeineWakeLock.acquire(ms);
+                mHandler.postDelayed(mCaffeineExpireRunnable, ms);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            Binder.restoreCallingIdentity(ident);
+        }
+    }
+
+    private void expireCaffeine() {
+        mHandler.removeCallbacks(mCaffeineExpireRunnable);
+        if (mCaffeineWakeLock != null && mCaffeineWakeLock.isHeld()) {
+            try {
+                mCaffeineWakeLock.release();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (mCaffeineMinutes != 0) {
+            mCaffeineMinutes = 0;
+            final long ident = Binder.clearCallingIdentity();
+            try {
+                Settings.System.putIntForUser(
+                        mContext.getContentResolver(),
+                        Settings.System.ZEROONE_CAFFEINE_MINUTES,
+                        0,
+                        UserHandle.USER_CURRENT);
+            } catch (Throwable ignored) {
+            } finally {
+                Binder.restoreCallingIdentity(ident);
+            }
+        }
+    }
+
+    private boolean isAudioAccessoryConnected() {
+        try {
+            AudioManager am = mContext.getSystemService(AudioManager.class);
+            if (am == null) return false;
+            for (AudioDeviceInfo dev : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                int t = dev.getType();
+                if (t == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                        || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                        || t == AudioDeviceInfo.TYPE_USB_HEADSET
+                        || t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                        || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                        || t == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private void performHeadsetAutoAnswer() {
+        if (mLastCallState != TelephonyManager.CALL_STATE_RINGING || !isAudioAccessoryConnected()) {
+            return;
+        }
+        final long ident = Binder.clearCallingIdentity();
+        try {
+            TelecomManager tm = mContext.getSystemService(TelecomManager.class);
+            if (tm != null && tm.isRinging()) {
+                tm.acceptRingingCall();
+                vibrateEffect(VibrationEffect.EFFECT_CLICK);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            Binder.restoreCallingIdentity(ident);
+        }
+    }
+
+    private boolean isSpamNumber(String rawNumber) {
+        if (TextUtils.isEmpty(rawNumber) || mSpamPrefixes.isEmpty()) return false;
+        String digits = normalizeDigits(rawNumber);
+        if (digits.isEmpty()) return false;
+        // Also normalize leading Indonesia +62 / 62 to 0 so either format matches cleanly
+        String localAlt = digits.startsWith("62") && digits.length() > 4
+                ? "0" + digits.substring(2) : digits;
+        for (String prefix : mSpamPrefixes) {
+            String pLocal = prefix.startsWith("62") && prefix.length() > 4
+                    ? "0" + prefix.substring(2) : prefix;
+            if (digits.startsWith(prefix) || localAlt.startsWith(pLocal)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void rejectSpamCall() {
+        final long ident = Binder.clearCallingIdentity();
+        try {
+            TelecomManager tm = mContext.getSystemService(TelecomManager.class);
+            if (tm != null && tm.isRinging()) {
+                tm.endCall();
+                vibrateEffect(VibrationEffect.EFFECT_TICK);
+                Slog.i(TAG, "Spam Prefix Blocker rejected matching incoming call");
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            Binder.restoreCallingIdentity(ident);
+        }
+    }
+
+    private static String normalizeDigits(String s) {
+        if (TextUtils.isEmpty(s)) return "";
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9') sb.append(c);
+        }
+        return sb.toString();
     }
 
     // ==================== HELPERS ====================

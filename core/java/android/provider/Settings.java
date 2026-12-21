@@ -7997,6 +7997,54 @@ public final class Settings {
                 "zeroone_vpn_bypass_packages";
 
         /**
+         * Idle Radio Guard JSON config (wifiIdleMin, btIdleMin).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_IDLE_RADIO_CONFIG =
+                "zeroone_idle_radio_config";
+
+        /**
+         * NFC Auto-Off timer in minutes (0 = off, -1 = on screen off, >0 = minutes after on).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_NFC_AUTO_OFF_MIN =
+                "zeroone_nfc_auto_off_min";
+
+        /**
+         * Comma-separated package names whose Recents preview uses a private app-theme snapshot.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_RECENTS_HIDE_PACKAGES =
+                "zeroone_recents_hide_packages";
+
+        /**
+         * Comma-separated package names forcing incognito keyboard (IME_FLAG_NO_PERSONALIZED_LEARNING).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_INCOGNITO_IME_PACKAGES =
+                "zeroone_incognito_ime_packages";
+
+        /**
+         * Active Caffeine keep-awake timer in minutes (0 = off, -1 = until screen off, >0 = minutes).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_CAFFEINE_MINUTES =
+                "zeroone_caffeine_minutes";
+
+        /**
+         * Call automation JSON config (autoAnswerSec on headset, spamPrefixes comma list).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_CALL_AUTOMATION_CONFIG =
+                "zeroone_call_automation_config";
+
+        /**
          * Whether media controls are shown in the dynamic island.
          * @hide
          */

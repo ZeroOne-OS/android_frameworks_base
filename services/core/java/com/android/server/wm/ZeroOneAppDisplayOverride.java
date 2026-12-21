@@ -53,8 +53,18 @@ final class ZeroOneAppDisplayOverride {
     private static volatile Map<String, OverrideEntry> sOverrides = Collections.emptyMap();
     private static volatile Set<String> sCutoutPackages = Collections.emptySet();
     private static volatile Map<String, Integer> sOrientationOverrides = Collections.emptyMap();
+    private static volatile Set<String> sRecentsHidePackages = Collections.emptySet();
 
     private ZeroOneAppDisplayOverride() {}
+
+    static boolean shouldHideRecentsPreview(Context context, String packageName) {
+        if (context == null || TextUtils.isEmpty(packageName)
+                || PROTECTED_PACKAGES.contains(packageName)) {
+            return false;
+        }
+        ensureInitialized(context);
+        return sRecentsHidePackages.contains(packageName);
+    }
 
     static boolean shouldForceCutout(Context context, String packageName) {
         if (context == null || TextUtils.isEmpty(packageName)
@@ -136,6 +146,9 @@ final class ZeroOneAppDisplayOverride {
                 cr.registerContentObserver(
                         Settings.System.getUriFor(Settings.System.ZEROONE_APP_ORIENTATION_CONFIG),
                         false, obs, UserHandle.USER_ALL);
+                cr.registerContentObserver(
+                        Settings.System.getUriFor(Settings.System.ZEROONE_RECENTS_HIDE_PACKAGES),
+                        false, obs, UserHandle.USER_ALL);
             } catch (Throwable ignored) {
             }
         }
@@ -202,6 +215,19 @@ final class ZeroOneAppDisplayOverride {
                     }
                 }
                 sOrientationOverrides = map.isEmpty() ? Collections.emptyMap() : map;
+            }
+
+            String hideRaw = Settings.System.getStringForUser(
+                    cr, Settings.System.ZEROONE_RECENTS_HIDE_PACKAGES, UserHandle.USER_CURRENT);
+            if (TextUtils.isEmpty(hideRaw)) {
+                sRecentsHidePackages = Collections.emptySet();
+            } else {
+                java.util.HashSet<String> set = new java.util.HashSet<>();
+                for (String token : hideRaw.split(",")) {
+                    String pkg = token.trim();
+                    if (!pkg.isEmpty() && !PROTECTED_PACKAGES.contains(pkg)) set.add(pkg);
+                }
+                sRecentsHidePackages = set.isEmpty() ? Collections.emptySet() : set;
             }
         } catch (Throwable ignored) {
         }

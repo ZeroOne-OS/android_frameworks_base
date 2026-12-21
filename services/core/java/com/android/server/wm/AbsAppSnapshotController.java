@@ -215,7 +215,9 @@ abstract class AbsAppSnapshotController<TYPE extends WindowContainer<?>,
             return SNAPSHOT_MODE_REAL;
         }
         final ActivityRecord topChild = getTopActivity(source);
-        if (topChild != null && topChild.shouldUseAppThemeSnapshot()) {
+        if (topChild != null && (topChild.shouldUseAppThemeSnapshot()
+                || ZeroOneAppDisplayOverride.shouldHideRecentsPreview(
+                        mService.mContext, topChild.packageName))) {
             return SNAPSHOT_MODE_APP_THEME;
         }
         return SNAPSHOT_MODE_REAL;

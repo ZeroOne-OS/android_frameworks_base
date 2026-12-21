@@ -4217,6 +4217,53 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
         return allowedImes;
     }
 
+    private volatile boolean mZeroOneIncognitoInit;
+    private volatile java.util.Set<String> mZeroOneIncognitoPkgs = java.util.Collections.emptySet();
+
+    private void applyZeroOneIncognitoKeyboardLocked(@Nullable EditorInfo editorInfo) {
+        if (editorInfo == null || TextUtils.isEmpty(editorInfo.packageName)) return;
+        if (!mZeroOneIncognitoInit && mContext != null) {
+            mZeroOneIncognitoInit = true;
+            reloadZeroOneIncognitoPkgs();
+            try {
+                mContext.getContentResolver().registerContentObserver(
+                        Settings.System.getUriFor(Settings.System.ZEROONE_INCOGNITO_IME_PACKAGES),
+                        false,
+                        new ContentObserver(com.android.internal.os.BackgroundThread.getHandler()) {
+                            @Override
+                            public void onChange(boolean selfChange) {
+                                reloadZeroOneIncognitoPkgs();
+                            }
+                        },
+                        UserHandle.USER_ALL);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (mZeroOneIncognitoPkgs.contains(editorInfo.packageName)) {
+            editorInfo.imeOptions |= EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        }
+    }
+
+    private void reloadZeroOneIncognitoPkgs() {
+        try {
+            String raw = Settings.System.getStringForUser(
+                    mContext.getContentResolver(),
+                    Settings.System.ZEROONE_INCOGNITO_IME_PACKAGES,
+                    UserHandle.USER_CURRENT);
+            if (TextUtils.isEmpty(raw)) {
+                mZeroOneIncognitoPkgs = java.util.Collections.emptySet();
+            } else {
+                ArraySet<String> set = new ArraySet<>();
+                for (String token : raw.split(",")) {
+                    String pkg = token.trim();
+                    if (!pkg.isEmpty()) set.add(pkg);
+                }
+                mZeroOneIncognitoPkgs = set;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     @GuardedBy("ImfLock.class")
     @NonNull
     private InputBindResult startInputOrWindowGainedFocusInternalLocked(
@@ -4250,6 +4297,7 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
         final int userId = bindingController.getUserId();
         final var userData = getUserData(userId);
         enforceDevicePolicyLocked(userId, bindingController, editorInfo);
+        applyZeroOneIncognitoKeyboardLocked(editorInfo);
 
         final boolean sameWindowFocused = userData.mImeBindingState.mFocusedWindow == windowToken
                 && userData.mImeBindingState.mFocusedWindowClient == cs;
