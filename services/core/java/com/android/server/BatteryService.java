@@ -357,6 +357,7 @@ public final class BatteryService extends SystemService {
     private BatteryPropertiesRegistrar mBatteryPropertiesRegistrar;
     private ArrayDeque<Bundle> mBatteryLevelsEventQueue;
     private long mLastBatteryLevelChangedSentMs;
+    private final ZeroOneChargingHistoryRecorder mChargingHistoryRecorder;
 
     private final CopyOnWriteArraySet<BatteryManagerInternal.ChargingPolicyChangeListener>
             mChargingPolicyChangeListeners = new CopyOnWriteArraySet<>();
@@ -499,6 +500,7 @@ public final class BatteryService extends SystemService {
 
         mBatteryLevelsEventQueue = new ArrayDeque<>();
         mMetricsLogger = new MetricsLogger();
+        mChargingHistoryRecorder = new ZeroOneChargingHistoryRecorder(mContext);
 
         // watch for invalid charger messages if the invalid_charger switch exists
         if (new File("/sys/devices/virtual/switch/invalid_charger/state").exists()) {
@@ -551,6 +553,7 @@ public final class BatteryService extends SystemService {
                 updateBatteryWarningLevelLocked();
             }
         } else if (phase == PHASE_BOOT_COMPLETED) {
+            mChargingHistoryRecorder.onBootCompleted();
             mLineageBatteryLights = new LineageBatteryLights(mContext,
                     new LineageBatteryLights.LedUpdater() {
                 public void update() {
@@ -814,6 +817,7 @@ public final class BatteryService extends SystemService {
                 mHealthInfo.batteryStatus != BatteryManager.BATTERY_STATUS_UNKNOWN
                         && mHealthInfo.batteryLevel <= mCriticalBatteryLevel;
         mPlugType = plugType(mHealthInfo);
+        mChargingHistoryRecorder.onBatteryUpdate(mHealthInfo, mPlugType);
 
         if (DEBUG) {
             Slog.d(TAG, "Processing new values: "
