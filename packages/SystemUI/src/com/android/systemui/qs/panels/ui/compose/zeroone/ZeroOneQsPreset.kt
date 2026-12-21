@@ -116,7 +116,7 @@ fun rememberZeroOneQsPreset(): ZeroOneQsPreset {
 /**
  * Resolves the active Control Center tile grid column count from the user's QS layout
  * column preference (`Settings.System.QS_LAYOUT_COLUMNS` / `_LANDSCAPE`), falling back to
- * [defaultColumns] and clamping to `3..6` so 4/5/6-column grids stay balanced across
+ * [defaultColumns] and clamping to `2..6` so 2/3/4/5/6-column grids stay balanced across
  * Combined and Dual Shade.
  */
 @Composable
@@ -126,7 +126,7 @@ fun rememberZeroOneCcGridColumns(defaultColumns: Int): Int {
     val key =
         if (isLandscape) Settings.System.QS_LAYOUT_COLUMNS_LANDSCAPE
         else Settings.System.QS_LAYOUT_COLUMNS
-    return rememberSystemIntSetting(key, defaultColumns).coerceIn(3, 6)
+    return rememberSystemIntSetting(key, defaultColumns).coerceIn(2, 6)
 }
 
 /** Observes whether Control Center tiles should display labels underneath. */

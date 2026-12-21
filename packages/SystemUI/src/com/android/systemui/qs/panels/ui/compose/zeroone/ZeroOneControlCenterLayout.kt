@@ -180,6 +180,7 @@ private data class CcTileSlotMetrics(
     val rowGap: Dp,
     val slotWidth: Dp,
     val slotHeight: Dp,
+    val inPillLabels: Boolean,
 )
 
 private fun resolveCcTileSlotMetrics(
@@ -191,31 +192,36 @@ private fun resolveCcTileSlotMetrics(
     val safeCols = cols.coerceAtLeast(1)
     val gap = when (spec.tileSpacingMode) {
         1 -> if (safeCols >= 5) 6.dp else 8.dp
-        2 -> if (safeCols >= 5) 10.dp else 16.dp
-        else -> if (safeCols >= 5) 8.dp else 12.dp
-    }
-    val rowGap = when (spec.tileSpacingMode) {
-        1 -> 8.dp
-        2 -> if (showLabels) 16.dp else 18.dp
-        else -> if (showLabels) 12.dp else 14.dp
+        2 -> if (safeCols >= 5) 10.dp else 14.dp
+        else -> if (safeCols >= 5) 8.dp else 11.dp
     }
     val maxPerTile = ((maxWidth - (gap * (safeCols - 1))) / safeCols).coerceAtLeast(44.dp)
     val effectiveTileSize = spec.tileSize.coerceAtMost(maxPerTile)
-    val slotHeight = if (spec.usePillTileAspect) {
-        (effectiveTileSize * 0.78f).coerceIn(44.dp, 54.dp)
-    } else {
-        effectiveTileSize
+    // Put icon + label INSIDE the pill whenever Pill shape is active on 2–3 columns with labels,
+    // or whenever a 2-column wide tile layout is selected (avoids awkward wide icon-only bars).
+    val inPillLabels = showLabels && ((spec.usePillTileAspect && safeCols <= 3) || safeCols <= 2)
+    val rowGap = when (spec.tileSpacingMode) {
+        1 -> 8.dp
+        2 -> if (showLabels && !inPillLabels) 16.dp else 14.dp
+        else -> if (showLabels && !inPillLabels) 12.dp else 11.dp
     }
-    val slotWidth = if (spec.usePillTileAspect) {
-        minOf(maxPerTile, slotHeight * 2.05f)
-    } else {
-        effectiveTileSize
+    val slotHeight = when {
+        inPillLabels -> (spec.tileSize * 0.86f).coerceIn(50.dp, 60.dp)
+        spec.usePillTileAspect -> (effectiveTileSize * 0.82f).coerceIn(44.dp, 54.dp)
+        safeCols <= 2 -> (spec.tileSize * 0.86f).coerceIn(50.dp, 60.dp)
+        else -> effectiveTileSize
+    }
+    val slotWidth = when {
+        inPillLabels || safeCols <= 2 -> maxPerTile
+        spec.usePillTileAspect -> minOf(maxPerTile, slotHeight * 1.42f)
+        else -> effectiveTileSize
     }
     return CcTileSlotMetrics(
         gap = gap,
         rowGap = rowGap,
         slotWidth = slotWidth,
         slotHeight = slotHeight,
+        inPillLabels = inPillLabels,
     )
 }
 
@@ -380,7 +386,8 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
         if (rowTiles.isNotEmpty()) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val cols = gridColumns.coerceAtLeast(1)
-                val metrics = resolveCcTileSlotMetrics(maxWidth, cols, spec, showLabels = false)
+                val qqsInlineLabels = cols <= 2
+                val metrics = resolveCcTileSlotMetrics(maxWidth, cols, spec, showLabels = qqsInlineLabels)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -393,7 +400,8 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
                                 spec = spec,
                                 tileSize = metrics.slotHeight,
                                 tileWidth = metrics.slotWidth,
-                                showLabel = false,
+                                showLabel = qqsInlineLabels,
+                                inlinePillLabel = metrics.inPillLabels,
                                 detailsViewModel = detailsViewModel,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -786,6 +794,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
                                             tileSize = slotHeight,
                                             tileWidth = slotWidth,
                                             showLabel = showLabels,
+                                            inlinePillLabel = metrics.inPillLabels,
                                             detailsViewModel = detailsViewModel,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -811,7 +820,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
                             (if (spec.twoLineTileLabels) 28.sp else 14.sp).toDp()
                         }
                         val rowHeight =
-                            slotHeight + if (showLabels) labelHeight + 5.dp else 0.dp
+                            slotHeight + if (showLabels && !metrics.inPillLabels) labelHeight + 5.dp else 0.dp
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxWidth(),
@@ -842,6 +851,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
                                                 tileSize = slotHeight,
                                                 tileWidth = slotWidth,
                                                 showLabel = showLabels,
+                                                inlinePillLabel = metrics.inPillLabels,
                                                 detailsViewModel = detailsViewModel,
                                                 modifier = Modifier.weight(1f),
                                             )
@@ -2175,6 +2185,7 @@ private fun ZeroOneControlCenterTile(
     detailsViewModel: DetailsViewModel?,
     modifier: Modifier = Modifier,
     tileWidth: Dp = tileSize,
+    inlinePillLabel: Boolean = false,
 ) {
     LocalConfiguration.current
     val resources = LocalResources.current
@@ -2354,31 +2365,78 @@ private fun ZeroOneControlCenterTile(
                     else -> null
                 }
 
-            Box(
-                modifier =
-                    Modifier.fillMaxSize()
-                        .combinedClickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = onClick,
-                            onLongClick = onLongClick,
-                        )
-                        .semantics {
-                            contentDescription = uiState.accessibilityUiState.contentDescription
-                            stateDescription = uiState.accessibilityUiState.stateDescription
-                            role = Role.Switch
-                        },
-                contentAlignment = Alignment.Center,
-            ) {
-                SmallTileContent(
-                    iconProvider = { resolveTileIcon(icon) },
-                    color = iconTint,
-                    size = { 25.dp },
-                )
+            if (inlinePillLabel) {
+                val inlineLabelColor =
+                    when {
+                        isNothingRedActive -> Color.White
+                        isActive -> contrastInkFor(targetBg)
+                        isInactive -> spec.tileInactiveIcon
+                        else -> spec.tileUnavailableIcon
+                    }
+                Row(
+                    modifier =
+                        Modifier.fillMaxSize()
+                            .combinedClickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = onClick,
+                                onLongClick = onLongClick,
+                            )
+                            .semantics {
+                                contentDescription = uiState.accessibilityUiState.contentDescription
+                                stateDescription = uiState.accessibilityUiState.stateDescription
+                                role = Role.Switch
+                            }
+                            .padding(horizontal = if (tileWidth >= 140.dp) 14.dp else 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (tileWidth >= 140.dp) 10.dp else 7.dp),
+                ) {
+                    SmallTileContent(
+                        iconProvider = { resolveTileIcon(icon) },
+                        color = iconTint,
+                        size = { if (tileWidth >= 140.dp) 22.dp else 19.dp },
+                    )
+                    BasicText(
+                        text = uiState.label,
+                        style =
+                            TextStyle(
+                                color = inlineLabelColor,
+                                fontSize = if (tileWidth >= 140.dp) 13.sp else 11.sp,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                lineHeight = if (tileWidth >= 140.dp) 15.sp else 12.5.sp,
+                            ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Box(
+                    modifier =
+                        Modifier.fillMaxSize()
+                            .combinedClickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = onClick,
+                                onLongClick = onLongClick,
+                            )
+                            .semantics {
+                                contentDescription = uiState.accessibilityUiState.contentDescription
+                                stateDescription = uiState.accessibilityUiState.stateDescription
+                                role = Role.Switch
+                            },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SmallTileContent(
+                        iconProvider = { resolveTileIcon(icon) },
+                        color = iconTint,
+                        size = { 25.dp },
+                    )
+                }
             }
         }
 
-        if (showLabel) {
+        if (showLabel && !inlinePillLabel) {
             BasicText(
                 text = uiState.label,
                 style =
@@ -3600,7 +3658,9 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
                     }
                 } else {
                     val pageTiles = extraPages.getOrElse(pageIndex - 1) { emptyList() }
-                    val extraMetrics = resolveCcTileSlotMetrics(maxWidth, extraCols, spec, showLabels = false)
+                    val extraInlineLabels = extraCols <= 2
+                    val extraMetrics =
+                        resolveCcTileSlotMetrics(maxWidth, extraCols, spec, showLabels = extraInlineLabels)
                     val extraSlotHeight = extraMetrics.slotHeight.coerceAtMost(circleSize)
                     val extraSlotWidth = extraMetrics.slotWidth
                     Column(
@@ -3619,7 +3679,8 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
                                         spec = spec,
                                         tileSize = extraSlotHeight,
                                         tileWidth = extraSlotWidth,
-                                        showLabel = false,
+                                        showLabel = extraInlineLabels,
+                                        inlinePillLabel = extraMetrics.inPillLabels,
                                         detailsViewModel = detailsViewModel,
                                         modifier = Modifier.weight(1f),
                                     )
