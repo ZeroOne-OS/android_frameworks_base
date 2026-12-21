@@ -175,6 +175,50 @@ import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.Au
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private data class CcTileSlotMetrics(
+    val gap: Dp,
+    val rowGap: Dp,
+    val slotWidth: Dp,
+    val slotHeight: Dp,
+)
+
+private fun resolveCcTileSlotMetrics(
+    maxWidth: Dp,
+    cols: Int,
+    spec: ZeroOneCcStyleSpec,
+    showLabels: Boolean,
+): CcTileSlotMetrics {
+    val safeCols = cols.coerceAtLeast(1)
+    val gap = when (spec.tileSpacingMode) {
+        1 -> if (safeCols >= 5) 6.dp else 8.dp
+        2 -> if (safeCols >= 5) 10.dp else 16.dp
+        else -> if (safeCols >= 5) 8.dp else 12.dp
+    }
+    val rowGap = when (spec.tileSpacingMode) {
+        1 -> 8.dp
+        2 -> if (showLabels) 16.dp else 18.dp
+        else -> if (showLabels) 12.dp else 14.dp
+    }
+    val maxPerTile = ((maxWidth - (gap * (safeCols - 1))) / safeCols).coerceAtLeast(44.dp)
+    val effectiveTileSize = spec.tileSize.coerceAtMost(maxPerTile)
+    val slotHeight = if (spec.usePillTileAspect) {
+        (effectiveTileSize * 0.78f).coerceIn(44.dp, 54.dp)
+    } else {
+        effectiveTileSize
+    }
+    val slotWidth = if (spec.usePillTileAspect) {
+        minOf(maxPerTile, slotHeight * 2.05f)
+    } else {
+        effectiveTileSize
+    }
+    return CcTileSlotMetrics(
+        gap = gap,
+        rowGap = rowGap,
+        slotWidth = slotWidth,
+        slotHeight = slotHeight,
+    )
+}
+
 /**
  * Preset-matched collapsed Quick Quick Settings (QQS) layout for ZeroOne Control Center presets.
  *
@@ -330,26 +374,25 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
             }
         }
 
-        // 2. Compact 4-tile Row matching the active preset's exact tile shape & palette.
+        // 2. Compact tile row matching the active preset's exact tile shape, pill aspect & palette.
         // Tagged as QQS tile elements (not shared in expanded QS grid) so they fade out cleanly
         // before the expanded Bento Media + Sliders fade in, avoiding any overlap mid-swipe.
         if (rowTiles.isNotEmpty()) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val cols = gridColumns.coerceAtLeast(1)
-                val gap = if (cols >= 5) 8.dp else 12.dp
-                val maxPerTile = ((maxWidth - (gap * (cols - 1))) / cols).coerceAtLeast(44.dp)
-                val effectiveTileSize = spec.tileSize.coerceAtMost(maxPerTile)
+                val metrics = resolveCcTileSlotMetrics(maxWidth, cols, spec, showLabels = false)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(metrics.gap),
                 ) {
                     rowTiles.forEach { tile ->
-                        Element(tile.spec.toElementKey(), Modifier.width(effectiveTileSize)) {
+                        Element(tile.spec.toElementKey(), Modifier.weight(1f)) {
                             ZeroOneControlCenterTile(
                                 tile = tile,
                                 spec = spec,
-                                tileSize = effectiveTileSize,
+                                tileSize = metrics.slotHeight,
+                                tileWidth = metrics.slotWidth,
                                 showLabel = false,
                                 detailsViewModel = detailsViewModel,
                                 modifier = Modifier.fillMaxWidth(),
@@ -357,7 +400,7 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
                         }
                     }
                     repeat((cols - rowTiles.size).coerceAtLeast(0)) {
-                        Spacer(Modifier.width(effectiveTileSize))
+                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -719,25 +762,11 @@ fun ContentScope.ZeroOneControlCenterLayout(
                         Modifier.fillMaxWidth().dualShadePart(rank = 2.4f, key = "zo_cc_tile_pager")
                 ) {
                     val cols = gridColumns.coerceAtLeast(1)
-                    val gap = when (spec.tileSpacingMode) {
-                        1 -> if (cols >= 5) 6.dp else 8.dp
-                        2 -> if (cols >= 5) 10.dp else 16.dp
-                        else -> if (cols >= 5) 8.dp else 12.dp
-                    }
-                    val maxPerTile = ((maxWidth - (gap * (cols - 1))) / cols).coerceAtLeast(44.dp)
-                    val effectiveTileSize = spec.tileSize.coerceAtMost(maxPerTile)
-                    // Adaptive pill capsule fits exact column width cleanly without ever overflowing
-                    val slotWidth = if (spec.usePillTileAspect) maxPerTile else effectiveTileSize
-                    val slotHeight = if (spec.usePillTileAspect) {
-                        (effectiveTileSize * 0.72f).coerceIn(42.dp, 52.dp)
-                    } else {
-                        effectiveTileSize
-                    }
-                    val rowGap = when (spec.tileSpacingMode) {
-                        1 -> 8.dp
-                        2 -> if (showLabels) 16.dp else 18.dp
-                        else -> if (showLabels) 12.dp else 14.dp
-                    }
+                    val metrics = resolveCcTileSlotMetrics(maxWidth, cols, spec, showLabels)
+                    val gap = metrics.gap
+                    val slotWidth = metrics.slotWidth
+                    val slotHeight = metrics.slotHeight
+                    val rowGap = metrics.rowGap
 
                     if (spec.useVerticalTileGrid) {
                         val tileRows = remember(gridTiles, cols) { gridTiles.chunked(cols) }
@@ -748,7 +777,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
                             tileRows.forEach { rowTiles ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(gap),
                                 ) {
                                     rowTiles.forEach { tile ->
                                         ZeroOneControlCenterTile(
@@ -758,11 +787,11 @@ fun ContentScope.ZeroOneControlCenterLayout(
                                             tileWidth = slotWidth,
                                             showLabel = showLabels,
                                             detailsViewModel = detailsViewModel,
-                                            modifier = Modifier.width(slotWidth),
+                                            modifier = Modifier.weight(1f),
                                         )
                                     }
                                     repeat(cols - rowTiles.size) {
-                                        Spacer(Modifier.width(slotWidth))
+                                        Spacer(Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -804,7 +833,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth().heightIn(min = rowHeight),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(gap),
                                     ) {
                                         rowTiles.forEach { tile ->
                                             ZeroOneControlCenterTile(
@@ -814,11 +843,11 @@ fun ContentScope.ZeroOneControlCenterLayout(
                                                 tileWidth = slotWidth,
                                                 showLabel = showLabels,
                                                 detailsViewModel = detailsViewModel,
-                                                modifier = Modifier.width(slotWidth),
+                                                modifier = Modifier.weight(1f),
                                             )
                                         }
                                         repeat(cols - rowTiles.size) {
-                                            Spacer(Modifier.width(slotWidth))
+                                            Spacer(Modifier.weight(1f))
                                         }
                                     }
                                 }
@@ -1240,17 +1269,19 @@ private fun ZeroOneLiveMediaCardPage(
     val artBitmap = remember(card.background) {
         (card.background as? SysUiIcon.Loaded)?.asImageBitmap()
     }
-    val hasArt = artBitmap != null
+    val showsBackdropArt = !spec.hideMediaArtwork && !spec.useThumbnailMediaCard && artBitmap != null
+    val showsSchemeTint = !spec.hideMediaArtwork && !spec.useThumbnailMediaCard && card.colorScheme != null
+    val hasDarkBackdrop = showsBackdropArt || showsSchemeTint
     val schemeBg = card.colorScheme?.background ?: Color(0xFF14161D)
     val playBtnColor =
-        if (hasArt) Color.White.copy(alpha = 0.94f)
-        else (card.colorScheme?.primary ?: spec.mediaAccentTint)
+        if (hasDarkBackdrop) Color.White.copy(alpha = 0.94f)
+        else spec.mediaAccentTint
     val playIconTint =
-        if (hasArt) Color(0xFF101216)
-        else (card.colorScheme?.onPrimary ?: Color(0xFF101216))
-    val primaryInk = if (hasArt) Color.White else spec.mediaContentPrimary
-    val secondaryInk = if (hasArt) Color.White.copy(alpha = 0.80f) else spec.mediaContentSecondary
-    val badgeBg = if (hasArt) Color.Black.copy(alpha = 0.48f) else spec.mediaContentPrimary.copy(alpha = 0.14f)
+        if (hasDarkBackdrop) Color(0xFF101216)
+        else contrastInkFor(playBtnColor)
+    val primaryInk = if (hasDarkBackdrop) Color.White else spec.mediaContentPrimary
+    val secondaryInk = if (hasDarkBackdrop) Color.White.copy(alpha = 0.80f) else spec.mediaContentSecondary
+    val badgeBg = if (hasDarkBackdrop) Color.Black.copy(alpha = 0.48f) else spec.mediaContentPrimary.copy(alpha = 0.14f)
 
     val isPlaying = card.playPauseAction?.state == MediaSessionState.Playing
     val playCorner by animateDpAsState(
@@ -1317,7 +1348,7 @@ private fun ZeroOneLiveMediaCardPage(
                                 )
                     )
                 }
-            } else if (!spec.useThumbnailMediaCard && card.colorScheme != null) {
+            } else if (!spec.hideMediaArtwork && !spec.useThumbnailMediaCard && card.colorScheme != null) {
                 Box(
                     modifier =
                         Modifier.fillMaxSize()
@@ -1346,7 +1377,7 @@ private fun ZeroOneLiveMediaCardPage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (spec.useThumbnailMediaCard && artBitmap != null) {
+                        if (!spec.hideMediaArtwork && spec.useThumbnailMediaCard && artBitmap != null) {
                             Image(
                                 bitmap = artBitmap,
                                 contentDescription = null,
@@ -1645,12 +1676,12 @@ private fun ZeroOneLegacyOrIdleMediaCard(
         }.getOrNull()
     }
 
-    val hasArt = artBitmap != null
-    val primaryInk = if (hasArt) Color.White else spec.mediaContentPrimary
-    val secondaryInk = if (hasArt) Color.White.copy(alpha = 0.80f) else spec.mediaContentSecondary
-    val badgeBg = if (hasArt) Color.Black.copy(alpha = 0.48f) else spec.mediaContentPrimary.copy(alpha = 0.14f)
-    val playBtnColor = if (hasArt) Color.White.copy(alpha = 0.94f) else spec.mediaAccentTint
-    val playIconTint = Color(0xFF101216)
+    val showsBackdropArt = !spec.hideMediaArtwork && !spec.useThumbnailMediaCard && artBitmap != null
+    val primaryInk = if (showsBackdropArt) Color.White else spec.mediaContentPrimary
+    val secondaryInk = if (showsBackdropArt) Color.White.copy(alpha = 0.80f) else spec.mediaContentSecondary
+    val badgeBg = if (showsBackdropArt) Color.Black.copy(alpha = 0.48f) else spec.mediaContentPrimary.copy(alpha = 0.14f)
+    val playBtnColor = if (showsBackdropArt) Color.White.copy(alpha = 0.94f) else spec.mediaAccentTint
+    val playIconTint = if (showsBackdropArt) Color(0xFF101216) else contrastInkFor(playBtnColor)
     val playCorner by animateDpAsState(
         targetValue = if (isPlaying) 14.dp else 21.dp,
         animationSpec = tween(200),
@@ -1660,7 +1691,7 @@ private fun ZeroOneLegacyOrIdleMediaCard(
     Box(
         modifier =
             modifier
-                .background(if (hasArt) Color(0xFF12141B) else spec.mediaCardBg.copy(alpha = 1f))
+                .thenIf(showsBackdropArt) { Modifier.background(Color(0xFF12141B)) }
                 .clickable {
                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 runCatching {
@@ -1703,23 +1734,39 @@ private fun ZeroOneLegacyOrIdleMediaCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier.size(28.dp).clip(CircleShape).background(badgeBg),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (appIconBitmap != null) {
-                        Image(
-                            bitmap = appIconBitmap,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp).clip(CircleShape),
-                        )
-                    } else {
-                        Icon(
-                            painter = safePainterResource(R.drawable.ic_music_note),
-                            contentDescription = null,
-                            tint = primaryInk,
-                            modifier = Modifier.size(15.dp),
-                        )
+                if (!spec.hideMediaArtwork && spec.useThumbnailMediaCard && artBitmap != null) {
+                    Image(
+                        bitmap = remember(artBitmap) { artBitmap.asImageBitmap() },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)),
+                    )
+                } else {
+                    Box(
+                        modifier =
+                            Modifier.size(if (spec.useThumbnailMediaCard && !spec.hideMediaArtwork) 42.dp else 28.dp)
+                                .clip(
+                                    if (spec.useThumbnailMediaCard && !spec.hideMediaArtwork)
+                                        RoundedCornerShape(11.dp)
+                                    else CircleShape
+                                )
+                                .background(badgeBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (appIconBitmap != null) {
+                            Image(
+                                bitmap = appIconBitmap,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp).clip(CircleShape),
+                            )
+                        } else {
+                            Icon(
+                                painter = safePainterResource(R.drawable.ic_music_note),
+                                contentDescription = null,
+                                tint = primaryInk,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
                     }
                 }
 
@@ -2206,11 +2253,12 @@ private fun ZeroOneControlCenterTile(
 
     val resolvedShape =
         if (spec.tileActiveCorner != null && spec.tileInactiveCorner != null) {
+            val maxCorner = tileSize / 2f
             val animatedCorner by
                 animateDpAsState(
                     targetValue =
-                        if (isActive) spec.tileActiveCorner
-                        else spec.tileInactiveCorner.coerceAtMost(tileSize / 2f),
+                        if (isActive) spec.tileActiveCorner.coerceAtMost(maxCorner)
+                        else spec.tileInactiveCorner.coerceAtMost(maxCorner),
                     animationSpec = spring(dampingRatio = 0.66f, stiffness = 420f),
                     label = "CcTileCornerMorph",
                 )
@@ -2875,9 +2923,9 @@ private fun ZeroOneHyperOsSmartHubStrip(
     }
 
     val stripShape = RoundedCornerShape(spec.heroPillCorner)
-    val bubbleBg = Color.White.copy(alpha = 0.13f)
-    val bubbleActiveBg = Color(0xFFF5F6FA)
-    val hyperBlue = Color(0xFF3482FF)
+    val bubbleBg = spec.mediaContentPrimary.copy(alpha = 0.13f)
+    val bubbleActiveBg = spec.tileActiveBg
+    val hyperBlue = spec.tileActiveIcon
 
     val openControls: (com.android.systemui.animation.Expandable?) -> Unit = { exp ->
         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -2926,7 +2974,13 @@ private fun ZeroOneHyperOsSmartHubStrip(
                 .height(70.dp)
                 .dualShadeControlGesture()
                 .clip(stripShape)
-                .background(spec.mediaCardBg, stripShape)
+                .then(
+                    if (spec.mediaCardBrush != null) Modifier.background(spec.mediaCardBrush, stripShape)
+                    else Modifier.background(spec.mediaCardBg, stripShape)
+                )
+                .thenIf(spec.mediaCardBorder != null) {
+                    Modifier.border(spec.mediaCardBorder!!.width, spec.mediaCardBorder.brush, stripShape)
+                }
                 .clickable {
                     view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                     onMediaOutputClick()
@@ -2939,7 +2993,7 @@ private fun ZeroOneHyperOsSmartHubStrip(
             text = "ZeroOne Smart Hub",
             style =
                 TextStyle(
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = spec.mediaContentPrimary.copy(alpha = 0.92f),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.1.sp,
@@ -2976,7 +3030,7 @@ private fun ZeroOneHyperOsSmartHubStrip(
                             else R.drawable.ic_headset
                         ),
                     contentDescription = null,
-                    tint = if (btAudioConnected) hyperBlue else Color.White.copy(alpha = 0.88f),
+                    tint = if (btAudioConnected) hyperBlue else spec.mediaContentPrimary.copy(alpha = 0.88f),
                     modifier = Modifier.size(15.dp),
                 )
             }
@@ -3000,7 +3054,7 @@ private fun ZeroOneHyperOsSmartHubStrip(
                     Icon(
                         painter = safePainterResource(R.drawable.controls_icon),
                         contentDescription = "Device controls",
-                        tint = Color.White.copy(alpha = 0.85f),
+                        tint = spec.mediaContentPrimary.copy(alpha = 0.85f),
                         modifier = Modifier.size(13.dp),
                     )
                 }
@@ -3025,7 +3079,7 @@ private fun ZeroOneHyperOsSmartHubStrip(
                     Icon(
                         painter = safePainterResource(R.drawable.ic_device_tv),
                         contentDescription = "Cast",
-                        tint = Color.White.copy(alpha = 0.82f),
+                        tint = spec.mediaContentPrimary.copy(alpha = 0.82f),
                         modifier = Modifier.size(13.dp),
                     )
                 }
@@ -3185,7 +3239,7 @@ private fun ZeroOneSecondaryWidePill(
     val isActive = uiState.visualState == STATE_ACTIVE
     val isDualTarget = uiState.handlesToggleClick
     val isClickable = uiState.handlesMainClick
-    val shape = RoundedCornerShape(height / 2)
+    val shape = RoundedCornerShape(spec.heroPillCorner.coerceAtMost(height / 2))
     val interactionSource = remember { MutableInteractionSource() }
 
     val activeSemantic =
@@ -3201,6 +3255,13 @@ private fun ZeroOneSecondaryWidePill(
             spec.tileInactiveBg
         }
     val animatedBg by animateColorAsState(targetBg, tween(180), label = "SecWideBg")
+    val bgBrush =
+        when {
+            spec.isNothingLayout -> null
+            isActive -> spec.tileActiveBrush
+            else -> spec.tileInactiveBrush
+        }
+    val borderSpec = if (isActive) spec.tileActiveBorder else spec.tileInactiveBorder
     val iconColor by
         animateColorAsState(
             if (isActive) {
@@ -3213,7 +3274,7 @@ private fun ZeroOneSecondaryWidePill(
         )
     val textColor =
         if (isActive) {
-            Color(0xFF141517)
+            if (spec.isNothingLayout) Color(0xFF141517) else contrastInkFor(targetBg)
         } else {
             spec.tileLabelColor
         }
@@ -3228,9 +3289,12 @@ private fun ZeroOneSecondaryWidePill(
                 .dualShadePress(interactionSource)
                 .dualShadeControlGesture()
                 .clip(shape)
-                .background(animatedBg, shape)
-                .thenIf(!isActive && spec.tileInactiveBorder != null) {
-                    Modifier.border(spec.tileInactiveBorder!!.width, spec.tileInactiveBorder.brush, shape)
+                .then(
+                    if (bgBrush != null) Modifier.background(bgBrush, shape)
+                    else Modifier.background(animatedBg, shape)
+                )
+                .thenIf(borderSpec != null) {
+                    Modifier.border(borderSpec!!.width, borderSpec.brush, shape)
                 },
         useModifierBasedImplementation = true,
     ) { exp ->
@@ -3536,10 +3600,9 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
                     }
                 } else {
                     val pageTiles = extraPages.getOrElse(pageIndex - 1) { emptyList() }
-                    val extraGap = if (extraCols >= 5) 8.dp else 12.dp
-                    val extraCircleSize =
-                        ((maxWidth - (extraGap * (extraCols - 1))) / extraCols)
-                            .coerceIn(44.dp, circleSize)
+                    val extraMetrics = resolveCcTileSlotMetrics(maxWidth, extraCols, spec, showLabels = false)
+                    val extraSlotHeight = extraMetrics.slotHeight.coerceAtMost(circleSize)
+                    val extraSlotWidth = extraMetrics.slotWidth
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -3547,21 +3610,22 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
                         pageTiles.chunked(extraCols).forEach { rowTiles ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().height(circleSize),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(extraMetrics.gap),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 rowTiles.forEach { tile ->
                                     ZeroOneControlCenterTile(
                                         tile = tile,
                                         spec = spec,
-                                        tileSize = extraCircleSize,
+                                        tileSize = extraSlotHeight,
+                                        tileWidth = extraSlotWidth,
                                         showLabel = false,
                                         detailsViewModel = detailsViewModel,
-                                        modifier = Modifier.width(extraCircleSize),
+                                        modifier = Modifier.weight(1f),
                                     )
                                 }
                                 repeat((extraCols - rowTiles.size).coerceAtLeast(0)) {
-                                    Spacer(Modifier.width(extraCircleSize))
+                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -3706,7 +3770,7 @@ private fun ZeroOneNothingDeviceWidgetCard(
     val context = LocalContext.current
     val resources = LocalResources.current
     val view = LocalView.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(spec.mediaCorner)
     val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
 
     val btUiState =
@@ -3759,7 +3823,10 @@ private fun ZeroOneNothingDeviceWidgetCard(
             modifier
                 .dualShadeControlGesture()
                 .clip(shape)
-                .background(cardBg, shape),
+                .background(cardBg, shape)
+                .thenIf(spec.mediaCardBorder != null) {
+                    Modifier.border(spec.mediaCardBorder!!.width, spec.mediaCardBorder.brush, shape)
+                },
         useModifierBasedImplementation = true,
     ) { exp ->
         Box(

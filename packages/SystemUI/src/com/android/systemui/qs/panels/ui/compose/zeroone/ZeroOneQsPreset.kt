@@ -1206,7 +1206,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             // ZeroOne Glass: Frosted dark-charcoal / porcelain glass surfaces with crisp specular
             // rims, luminous lavender-Monet active hero pills & squircles, and a unified horizontal
             // frosted glass slider deck (Brightness + Auto + Volume).
-            val glassCard = if (isDark) Color(0x661C222B) else Color(0xCCF4F7FC)
+            val glassCard = if (isDark) Color(0x78252C3A) else Color(0xCCF4F7FC)
             val glassDeckTrack = if (isDark) Color(0x70565978) else Color(0x528A8CB5)
             val glassRim = ZeroOneBorderSpec(
                 width = 0.85.dp,
@@ -1540,7 +1540,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
     return applyZeroOneCcCustomizations(base)
 }
 
-private fun contrastInkFor(bg: Color): Color {
+internal fun contrastInkFor(bg: Color): Color {
     val luma = 0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue
     return if (luma > 0.56f) Color(0xFF12141A) else Color(0xFFF6F8FC)
 }
@@ -1622,7 +1622,7 @@ private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcSty
     // 4. Glass translucency scale (40%..100%)
     if (opacityPct < 100) {
         val factor = opacityPct / 100f
-        fun Color.scaleAlpha(): Color = copy(alpha = (alpha * factor).coerceIn(0.08f, 1f))
+        fun Color.scaleAlpha(): Color = copy(alpha = (alpha * factor).coerceIn(0.18f, 1f))
         spec = spec.copy(
             heroInactiveBg = spec.heroInactiveBg.scaleAlpha(),
             heroInactiveBrush = null,
@@ -1659,6 +1659,7 @@ private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcSty
             heroActiveBg = resolvedActive,
             heroActiveBrush = null,
             heroActiveBorder = lightModeGuardRim,
+            heroIconDiscActiveBg = ink.copy(alpha = 0.14f),
             heroIconActiveTint = ink,
             heroTitleActive = ink,
             heroSubtitleActive = ink.copy(alpha = 0.78f),
@@ -1682,7 +1683,7 @@ private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcSty
     }
     if (resolvedInactive != null) {
         val scaled = if (opacityPct < 100) {
-            resolvedInactive.copy(alpha = (resolvedInactive.alpha * (opacityPct / 100f)).coerceIn(0.12f, 1f))
+            resolvedInactive.copy(alpha = (resolvedInactive.alpha * (opacityPct / 100f)).coerceIn(0.18f, 1f))
         } else {
             resolvedInactive
         }
@@ -1693,6 +1694,7 @@ private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcSty
             tileInactiveIcon = ink,
             heroInactiveBg = scaled,
             heroInactiveBrush = null,
+            heroIconDiscInactiveBg = ink.copy(alpha = 0.12f),
             heroIconInactiveTint = ink,
             heroTitleInactive = ink,
             heroSubtitleInactive = ink.copy(alpha = 0.72f),
@@ -1716,15 +1718,37 @@ private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcSty
 
     // 8. Custom tile & card rim/border style (1=None, 2=Thin Glass, 3=Accent Glow)
     when (rimStyle) {
-        1 -> spec = spec.copy(
-            heroActiveBorder = null,
-            heroInactiveBorder = null,
-            mediaCardBorder = null,
-            sliderBorder = null,
-            tileActiveBorder = null,
-            tileInactiveBorder = null,
-            footerPillBorder = null,
-        )
+        1 -> {
+            // When rims are removed on dark smoked-glass presets, ensure inactive surfaces stay
+            // clearly legible over the dark blur scrim instead of blending into the background.
+            fun Color.needsRimlessLift(): Boolean {
+                if (!isDark || alpha >= 0.72f) return false
+                val luma = 0.299f * red + 0.587f * green + 0.114f * blue
+                return luma < 0.24f
+            }
+            fun Color.ensureRimlessDarkContrast(): Color =
+                if (needsRimlessLift()) {
+                    lerp(this, Color(0xFF2B3242), 0.30f).copy(alpha = alpha.coerceAtLeast(0.56f))
+                } else {
+                    this
+                }
+            spec = spec.copy(
+                heroInactiveBg = spec.heroInactiveBg.ensureRimlessDarkContrast(),
+                heroInactiveBrush = if (spec.heroInactiveBg.needsRimlessLift()) null else spec.heroInactiveBrush,
+                mediaCardBg = spec.mediaCardBg.ensureRimlessDarkContrast(),
+                mediaCardBrush = if (spec.mediaCardBg.needsRimlessLift()) null else spec.mediaCardBrush,
+                tileInactiveBg = spec.tileInactiveBg.ensureRimlessDarkContrast(),
+                tileInactiveBrush = if (spec.tileInactiveBg.needsRimlessLift()) null else spec.tileInactiveBrush,
+                footerPillBg = spec.footerPillBg.ensureRimlessDarkContrast(),
+                heroActiveBorder = null,
+                heroInactiveBorder = null,
+                mediaCardBorder = null,
+                sliderBorder = null,
+                tileActiveBorder = null,
+                tileInactiveBorder = null,
+                footerPillBorder = null,
+            )
+        }
         2 -> {
             val glassRim = ZeroOneBorderSpec(
                 width = 0.85.dp,

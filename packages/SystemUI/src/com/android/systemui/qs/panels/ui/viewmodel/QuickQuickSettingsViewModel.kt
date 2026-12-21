@@ -105,9 +105,49 @@ constructor(
     }
 
     val tileViewModels by derivedStateOf {
-        currentTiles
-            .map { SizedTileImpl(TileViewModel(it.tile, it.spec, it.expandable), it.spec.width()) }
-            .let { splitInRowsSequence(it, columns).take(rows).toList().flatten() }
+        val cols = columns.coerceAtLeast(1)
+        val sized =
+            currentTiles.map {
+                SizedTileImpl(
+                    TileViewModel(it.tile, it.spec, it.expandable),
+                    it.spec.width().coerceAtMost(cols),
+                )
+            }
+        packQqsRows(sized, cols, rows)
+    }
+
+    /**
+     * Packs QQS tiles into at most [maxRows] rows of width [cols].
+     *
+     * For even column counts (4, 6) this matches [splitInRowsSequence] identically. For odd column
+     * counts (3, 5) where adjacent 2-span tiles would otherwise leave an orphan empty gap at the
+     * end of a row (or cap QQS at 2 tiles on 3 columns), it backfills remaining slots with the
+     * earliest fitting 1-span tile so every QQS row stays balanced and full.
+     */
+    private fun packQqsRows(
+        tiles: List<SizedTileImpl<TileViewModel>>,
+        cols: Int,
+        maxRows: Int,
+    ): List<SizedTileImpl<TileViewModel>> {
+        if (tiles.isEmpty() || maxRows <= 0) return emptyList()
+        if (cols % 2 == 0) {
+            return splitInRowsSequence(tiles, cols).take(maxRows).toList().flatten()
+        }
+        val remaining = tiles.toMutableList()
+        val result = mutableListOf<SizedTileImpl<TileViewModel>>()
+        var builtRows = 0
+        while (builtRows < maxRows && remaining.isNotEmpty()) {
+            var space = cols
+            while (space > 0 && remaining.isNotEmpty()) {
+                val idx = remaining.indexOfFirst { it.width <= space }
+                if (idx < 0) break
+                val picked = remaining.removeAt(idx)
+                result.add(picked)
+                space -= picked.width
+            }
+            builtRows++
+        }
+        return result
     }
 
     override suspend fun onActivated() {

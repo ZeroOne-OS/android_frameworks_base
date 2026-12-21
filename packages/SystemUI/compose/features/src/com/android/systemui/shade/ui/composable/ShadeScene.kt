@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.LowestZIndexContentPicker
@@ -111,6 +112,9 @@ import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.QqsShadeComponentsLayout
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileDetails
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQuickControlCenterLayout
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.model.QsShadeComponent
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.SplitShadeQuickSettings
@@ -420,12 +424,29 @@ private fun ContentScope.SingleShade(
                                     rememberViewModel(traceName = "shade_scene_qqs") {
                                         viewModel.quickQuickSettingsViewModel.create()
                                     }
+                                val zeroOnePreset = rememberZeroOneQsPreset()
                                 if (viewModel.isQsEnabled) {
-                                    QuickQuickSettings(
-                                        qqsViewModel,
-                                        listening = { listening },
-                                        modifier = Modifier.sysuiResTag("quick_qs_panel"),
-                                    )
+                                    if (zeroOnePreset != ZeroOneQsPreset.DEFAULT && !mediaInRow) {
+                                        val squishiness by
+                                            qqsViewModel.squishinessViewModel.squishiness
+                                                .collectAsStateWithLifecycle()
+                                        ZeroOneQuickControlCenterLayout(
+                                            preset = zeroOnePreset,
+                                            tiles = qqsViewModel.allTileViewModels,
+                                            detailsViewModel = null,
+                                            listening = { listening },
+                                            squishiness = { squishiness },
+                                            modifier =
+                                                Modifier.fillMaxWidth()
+                                                    .sysuiResTag("quick_qs_panel"),
+                                        )
+                                    } else {
+                                        QuickQuickSettings(
+                                            qqsViewModel,
+                                            listening = { listening },
+                                            modifier = Modifier.sysuiResTag("quick_qs_panel"),
+                                        )
+                                    }
                                 }
                             }
                         },
