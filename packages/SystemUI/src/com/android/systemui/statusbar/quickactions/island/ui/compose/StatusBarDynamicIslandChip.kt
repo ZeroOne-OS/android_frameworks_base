@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -153,6 +154,7 @@ fun StatusBarDynamicIslandChip(
     val islandWidth =
         islandWidthFor(
             popupContent = viewModel.popupContent,
+            chipText = viewModel.chipText,
             configuredWidth = rememberDynamicIslandWidth(),
             cutoutSpec = cutoutSpec,
             pageCount = pageCount,
@@ -257,11 +259,21 @@ fun StatusBarDynamicIslandChip(
             }
             ?.let { text ->
                 UprightContent {
+                    val textStyle =
+                        if (isCallChip) {
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                            )
+                        } else {
+                            MaterialTheme.typography.labelLarge
+                        }
                     Text(
                         text = text,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = textStyle,
                         color = chipContentColor,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = maxTextWidth),
                     )
@@ -436,9 +448,14 @@ private fun UtilityStatusIslandChip(
             UprightContent {
                 Text(
                     text = utilityText,
-                    style = MaterialTheme.typography.labelLarge,
+                    style =
+                        MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
                     color = contentTint,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -662,12 +679,12 @@ private val PageDotSize = 4.dp
 private val PageDotActiveWidth = 10.dp
 private val PageDotSpacing = 3.dp
 private val PageDotsTapPadding = 4.dp
-internal val CallExtraHeight = 10.dp
-internal val CallMinWidth = 124.dp
+internal val CallExtraHeight = 2.dp
+internal val CallMinWidth = 146.dp
 private val MinDynamicIslandWidth = 72.dp
-private val MaxDynamicIslandWidth = 180.dp
+private val MaxDynamicIslandWidth = 196.dp
 private val UtilitySideChromeWidth = 30.dp
-private val UtilityTextMinWidth = 38.dp
+private val UtilityTextMinWidth = 44.dp
 private val DynamicIslandEmbeddedGapFallbackWidth = 34.dp
 private val DynamicIslandEmbeddedGapMinWidth = 28.dp
 private val DynamicIslandEmbeddedGapMaxWidth = 76.dp
@@ -828,6 +845,7 @@ private fun PopupContentModel.isUtilityStatusContent(): Boolean {
  */
 private fun islandWidthFor(
     popupContent: PopupContentModel,
+    chipText: String?,
     configuredWidth: Dp,
     cutoutSpec: DynamicIslandCutoutSpec,
     pageCount: Int,
@@ -835,7 +853,19 @@ private fun islandWidthFor(
     val compactFloor = cutoutSpec.embeddedGapWidth + 52.dp
     return when {
         popupContent is PopupContentModel.Media -> maxOf(configuredWidth, compactFloor)
-        popupContent is PopupContentModel.OngoingCall -> maxOf(configuredWidth, CallMinWidth)
+        popupContent is PopupContentModel.OngoingCall -> {
+            // CameraSplitRow keeps both sides symmetric around the punch hole, so size each side
+            // generously enough for MM:SS / H:MM:SS tabular call timers (+ optional page dots)
+            // without ever ellipsizing to "34:...".
+            val timerTextMinSide = if ((chipText?.length ?: 0) > 5) 54.dp else 44.dp
+            val dotsAllowance =
+                if (pageCount > 1) pageDotsWidth(pageCount) + CameraSplitSpacing else 0.dp
+            val callSideNeeded = timerTextMinSide + dotsAllowance
+            val callFloor =
+                ((callSideNeeded * 2) + cutoutSpec.embeddedGapWidth + 22.dp)
+                    .coerceIn(CallMinWidth, MaxDynamicIslandWidth)
+            maxOf(configuredWidth, callFloor)
+        }
         popupContent.isUtilityStatusContent() -> {
             val utilityFloor =
                 UtilitySideChromeWidth +
