@@ -779,8 +779,18 @@ public class MediaFocusControl implements PlayerFocusEnforcer {
                 abandonSource = fr.toAudioFocusInfo();
             }
             if (signal) {
-                // notify the new top of the stack it gained focus
-                notifyTopOfAudioFocusStack();
+                if (shouldSuppressMediaAutoResumeLocked(fr)) {
+                    // A media/video app (e.g. TikTok/Reels) requested non-ducking TRANSIENT focus
+                    // and is now abandoning it as the user switches away (e.g. to Spotify).
+                    // Convert the buried media player's transient loss into permanent LOSS so it
+                    // does NOT unexpectedly resume playing in the background.
+                    FocusRequester buried = mFocusStack.pop();
+                    buried.handleFocusLoss(AudioManager.AUDIOFOCUS_LOSS, fr, false /*forceDuck*/);
+                    buried.release();
+                } else {
+                    // notify the new top of the stack it gained focus
+                    notifyTopOfAudioFocusStack();
+                }
             }
         } else {
             // focus is abandoned by a client that's not at the top of the stack,
@@ -833,6 +843,7 @@ public class MediaFocusControl implements PlayerFocusEnforcer {
         // is the owner of the audio focus part of the client to remove?
         boolean isTopOfStackForClientToRemove = !mFocusStack.isEmpty() &&
                 mFocusStack.peek().hasSameBinder(cb);
+        FocusRequester topDeadFr = isTopOfStackForClientToRemove ? mFocusStack.peek() : null;
         // (using an iterator on the stack so we can safely remove an entry after having
         //  evaluated it, traversal order doesn't matter here)
         Iterator<FocusRequester> stackIterator = mFocusStack.iterator();
@@ -849,10 +860,49 @@ public class MediaFocusControl implements PlayerFocusEnforcer {
             }
         }
         if (isTopOfStackForClientToRemove) {
-            // we removed an entry at the top of the stack:
-            //  notify the new top of the stack it gained focus.
-            notifyTopOfAudioFocusStack();
+            if (topDeadFr != null && shouldSuppressMediaAutoResumeLocked(topDeadFr)) {
+                FocusRequester buried = mFocusStack.pop();
+                buried.handleFocusLoss(AudioManager.AUDIOFOCUS_LOSS, topDeadFr, false /*forceDuck*/);
+                buried.release();
+            } else {
+                // we removed an entry at the top of the stack:
+                //  notify the new top of the stack it gained focus.
+                notifyTopOfAudioFocusStack();
+            }
         }
+    }
+
+    /**
+     * Prevents cross-app media resurrection when a media/video app (such as TikTok, Reels, or
+     * Shorts) acquires non-ducking {@link AudioManager#AUDIOFOCUS_GAIN_TRANSIENT} instead of
+     * permanent {@link AudioManager#AUDIOFOCUS_GAIN} and later abandons focus upon switching to
+     * another app (such as Spotify). Genuine transient interruptions (calls, navigation guidance,
+     * voice assistant, alarms, notifications, and ducking) still resume music normally.
+     */
+    @GuardedBy("mAudioFocusLock")
+    private boolean shouldSuppressMediaAutoResumeLocked(@NonNull FocusRequester abandoned) {
+        if (mFocusStack.empty()) {
+            return false;
+        }
+        final int gain = abandoned.getGainRequest();
+        if (gain != AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                && gain != AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE) {
+            return false;
+        }
+        final int abandonedUsage = abandoned.getAudioAttributes().getUsage();
+        if (abandonedUsage != AudioAttributes.USAGE_MEDIA
+                && abandonedUsage != AudioAttributes.USAGE_GAME
+                && abandonedUsage != AudioAttributes.USAGE_UNKNOWN) {
+            return false;
+        }
+        final FocusRequester nextTop = mFocusStack.peek();
+        if (nextTop == null) {
+            return false;
+        }
+        if (nextTop.getAudioAttributes().getUsage() != AudioAttributes.USAGE_MEDIA) {
+            return false;
+        }
+        return !abandoned.getPackageName().equals(nextTop.getPackageName());
     }
 
     /**

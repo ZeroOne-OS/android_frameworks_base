@@ -6,6 +6,7 @@
 package com.android.systemui.statusbar.quickactions.island.ui.viewmodel
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
@@ -93,15 +94,43 @@ internal constructor(
     )
 
     private var isDynamicIslandEnabled by mutableStateOf(readDynamicIslandEnabled())
+    private var isZeroEngineGameActive by mutableStateOf(readZeroEngineGameActive())
+    private val gameCategoryCache = mutableMapOf<String, Boolean>()
     private val dynamicIslandObserver =
         object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 isDynamicIslandEnabled = readDynamicIslandEnabled()
+                isZeroEngineGameActive = readZeroEngineGameActive()
                 if (!isDynamicIslandEnabled) {
+                    currentShownPopupChipId = null
+                } else if (isInGame() && currentShownPopupChipId != PopupChipId.OngoingCall) {
                     currentShownPopupChipId = null
                 }
             }
         }
+
+    private fun readZeroEngineGameActive(): Boolean =
+        runCatching {
+            Settings.Secure.getIntForUser(
+                context.contentResolver,
+                "ax_gaming_mode_active",
+                0,
+                UserHandle.USER_CURRENT,
+            ) == 1
+        }.getOrDefault(false)
+
+    private fun isForegroundGamePackage(pkg: String?): Boolean {
+        if (pkg.isNullOrEmpty()) return false
+        return gameCategoryCache.getOrPut(pkg) {
+            runCatching {
+                val ai = context.packageManager.getApplicationInfo(pkg, 0)
+                ai.category == ApplicationInfo.CATEGORY_GAME
+            }.getOrDefault(false)
+        }
+    }
+
+    private fun isInGame(): Boolean =
+        isZeroEngineGameActive || isForegroundGamePackage(foregroundPackage)
 
     /** The ID of the current chip that is showing its popup, or `null` if no chip is shown. */
     private var currentShownPopupChipId by mutableStateOf<PopupChipId?>(null)
@@ -140,6 +169,10 @@ internal constructor(
                 .getOrNull()
         if (top == foregroundPackage) return
         foregroundPackage = top
+        // Opening a game (ZeroEngine list or CATEGORY_GAME) hides non-call popups immediately.
+        if (isInGame() && currentShownPopupChipId != PopupChipId.OngoingCall) {
+            currentShownPopupChipId = null
+        }
         // Opening the player a media chip belongs to puts that popup away. Other chips stay.
         if (
             top != null &&
@@ -172,6 +205,7 @@ internal constructor(
             return@derivedStateOf emptyList()
         }
 
+        val inGame = !onLockscreen && isInGame()
         val bundle = incomingPopupChipBundle
         listOfNotNull(
                 bundle.media,
@@ -184,6 +218,11 @@ internal constructor(
             )
             .filterIsInstance<PopupChipModel.Shown>()
             .plus(promotedOngoingChips)
+            .filterNot { chip ->
+                inGame &&
+                    chip.chipId != PopupChipId.OngoingCall &&
+                    chip.chipId != PopupChipId.Alarm
+            }
             .filterNot { it.isOwnedByForegroundApp() }
             .filterNot { chip ->
                 chip.chipId in hiddenChips && hiddenChips[chip.chipId] == chip.hideKey()
@@ -217,6 +256,12 @@ internal constructor(
         coroutineScope {
             context.contentResolver.registerContentObserver(
                 Settings.System.getUriFor(Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND),
+                false,
+                dynamicIslandObserver,
+                UserHandle.USER_ALL,
+            )
+            context.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor("ax_gaming_mode_active"),
                 false,
                 dynamicIslandObserver,
                 UserHandle.USER_ALL,

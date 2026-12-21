@@ -340,6 +340,15 @@ constructor(
         )
 
         applicationScope.launch {
+            settings.isGamingModeActive.collect { inGame ->
+                if (inGame && !_isOnKeyguard.value) {
+                    dismissNotificationAlertIfNonCall()
+                }
+                updateChipVisibility()
+            }
+        }
+
+        applicationScope.launch {
             combine(
                 repository.events,
                 settings.disabledEventTypes,
@@ -351,6 +360,7 @@ constructor(
                 settings.isDynamicIslandOngoingActive,
                 settings.isDynamicIslandCallsActive,
                 settings.keyguardBatteryChipMode,
+                settings.isGamingModeActive,
             ) { args ->
                 @Suppress("UNCHECKED_CAST")
                 val raw = args[0] as List<IslandEvent>
@@ -362,9 +372,12 @@ constructor(
                 val isDynamicIslandOngoingActive = args[7] as Boolean
                 val isDynamicIslandCallsActive = args[8] as Boolean
                 val batteryChipMode = args[9] as Int
+                val inGame = !kg && (args[10] as Boolean)
 
                 val filteredRaw = raw.filter { event ->
-                    if (event is IslandEvent.Media) {
+                    if (inGame && event !is IslandEvent.Call && event !is IslandEvent.Alarm) {
+                        false
+                    } else if (event is IslandEvent.Media) {
                         settings.isEventEnabled(event) || (kg && (lockscreenMediaEnabled || lockscreenMediaLyricsEnabled))
                     } else if (event is IslandEvent.PromotedOngoing) {
                         settings.isEventEnabled(event) &&
@@ -800,7 +813,9 @@ constructor(
     private fun updateChipVisibility() {
         val current = _uiState.value
         val isLockscreenMediaActive = _isOnKeyguard.value && (settings.isLockscreenMediaEnabled.value || settings.isLockscreenMediaLyricsEnabled.value) && current.events.any { it is IslandEvent.Media }
-        val shouldHide = panelBlocking || (statusBlocking && !isLockscreenMediaActive)
+        val inGameHide = !(_isOnKeyguard.value) && settings.isGamingModeActive.value &&
+            current.events.none { it is IslandEvent.Call || it is IslandEvent.Alarm }
+        val shouldHide = panelBlocking || inGameHide || (statusBlocking && !isLockscreenMediaActive)
         if (shouldHide && current.islandState == IslandState.CHIP) {
             _uiState.value = current.copy(islandState = IslandState.HIDDEN)
         } else if (!shouldHide && current.events.isNotEmpty() && current.islandState == IslandState.HIDDEN && !current.manuallyHidden) {

@@ -42,6 +42,7 @@ class AxDynamicBarSettings @Inject constructor(
         const val KEY_ALERT_CORNER_RADIUS = "ax_dynamic_bar_alert_corner_dp"
         const val KEY_ALERT_SHOW_ACTIONS = "ax_dynamic_bar_alert_show_actions"
         const val KEY_ALERT_SHOW_APP_NAME = "ax_dynamic_bar_alert_show_app_name"
+        const val KEY_GAMING_MODE_ACTIVE = "ax_gaming_mode_active"
         const val DEFAULT_ALERT_TIMEOUT_MS = 4500L
         const val MIN_ALERT_TIMEOUT_MS = 2000L
         const val MAX_ALERT_TIMEOUT_MS = 10000L
@@ -49,6 +50,9 @@ class AxDynamicBarSettings @Inject constructor(
 
     private val _isEnabled = MutableStateFlow(false)
     @get:JvmName("getIsEnabled") val isEnabled: StateFlow<Boolean> = _isEnabled.asStateFlow()
+
+    private val _isGamingModeActive = MutableStateFlow(false)
+    val isGamingModeActive: StateFlow<Boolean> = _isGamingModeActive.asStateFlow()
 
     private val _isKeyguardEnabled = MutableStateFlow(true)
     val isKeyguardEnabled: StateFlow<Boolean> = _isKeyguardEnabled.asStateFlow()
@@ -225,6 +229,7 @@ class AxDynamicBarSettings @Inject constructor(
             KEY_ALERT_CORNER_RADIUS,
             KEY_ALERT_SHOW_ACTIONS,
             KEY_ALERT_SHOW_APP_NAME,
+            KEY_GAMING_MODE_ACTIVE,
         ).forEach { key ->
             secureSettings.registerContentObserverForUserSync(
                 key,
@@ -269,6 +274,8 @@ class AxDynamicBarSettings @Inject constructor(
     private fun refresh() {
         _isEnabled.value =
             secureSettings.getIntForUser(KEY_ENABLED, 0, UserHandle.USER_CURRENT) == 1
+        _isGamingModeActive.value =
+            secureSettings.getIntForUser(KEY_GAMING_MODE_ACTIVE, 0, UserHandle.USER_CURRENT) == 1
         _isKeyguardEnabled.value =
             secureSettings.getIntForUser(KEY_KEYGUARD_ENABLED, 1, UserHandle.USER_CURRENT) == 1
         _isLockscreenMediaEnabled.value =
