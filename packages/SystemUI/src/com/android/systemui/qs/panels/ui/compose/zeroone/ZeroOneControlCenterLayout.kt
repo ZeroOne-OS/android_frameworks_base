@@ -374,14 +374,14 @@ private fun ZeroOneQsPreset.sectionOrder(): List<ControlCenterSection> {
     return when (this) {
         ZeroOneQsPreset.OXYGEN_OS -> listOf(connectivity, controls, wideTiles, ringer, grid, devices)
         ZeroOneQsPreset.COLOR_OS -> listOf(connectivity, controls, ringer, wideTiles, grid, devices)
-        ZeroOneQsPreset.HYPER_OS -> listOf(connectivity, controls, devices, grid)
-        ZeroOneQsPreset.IOS_GLASS -> listOf(connectivity, controls, grid, ringer, wideTiles, devices)
+        ZeroOneQsPreset.HYPER_OS -> listOf(connectivity, controls, wideTiles, ringer, devices, grid)
+        ZeroOneQsPreset.IOS_GLASS -> listOf(connectivity, controls, wideTiles, ringer, devices, grid)
         ZeroOneQsPreset.ORIGIN_OS -> listOf(connectivity, wideTiles, controls, ringer, devices, grid)
-        ZeroOneQsPreset.ZEROONE_PRISM -> listOf(connectivity, controls, devices, grid, wideTiles, ringer)
-        ZeroOneQsPreset.M3_EXPRESSIVE -> listOf(connectivity, grid, controls, ringer, wideTiles, devices)
-        ZeroOneQsPreset.SOFT_DEPTH -> listOf(connectivity, ringer, controls, devices, wideTiles, grid)
-        ZeroOneQsPreset.ZEROONE_GLASS -> listOf(connectivity, controls, grid, ringer, wideTiles, devices)
-        ZeroOneQsPreset.LIQUID_ACRYLIC -> listOf(connectivity, controls, ringer, grid, wideTiles, devices)
+        ZeroOneQsPreset.ZEROONE_PRISM -> listOf(connectivity, controls, wideTiles, devices, ringer, grid)
+        ZeroOneQsPreset.M3_EXPRESSIVE -> listOf(connectivity, wideTiles, controls, ringer, devices, grid)
+        ZeroOneQsPreset.SOFT_DEPTH -> listOf(connectivity, ringer, controls, wideTiles, devices, grid)
+        ZeroOneQsPreset.ZEROONE_GLASS -> listOf(connectivity, controls, wideTiles, ringer, devices, grid)
+        ZeroOneQsPreset.LIQUID_ACRYLIC -> listOf(connectivity, controls, wideTiles, ringer, devices, grid)
         ZeroOneQsPreset.DEFAULT, ZeroOneQsPreset.NOTHING_OS -> ControlCenterSection.entries
     }
 }
@@ -464,19 +464,20 @@ fun ContentScope.ZeroOneControlCenterLayout(
         }
 
     val sections = remember(preset) { preset.sectionOrder() }
+    val gridColumns = rememberZeroOneCcGridColumns(spec.gridColumns)
+    val rowsPerPage = if (showLabels) spec.gridRowsWithLabels else spec.gridRowsIconOnly
+    val pageSize = (gridColumns * rowsPerPage).coerceAtLeast(4)
+    val pages =
+        remember(gridTiles, pageSize, spec.useVerticalTileGrid) {
+            if (spec.useVerticalTileGrid) listOf(gridTiles) else gridTiles.chunked(pageSize)
+        }
+    val pagerState = rememberPagerState(initialPage = 0) { pages.size.coerceAtLeast(1) }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         GridAnchor()
-
-        if (showInfoWidget) {
-            ZeroOneDateAlarmWidgetCard(
-                spec = spec,
-                listening = listening,
-                modifier = Modifier.fillMaxWidth().dualShadePart(rank = 0.6f, key = "zo_nothing_info_widget"),
-            )
-        }
 
         val connectivity: @Composable () -> Unit = {
             if (heroTiles.isNotEmpty()) {
@@ -705,14 +706,6 @@ fun ContentScope.ZeroOneControlCenterLayout(
         }
 
         val tiles: @Composable () -> Unit = {
-            val gridColumns = rememberZeroOneCcGridColumns(spec.gridColumns)
-            val rowsPerPage = if (showLabels) spec.gridRowsWithLabels else spec.gridRowsIconOnly
-            val pageSize = (gridColumns * rowsPerPage).coerceAtLeast(4)
-            val pages =
-                remember(gridTiles, pageSize, spec.useVerticalTileGrid) {
-                    if (spec.useVerticalTileGrid) listOf(gridTiles) else gridTiles.chunked(pageSize)
-                }
-            val pagerState = rememberPagerState(initialPage = 0) { pages.size.coerceAtLeast(1) }
             val dualShadeMotion = LocalDualShadeMotion.current
 
             if (gridTiles.isNotEmpty()) {
@@ -829,23 +822,6 @@ fun ContentScope.ZeroOneControlCenterLayout(
                     }
                 }
             }
-
-            // 4. Preset-Styled Pager Footer (Live Telemetry Pill + Page Dots + Edit Shortcut)
-            if (pages.size > 1 || showEditButton || footerTelemetryMode > 0) {
-                ZeroOneControlCenterFooter(
-                    spec = spec,
-                    pagerState = pagerState,
-                    pageCount = pages.size,
-                    showEditButton = showEditButton,
-                    onEditClick = onEditClick,
-                    telemetryMode = footerTelemetryMode,
-                    listening = listening,
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .padding(top = 2.dp, bottom = 8.dp)
-                            .dualShadePart(rank = 6f, key = "zo_cc_footer"),
-                )
-            }
         }
 
         if (showInfoWidget) {
@@ -867,6 +843,24 @@ fun ContentScope.ZeroOneControlCenterLayout(
                     ControlCenterSection.TILE_GRID -> tiles()
                 }
             }
+        }
+
+        // Preset-Styled Pager Footer (Live Telemetry Pill + Page Dots + Edit Shortcut)
+        // Always anchored at the bottom after all sections.
+        if (pages.size > 1 || showEditButton || footerTelemetryMode > 0) {
+            ZeroOneControlCenterFooter(
+                spec = spec,
+                pagerState = pagerState,
+                pageCount = pages.size,
+                showEditButton = showEditButton,
+                onEditClick = onEditClick,
+                telemetryMode = footerTelemetryMode,
+                listening = listening,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 8.dp)
+                        .dualShadePart(rank = 6f, key = "zo_cc_footer"),
+            )
         }
     }
 }
