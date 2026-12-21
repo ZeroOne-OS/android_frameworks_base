@@ -71,6 +71,9 @@ object ZeroOneLockStudioRuntimeState {
     val smallClockActive = mutableStateOf(false)
     val isDozing = mutableStateOf(false)
     val hasNotifications = mutableStateOf(false)
+    /** True on the very first frame of unlock (Lockscreen -> GONE / OCCLUDED) so depth cutout never lingers over Home. */
+    val isUnlockingOrGone = mutableStateOf(false)
+    val lockAlpha = mutableFloatStateOf(1f)
 }
 
 data class LockStudioClockPlacement(
@@ -434,6 +437,9 @@ fun ZeroOneLockStudioDepthForegroundLayer(
     val active = config.enabled && config.depthEnabled
 
     val isDozing = ZeroOneLockStudioRuntimeState.isDozing.value
+    val isUnlockingOrGone =
+        ZeroOneLockStudioRuntimeState.isUnlockingOrGone.value ||
+            ZeroOneLockStudioRuntimeState.lockAlpha.floatValue < 0.90f
     val notifOrMediaActive =
         ZeroOneLockStudioRuntimeState.hasNotifications.value ||
             ZeroOneLockStudioRuntimeState.smallClockActive.value
@@ -448,14 +454,15 @@ fun ZeroOneLockStudioDepthForegroundLayer(
     val subjectBitmap = if (active) bitmaps.subject else null
 
     val depthVisibility by animateFloatAsState(
-        targetValue = if (!active || subjectBitmap == null || isDozing || notifFadeDepth) 0f else config.depthOpacity,
-        animationSpec = tween(durationMillis = 260),
+        targetValue = if (!active || subjectBitmap == null || isDozing || notifFadeDepth || isUnlockingOrGone) 0f else config.depthOpacity,
+        animationSpec = tween(durationMillis = if (isUnlockingOrGone) 0 else 220),
         label = "lockstudio_fg_depth_alpha",
     )
 
     // Always emit exactly one layout node so LockscreenSceneLayout's fixed child count never breaks.
+    // Snap off immediately on frame 0 when unlocking to Home so the foreground cutout NEVER ghosts over Launcher.
     Box(modifier = modifier.fillMaxSize()) {
-        if (subjectBitmap != null && depthVisibility > 0.01f) {
+        if (!isUnlockingOrGone && subjectBitmap != null && depthVisibility > 0.01f) {
             // Only shift the foreground cutout with gyro when a separated backdrop layer is active.
             // Over the static system wallpaper, shifting the cutout off-register from the identical
             // subject underneath causes double-vision / blurry ghosting edges.

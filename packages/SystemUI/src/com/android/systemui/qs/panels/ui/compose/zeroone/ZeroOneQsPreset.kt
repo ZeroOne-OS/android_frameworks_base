@@ -59,6 +59,9 @@ const val ZEROONE_QS_CC_MEDIA_STYLE_KEY = "zeroone_qs_cc_media_style"
 const val ZEROONE_QS_CC_MEDIA_BAR_KEY = "zeroone_qs_cc_media_bar"
 const val ZEROONE_QS_CC_SHOW_WIDGET_KEY = "zeroone_qs_cc_show_widget"
 const val ZEROONE_QS_CC_FOOTER_TELEMETRY_KEY = "zeroone_qs_cc_footer_telemetry"
+const val ZEROONE_QS_CC_RIM_STYLE_KEY = "zeroone_qs_cc_rim_style"
+const val ZEROONE_QS_CC_MORPH_STYLE_KEY = "zeroone_qs_cc_morph_style"
+const val ZEROONE_QS_CC_TILE_SPACING_KEY = "zeroone_qs_cc_tile_spacing"
 
 /** Available Quick Settings Control Center style presets. */
 enum class ZeroOneQsPreset(val id: Int) {
@@ -268,6 +271,8 @@ data class ZeroOneCcStyleSpec(
     // Custom QS Studio extensions
     val hideMediaArtwork: Boolean = false,
     val sliderPercentMode: Int = 0, // 0=while dragging, 1=always, 2=hidden
+    val usePillTileAspect: Boolean = false,
+    val tileSpacingMode: Int = 0, // 0=normal, 1=tight, 2=spacious
 )
 
 /**
@@ -1542,6 +1547,7 @@ private fun contrastInkFor(bg: Color): Color {
 
 @Composable
 private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcStyleSpec {
+    val isDark = isSystemInDarkTheme()
     val scheme = MaterialTheme.colorScheme
     val tileShapeMode = rememberSecureIntSetting(ZEROONE_QS_CC_TILE_SHAPE_KEY, 0)
     val tileRadiusDp = rememberSecureIntSetting(ZEROONE_QS_CC_TILE_RADIUS_KEY, 20).coerceIn(0, 32)
@@ -1553,20 +1559,26 @@ private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcSty
     val sliderPctMode = rememberSecureIntSetting(ZEROONE_QS_CC_SLIDER_PERCENT_KEY, 0).coerceIn(0, 2)
     val mediaStyle = rememberSecureIntSetting(ZEROONE_QS_CC_MEDIA_STYLE_KEY, 0).coerceIn(0, 3)
     val mediaBar = rememberSecureIntSetting(ZEROONE_QS_CC_MEDIA_BAR_KEY, 0).coerceIn(0, 2)
+    val rimStyle = rememberSecureIntSetting(ZEROONE_QS_CC_RIM_STYLE_KEY, 0).coerceIn(0, 3)
+    val morphStyle = rememberSecureIntSetting(ZEROONE_QS_CC_MORPH_STYLE_KEY, 0).coerceIn(0, 1)
+    val spacingMode = rememberSecureIntSetting(ZEROONE_QS_CC_TILE_SPACING_KEY, 0).coerceIn(0, 2)
 
     if (tileShapeMode == 0 && cardRadiusDp < 0 && tileSizeMode == 0 && opacityPct == 100 &&
         activeColorVal == 0 && inactiveColorVal == 0 && sliderPctMode == 0 &&
-        mediaStyle == 0 && mediaBar == 0
+        mediaStyle == 0 && mediaBar == 0 && rimStyle == 0 && morphStyle == 0 && spacingMode == 0
     ) {
         return base
     }
 
-    var spec = base.copy(sliderPercentMode = sliderPctMode)
+    var spec = base.copy(
+        sliderPercentMode = sliderPctMode,
+        tileSpacingMode = spacingMode,
+    )
 
-    // 1. Tile shape & custom corner radius
+    // 1. Tile shape & custom corner radius (Pill uses adaptive horizontal capsule aspect)
     val customTileCorner: Dp? = when (tileShapeMode) {
         1 -> 99.dp // Circle
-        2 -> 99.dp // Pill
+        2 -> 99.dp // Horizontal Pill Capsule
         3 -> 20.dp // Squircle
         4 -> 12.dp // Rounded Square
         5 -> tileRadiusDp.dp // Custom 0..32dp
@@ -1578,6 +1590,15 @@ private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcSty
             tileShape = shape,
             tileActiveCorner = customTileCorner,
             tileInactiveCorner = customTileCorner,
+            usePillTileAspect = tileShapeMode == 2,
+        )
+    }
+
+    // 1b. Active tile morph (Circle -> Squircle spring morph on toggle)
+    if (morphStyle == 1 && !spec.usePillTileAspect) {
+        spec = spec.copy(
+            tileActiveCorner = 16.dp,
+            tileInactiveCorner = 99.dp,
         )
     }
 
@@ -1624,12 +1645,20 @@ private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcSty
     }
     if (resolvedActive != null) {
         val ink = contrastInkFor(resolvedActive)
+        val luma = 0.299f * resolvedActive.red + 0.587f * resolvedActive.green + 0.114f * resolvedActive.blue
+        val lightModeGuardRim = if (!isDark && luma > 0.72f && rimStyle == 0) {
+            ZeroOneBorderSpec(0.8.dp, SolidColor(Color.Black.copy(alpha = 0.12f)))
+        } else {
+            spec.tileActiveBorder
+        }
         spec = spec.copy(
             tileActiveBg = resolvedActive,
             tileActiveBrush = null,
             tileActiveIcon = ink,
+            tileActiveBorder = lightModeGuardRim,
             heroActiveBg = resolvedActive,
             heroActiveBrush = null,
+            heroActiveBorder = lightModeGuardRim,
             heroIconActiveTint = ink,
             heroTitleActive = ink,
             heroSubtitleActive = ink.copy(alpha = 0.78f),
@@ -1683,6 +1712,59 @@ private fun applyZeroOneCcCustomizations(base: ZeroOneCcStyleSpec): ZeroOneCcSty
     when (mediaBar) {
         1 -> spec = spec.copy(useWavyMediaProgress = true, useCometMediaProgress = false)
         2 -> spec = spec.copy(useWavyMediaProgress = false, useCometMediaProgress = false)
+    }
+
+    // 8. Custom tile & card rim/border style (1=None, 2=Thin Glass, 3=Accent Glow)
+    when (rimStyle) {
+        1 -> spec = spec.copy(
+            heroActiveBorder = null,
+            heroInactiveBorder = null,
+            mediaCardBorder = null,
+            sliderBorder = null,
+            tileActiveBorder = null,
+            tileInactiveBorder = null,
+            footerPillBorder = null,
+        )
+        2 -> {
+            val glassRim = ZeroOneBorderSpec(
+                width = 0.85.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isDark) 0.34f else 0.72f),
+                        Color.White.copy(alpha = if (isDark) 0.08f else 0.22f),
+                    )
+                ),
+            )
+            spec = spec.copy(
+                heroActiveBorder = glassRim,
+                heroInactiveBorder = glassRim,
+                mediaCardBorder = glassRim,
+                sliderBorder = glassRim,
+                tileActiveBorder = glassRim,
+                tileInactiveBorder = glassRim,
+                footerPillBorder = glassRim,
+            )
+        }
+        3 -> {
+            val accentCol = spec.tileActiveBg.copy(alpha = 0.85f)
+            val glowRim = ZeroOneBorderSpec(
+                width = 1.15.dp,
+                brush = Brush.verticalGradient(listOf(accentCol, accentCol.copy(alpha = 0.28f))),
+            )
+            val softRim = ZeroOneBorderSpec(
+                width = 0.85.dp,
+                brush = Brush.verticalGradient(listOf(accentCol.copy(alpha = 0.55f), Color.Transparent)),
+            )
+            spec = spec.copy(
+                heroActiveBorder = glowRim,
+                heroInactiveBorder = softRim,
+                mediaCardBorder = softRim,
+                sliderBorder = softRim,
+                tileActiveBorder = glowRim,
+                tileInactiveBorder = softRim,
+                footerPillBorder = softRim,
+            )
+        }
     }
 
     return spec

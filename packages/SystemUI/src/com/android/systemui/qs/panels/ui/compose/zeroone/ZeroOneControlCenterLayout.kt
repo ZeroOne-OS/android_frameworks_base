@@ -11,6 +11,7 @@ import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.app.AlarmManager
 import android.app.BroadcastOptions
+import android.app.StatusBarManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -434,6 +435,8 @@ fun ContentScope.ZeroOneControlCenterLayout(
             showMediaModule = showMediaModule,
             showSlidersModule = showSlidersModule,
             showRingerModule = showRingerModule,
+            showInfoWidget = showInfoWidget,
+            footerTelemetryMode = footerTelemetryMode,
             showEditButton = showEditButton,
             onEditClick = onEditClick,
             containerViewModel = containerViewModel,
@@ -466,6 +469,14 @@ fun ContentScope.ZeroOneControlCenterLayout(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         GridAnchor()
+
+        if (showInfoWidget) {
+            ZeroOneDateAlarmWidgetCard(
+                spec = spec,
+                listening = listening,
+                modifier = Modifier.fillMaxWidth().dualShadePart(rank = 0.6f, key = "zo_nothing_info_widget"),
+            )
+        }
 
         val connectivity: @Composable () -> Unit = {
             if (heroTiles.isNotEmpty()) {
@@ -710,15 +721,31 @@ fun ContentScope.ZeroOneControlCenterLayout(
                         Modifier.fillMaxWidth().dualShadePart(rank = 2.4f, key = "zo_cc_tile_pager")
                 ) {
                     val cols = gridColumns.coerceAtLeast(1)
-                    val gap = if (cols >= 5) 8.dp else 12.dp
+                    val gap = when (spec.tileSpacingMode) {
+                        1 -> if (cols >= 5) 6.dp else 8.dp
+                        2 -> if (cols >= 5) 10.dp else 16.dp
+                        else -> if (cols >= 5) 8.dp else 12.dp
+                    }
                     val maxPerTile = ((maxWidth - (gap * (cols - 1))) / cols).coerceAtLeast(44.dp)
                     val effectiveTileSize = spec.tileSize.coerceAtMost(maxPerTile)
+                    // Adaptive pill capsule fits exact column width cleanly without ever overflowing
+                    val slotWidth = if (spec.usePillTileAspect) maxPerTile else effectiveTileSize
+                    val slotHeight = if (spec.usePillTileAspect) {
+                        (effectiveTileSize * 0.72f).coerceIn(42.dp, 52.dp)
+                    } else {
+                        effectiveTileSize
+                    }
+                    val rowGap = when (spec.tileSpacingMode) {
+                        1 -> 8.dp
+                        2 -> if (showLabels) 16.dp else 18.dp
+                        else -> if (showLabels) 12.dp else 14.dp
+                    }
 
                     if (spec.useVerticalTileGrid) {
                         val tileRows = remember(gridTiles, cols) { gridTiles.chunked(cols) }
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(if (showLabels) 12.dp else 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(rowGap),
                         ) {
                             tileRows.forEach { rowTiles ->
                                 Row(
@@ -729,14 +756,15 @@ fun ContentScope.ZeroOneControlCenterLayout(
                                         ZeroOneControlCenterTile(
                                             tile = tile,
                                             spec = spec,
-                                            tileSize = effectiveTileSize,
+                                            tileSize = slotHeight,
+                                            tileWidth = slotWidth,
                                             showLabel = showLabels,
                                             detailsViewModel = detailsViewModel,
-                                            modifier = Modifier.width(effectiveTileSize),
+                                            modifier = Modifier.width(slotWidth),
                                         )
                                     }
                                     repeat(cols - rowTiles.size) {
-                                        Spacer(Modifier.width(effectiveTileSize))
+                                        Spacer(Modifier.width(slotWidth))
                                     }
                                 }
                             }
@@ -751,13 +779,12 @@ fun ContentScope.ZeroOneControlCenterLayout(
                                 }
                         }
 
-                        val spacing = if (showLabels) 12.dp else 14.dp
                         val fullRows = minOf(rowsPerPage, (gridTiles.size + cols - 1) / cols)
                         val labelHeight = with(LocalDensity.current) {
                             (if (spec.twoLineTileLabels) 28.sp else 14.sp).toDp()
                         }
                         val rowHeight =
-                            effectiveTileSize + if (showLabels) labelHeight + 5.dp else 0.dp
+                            slotHeight + if (showLabels) labelHeight + 5.dp else 0.dp
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxWidth(),
@@ -769,7 +796,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
                             val tileRows = remember(pageTiles, cols) { pageTiles.chunked(cols) }
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(spacing),
+                                verticalArrangement = Arrangement.spacedBy(rowGap),
                             ) {
                                 repeat(fullRows) { rowIndex ->
                                     val rowTiles = tileRows.getOrNull(rowIndex)
@@ -785,14 +812,15 @@ fun ContentScope.ZeroOneControlCenterLayout(
                                             ZeroOneControlCenterTile(
                                                 tile = tile,
                                                 spec = spec,
-                                                tileSize = effectiveTileSize,
+                                                tileSize = slotHeight,
+                                                tileWidth = slotWidth,
                                                 showLabel = showLabels,
                                                 detailsViewModel = detailsViewModel,
-                                                modifier = Modifier.width(effectiveTileSize),
+                                                modifier = Modifier.width(slotWidth),
                                             )
                                         }
                                         repeat(cols - rowTiles.size) {
-                                            Spacer(Modifier.width(effectiveTileSize))
+                                            Spacer(Modifier.width(slotWidth))
                                         }
                                     }
                                 }
@@ -1646,7 +1674,7 @@ private fun ZeroOneLegacyOrIdleMediaCard(
                 }
             }
     ) {
-        if (artBitmap != null) {
+        if (!spec.hideMediaArtwork && !spec.useThumbnailMediaCard && artBitmap != null) {
             Image(
                 bitmap = remember(artBitmap) { artBitmap.asImageBitmap() },
                 contentDescription = null,
@@ -2099,6 +2127,7 @@ private fun ZeroOneControlCenterTile(
     showLabel: Boolean,
     detailsViewModel: DetailsViewModel?,
     modifier: Modifier = Modifier,
+    tileWidth: Dp = tileSize,
 ) {
     LocalConfiguration.current
     val resources = LocalResources.current
@@ -2210,7 +2239,7 @@ private fun ZeroOneControlCenterTile(
         Expandable(
             controller = expandableController,
             modifier =
-                Modifier.size(tileSize)
+                Modifier.width(tileWidth).height(tileSize)
                     .thenIf(spec.useSemanticHyperOsAccents) {
                         Modifier.graphicsLayer {
                             scaleX = hyperPopScale.value
@@ -2562,6 +2591,9 @@ private fun ZeroOneDateAlarmWidgetCard(
                     Modifier.border(spec.mediaCardBorder!!.width, spec.mediaCardBorder.brush, shape)
                 }
                 .clickable {
+                    runCatching {
+                        context.getSystemService(StatusBarManager::class.java)?.collapsePanels()
+                    }
                     runCatching {
                         val intent = Intent(Intent.ACTION_MAIN)
                             .addCategory(Intent.CATEGORY_APP_CALENDAR)
@@ -3120,6 +3152,8 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
     showMediaModule: Boolean,
     showSlidersModule: Boolean,
     showRingerModule: Boolean,
+    showInfoWidget: Boolean,
+    footerTelemetryMode: Int,
     showEditButton: Boolean,
     onEditClick: () -> Unit,
     containerViewModel: QuickSettingsContainerViewModel,
@@ -3160,6 +3194,14 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         GridAnchor()
+
+        if (showInfoWidget) {
+            ZeroOneDateAlarmWidgetCard(
+                spec = spec,
+                listening = listening,
+                modifier = Modifier.fillMaxWidth().dualShadePart(rank = 0.6f, key = "zo_nothing_info_widget"),
+            )
+        }
 
         // 1. Paginated 4-Row Nothing OS Bento + Extra Tile Pages
         BoxWithConstraints(
@@ -3348,14 +3390,50 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
             }
         }
 
-        // 2. Nothing OS Compact Pager Dots (centered) + Edit Pencil Icon (right)
-        if (pageCount > 1 || showEditButton) {
+        // 2. Nothing OS Compact Pager Dots (centered) + Optional Telemetry (left) + Edit Pencil (right)
+        val nothingCtx = LocalContext.current
+        val nothingTelemetry by produceState(initialValue = "", footerTelemetryMode, listening()) {
+            if (footerTelemetryMode <= 0 || !listening()) {
+                value = ""
+                return@produceState
+            }
+            val parts = mutableListOf<String>()
+            if (footerTelemetryMode == 1 || footerTelemetryMode == 3) {
+                val batt = runCatching {
+                    nothingCtx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                }.getOrNull()
+                val tempC = (batt?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+                if (tempC > 0f) parts.add(String.format(Locale.US, "%.1f°C", tempC))
+            }
+            if (footerTelemetryMode == 2 || footerTelemetryMode == 3) {
+                val am = nothingCtx.getSystemService(ActivityManager::class.java)
+                val mi = ActivityManager.MemoryInfo()
+                am?.getMemoryInfo(mi)
+                val freeGb = mi.availMem / (1024f * 1024f * 1024f)
+                if (freeGb > 0f) parts.add(String.format(Locale.US, "%.1f GB", freeGb))
+            }
+            value = parts.joinToString(" · ")
+        }
+        if (pageCount > 1 || showEditButton || nothingTelemetry.isNotEmpty()) {
             Box(
                 modifier =
                     Modifier.fillMaxWidth()
                         .height(24.dp)
                         .dualShadePart(rank = 2.0f, key = "zo_nothing_dots"),
             ) {
+                if (nothingTelemetry.isNotEmpty()) {
+                    BasicText(
+                        text = nothingTelemetry,
+                        style =
+                            TextStyle(
+                                color = spec.footerIconTint.copy(alpha = 0.85f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.CenterStart),
+                    )
+                }
                 if (pageCount > 1) {
                     Row(
                         modifier = Modifier.align(Alignment.Center),
