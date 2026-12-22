@@ -31,11 +31,15 @@ import kotlinx.coroutines.DisposableHandle
  * stops drawing, well after the icon itself has gone. Before every frame, fold the alphas (and
  * visibility) from the view up to the window root into the drawable instead.
  *
+ * A Compose alpha is no View alpha, so it is not seen here: a composable that fades hands its own in
+ * as [contentAlpha].
+ *
  * This sync must be the only writer of the drawable's alpha: BackgroundBlurDrawable does not
  * report its alpha back through getAlpha(), so the last applied value is tracked here.
  */
 class BackgroundBlurAlphaSync(
     private val view: View,
+    private val contentAlpha: () -> Float = { 1f },
     private val drawable: () -> BackgroundBlurDrawable?,
 ) : ViewTreeObserver.OnPreDrawListener {
 
@@ -61,7 +65,7 @@ class BackgroundBlurAlphaSync(
     }
 
     private fun effectiveAlpha(): Float {
-        var alpha = 1f
+        var alpha = contentAlpha()
         var v: View? = view
         while (v != null && alpha > 0f) {
             if (v.visibility != View.VISIBLE) return 0f

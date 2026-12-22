@@ -7,13 +7,22 @@ package com.android.systemui.axdynamicbar.shared
 
 import android.view.CrossWindowBlurListeners
 import android.view.View
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,13 +113,7 @@ internal fun Modifier.surfaceBlur(shape: Shape, cornerRadius: Dp): Modifier {
     if (!active || drawable == null) {
         return clipped.background(color)
     }
-    return clipped.drawBehind {
-        drawable.setColor(color.toArgb())
-        drawable.setBlurRadius(with(density) { blurRadius.roundToPx() })
-        drawable.setCornerRadius(cornerRadius.toPx())
-        drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
-        drawIntoCanvas { canvas -> drawable.draw(canvas.nativeCanvas) }
-    }
+    return clipped.drawBlur(drawable, color, with(density) { blurRadius.roundToPx() }, cornerRadius)
 }
 
 /**
@@ -135,13 +138,7 @@ internal fun Modifier.surfaceBlurTinted(
     if (!active || drawable == null) {
         return clipped.background(fallbackFillColor)
     }
-    return clipped.drawBehind {
-        drawable.setColor(blurFillColor.toArgb())
-        drawable.setBlurRadius(with(density) { blurRadius.roundToPx() })
-        drawable.setCornerRadius(cornerRadius.toPx())
-        drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
-        drawIntoCanvas { canvas -> drawable.draw(canvas.nativeCanvas) }
-    }
+    return clipped.drawBlur(drawable, blurFillColor, with(density) { blurRadius.roundToPx() }, cornerRadius)
 }
 
 internal data class HeadsUpBlurConfig(
@@ -217,18 +214,72 @@ internal fun Modifier.headsUpSurfaceBlur(
     if (!active || drawable == null || scaledRadiusPx <= 0) {
         return clipped.background(fallbackFillColor)
     }
-    return clipped.drawBehind {
-        drawable.setColor(blurTintColor.toArgb())
-        drawable.setBlurRadius(scaledRadiusPx)
+    return clipped.drawBlur(drawable, blurTintColor, scaledRadiusPx, cornerRadius)
+}
+
+@Composable
+private fun Modifier.drawBlur(
+    drawable: BackgroundBlurDrawable,
+    color: Color,
+    radiusPx: Int,
+    cornerRadius: Dp,
+): Modifier {
+    val presence = LocalBlurPresence.current
+    // The drawable draws nothing at alpha 0, so what was recorded then has to be drawn again
+    val present by remember(presence) { derivedStateOf { presence == null || presence.value > 0f } }
+    return drawBehind {
+        if (!present) return@drawBehind
+        drawable.setColor(color.toArgb())
+        drawable.setBlurRadius(radiusPx)
         drawable.setCornerRadius(cornerRadius.toPx())
         drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
         drawIntoCanvas { canvas -> drawable.draw(canvas.nativeCanvas) }
     }
 }
 
+/** How much of the blurred surfaces inside is there, 0..1; null when nothing fades them. */
+private val LocalBlurPresence = compositionLocalOf<State<Float>?> { null }
+
+/**
+ * Fades the blur of every surface in [content] with this AnimatedVisibility. SurfaceFlinger draws
+ * the blur, not Compose, so the fade of the content leaves it at full strength.
+ *
+ * On the way out the blur has to be gone in [exitMillis], a few frames before the exit animation
+ * ends: a blur region is only taken away with a frame, and once the content has left, a window that
+ * wraps it is empty and draws none. The blur then stayed on the screen, as large as the last
+ * step of the animation, until the window itself was removed.
+ */
+@Composable
+internal fun AnimatedVisibilityScope.FadeBlurWithVisibility(
+    enterMillis: Int,
+    exitMillis: Int,
+    enterDelayMillis: Int = 0,
+    content: @Composable () -> Unit,
+) {
+    val presence =
+        transition.animateFloat(
+            transitionSpec = {
+                if (targetState == EnterExitState.Visible) tween(enterMillis, enterDelayMillis)
+                else tween(exitMillis)
+            },
+            label = "blurPresence",
+        ) { state ->
+            when (state) {
+                // Not 0: the surface is recorded once, on the first frame
+                EnterExitState.PreEnter -> MIN_BLUR_PRESENCE
+                EnterExitState.Visible -> 1f
+                EnterExitState.PostExit -> 0f
+            }
+        }
+    CompositionLocalProvider(LocalBlurPresence provides presence, content = content)
+}
+
+private const val MIN_BLUR_PRESENCE = 0.01f
+
 @Composable
 private fun rememberBackgroundBlurDrawable(): BackgroundBlurDrawable? {
     val view = LocalView.current
+    val presence by rememberUpdatedState(LocalBlurPresence.current)
     var drawable by remember(view) {
         mutableStateOf(view.viewRootImpl?.createBackgroundBlurDrawable()?.apply { setBlurRadius(0) })
     }
@@ -251,7 +302,7 @@ private fun rememberBackgroundBlurDrawable(): BackgroundBlurDrawable? {
             drawable = view.viewRootImpl?.createBackgroundBlurDrawable()?.apply { setBlurRadius(0) }
         }
         val alphaSync =
-            BackgroundBlurAlphaSync(view) { drawable }.start()
+            BackgroundBlurAlphaSync(view, contentAlpha = { presence?.value ?: 1f }) { drawable }.start()
         onDispose {
             view.removeOnAttachStateChangeListener(attachListener)
             alphaSync.dispose()

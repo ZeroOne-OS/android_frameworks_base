@@ -61,6 +61,7 @@ import com.android.systemui.shared.recents.utilities.Utilities
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.shared.DynamicIslandTheme
 import com.android.systemui.axdynamicbar.shared.ExpandedMaxWidth
+import com.android.systemui.axdynamicbar.shared.FadeBlurWithVisibility
 import com.android.systemui.axdynamicbar.shared.IslandNotifStyle
 import com.android.systemui.axdynamicbar.shared.IslandOpenAnimStyle
 import com.android.systemui.axdynamicbar.shared.IslandPanelHorizontalPadding
@@ -86,6 +87,10 @@ import android.view.WindowInsets
 import androidx.compose.ui.input.pointer.PointerEvent
 
 private const val EXIT_ANIM_DURATION = 300L
+
+// The blur's own fade, see FadeBlurWithVisibility: the exits below take 150 ms or more
+private const val BLUR_ENTER_MS = 100
+private const val BLUR_EXIT_MS = 100
 
 @SysUISingleton
 class AxDynamicBarExpandedPanel
@@ -502,13 +507,15 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
             chipState?.let { state ->
                 val filtered = state.allEvents.filter { it !is IslandEvent.AospChip }
                 if (filtered.isEmpty()) return@let
-                ExpandedIslandContent(
-                    events = filtered,
-                    interactor = viewModel.interactor,
-                    onCollapse = { viewModel.statusBarExpansion.collapse() },
-                    pinnedEventId = state.event.id,
-                    hapticsViewModelFactory = viewModel.interactor.sliderHapticsViewModelFactory,
-                )
+                this@AnimatedVisibility.FadeBlurWithVisibility(BLUR_ENTER_MS, BLUR_EXIT_MS) {
+                    ExpandedIslandContent(
+                        events = filtered,
+                        interactor = viewModel.interactor,
+                        onCollapse = { viewModel.statusBarExpansion.collapse() },
+                        pinnedEventId = state.event.id,
+                        hapticsViewModelFactory = viewModel.interactor.sliderHapticsViewModelFactory,
+                    )
+                }
             }
         }
     }
@@ -527,20 +534,22 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeight
         ) {
             val alert = lastAlert.value
             if (alert != null) {
-                NotificationAlertCard(
-                    notification = alert,
-                    interactor = viewModel.interactor,
-                    onDismiss = { viewModel.interactor.dismissNotificationAlert() },
-                    initiallyCompact = compactNotifs,
-                    notifStyle = notifStyle,
-                    customCornerDp = alertCornerDp,
-                    showActions = alertShowActions,
-                    showAppName = alertShowAppName,
-                    modifier =
-                        Modifier.widthIn(max = ExpandedMaxWidth)
-                            .fillMaxWidth()
-                            .padding(horizontal = IslandPanelHorizontalPadding),
-                )
+                this@AnimatedVisibility.FadeBlurWithVisibility(BLUR_ENTER_MS, BLUR_EXIT_MS) {
+                    NotificationAlertCard(
+                        notification = alert,
+                        interactor = viewModel.interactor,
+                        onDismiss = { viewModel.interactor.dismissNotificationAlert() },
+                        initiallyCompact = compactNotifs,
+                        notifStyle = notifStyle,
+                        customCornerDp = alertCornerDp,
+                        showActions = alertShowActions,
+                        showAppName = alertShowAppName,
+                        modifier =
+                            Modifier.widthIn(max = ExpandedMaxWidth)
+                                .fillMaxWidth()
+                                .padding(horizontal = IslandPanelHorizontalPadding),
+                    )
+                }
             }
         }
     }
