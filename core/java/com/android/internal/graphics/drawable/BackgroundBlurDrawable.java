@@ -334,6 +334,11 @@ public final class BackgroundBlurDrawable extends Drawable {
                 if (DEBUG) {
                     Log.d(TAG, "Remove " + drawable);
                 }
+                if (mViewRoot.getView() != null) {
+                    // The region is only taken away in the next traversal, and nothing else may ask
+                    // for one: a drawable that is gone has no callback left to invalidate
+                    mViewRoot.scheduleBlurRegionUpdate();
+                }
             }
 
             if (mOnPreDrawListener == null && mViewRoot.getView() != null
@@ -361,6 +366,11 @@ public final class BackgroundBlurDrawable extends Drawable {
                                     frame, blurRegionsForNextFrame, hasUiUpdates);
                         }
                     });
+                    if (blurRegionsForNextFrame.length == 0) {
+                        // The callback above needs a frame, and what was blurred may have been all
+                        // there was to draw: an empty window draws none and kept its last region
+                        mViewRoot.clearBlurRegionsOnDraw();
+                    }
                 }
                 if (!hasRegions() && mViewRoot.getView() != null) {
                     mViewRoot.getView().getViewTreeObserver()

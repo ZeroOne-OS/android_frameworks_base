@@ -13719,6 +13719,32 @@ public final class ViewRootImpl implements ViewParent,
     }
 
     /**
+     * Takes every blur region away with the next frame, or right away if this traversal turns out
+     * to draw none. Call before the draw of a traversal.
+     *
+     * @hide
+     */
+    public void clearBlurRegionsOnDraw() {
+        final SurfaceControl surfaceControl = getSurfaceControl();
+        if (!surfaceControl.isValid()) {
+            return;
+        }
+        final SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
+        transaction.setBlurRegions(surfaceControl, new float[0][]);
+        applyTransactionOnDraw(transaction);
+    }
+
+    /**
+     * Schedules the traversal that sends changed blur regions. Unlike an invalidate this also works
+     * for a window whose view has no size.
+     *
+     * @hide
+     */
+    public void scheduleBlurRegionUpdate() {
+        scheduleTraversals();
+    }
+
+    /**
      * Creates a background blur drawable for the backing {@link Surface}.
      */
     public BackgroundBlurDrawable createBackgroundBlurDrawable() {
