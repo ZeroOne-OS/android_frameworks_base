@@ -125,8 +125,13 @@ public class AutomaticBrightnessController {
 
     // Maximum time to wait for any light sensor event (valid or invalid) before
     // assuming the sensor HAL has stopped delivering events entirely and forcing
-    // a listener restart. See scheduleLightSensorWatchdog().
+    // a listener restart. See scheduleLightSensorWatchdog(). A sensor that stays silent after a
+    // restart is given twice as long each time, up to the idle timeout.
     private static final long LIGHT_SENSOR_WATCHDOG_TIMEOUT_MILLIS = 3000;
+
+    // The same for an on-change sensor that has reported its first value: it says nothing for as
+    // long as the light stays the same, so silence is normal and only checked on now and then.
+    private static final long LIGHT_SENSOR_WATCHDOG_IDLE_TIMEOUT_MILLIS = 60_000;
 
     // How long the current sensor reading is assumed to be valid beyond the current time.
     // This provides a bit of prediction, as well as ensures that the weight for the last sample is
@@ -837,6 +842,9 @@ public class AutomaticBrightnessController {
         }
     }
 
+    // How long the light sensor may be silent now, see scheduleLightSensorWatchdog()
+    private long mLightSensorWatchdogTimeout = LIGHT_SENSOR_WATCHDOG_TIMEOUT_MILLIS;
+
     private boolean setLightSensorEnabled(boolean enable) {
         if (enable) {
             if (!mLightSensorEnabled) {
@@ -849,6 +857,7 @@ public class AutomaticBrightnessController {
                 if (mMiuiPolicy != null) {
                     mMiuiPolicy.setEnabled(true);
                 }
+                mLightSensorWatchdogTimeout = LIGHT_SENSOR_WATCHDOG_TIMEOUT_MILLIS;
                 scheduleLightSensorWatchdog();
                 return true;
             }
@@ -877,8 +886,16 @@ public class AutomaticBrightnessController {
 
     private void scheduleLightSensorWatchdog() {
         mHandler.removeMessages(MSG_LIGHT_SENSOR_WATCHDOG);
-        mHandler.sendEmptyMessageDelayed(MSG_LIGHT_SENSOR_WATCHDOG,
-                LIGHT_SENSOR_WATCHDOG_TIMEOUT_MILLIS);
+        mHandler.sendEmptyMessageDelayed(MSG_LIGHT_SENSOR_WATCHDOG, mLightSensorWatchdogTimeout);
+    }
+
+    /** The sensor reported something, so it is alive: watches for the next silence that is odd. */
+    private void onLightSensorAlive() {
+        mLightSensorWatchdogTimeout =
+                mLightSensor.getReportingMode() == Sensor.REPORTING_MODE_ON_CHANGE
+                        ? LIGHT_SENSOR_WATCHDOG_IDLE_TIMEOUT_MILLIS
+                        : LIGHT_SENSOR_WATCHDOG_TIMEOUT_MILLIS;
+        scheduleLightSensorWatchdog();
     }
 
     private void restartLightSensorListener() {
@@ -888,10 +905,12 @@ public class AutomaticBrightnessController {
         // Force a full unregister/register cycle to make the HAL re-initialize the
         // sensor, then keep watching in case it happens again.
         Slog.w(TAG, "No light sensor events received within "
-                + LIGHT_SENSOR_WATCHDOG_TIMEOUT_MILLIS + " ms, restarting light sensor listener");
+                + mLightSensorWatchdogTimeout + " ms, restarting light sensor listener");
         mSensorManager.unregisterListener(mLightSensorListener);
         mSensorManager.registerListener(mLightSensorListener, mLightSensor,
                 mCurrentLightSensorRate * 1000, mHandler);
+        mLightSensorWatchdogTimeout = Math.min(mLightSensorWatchdogTimeout * 2,
+                LIGHT_SENSOR_WATCHDOG_IDLE_TIMEOUT_MILLIS);
         scheduleLightSensorWatchdog();
     }
 
@@ -1671,7 +1690,7 @@ public class AutomaticBrightnessController {
             if (mLightSensorEnabled) {
                 // Any event at all -- valid or invalid -- proves the sensor HAL is
                 // still alive, so reset the watchdog before processing the value.
-                scheduleLightSensorWatchdog();
+                onLightSensorAlive();
                 // The time received from the sensor is in nano seconds, hence changing it to ms
                 final long time = TimeUnit.NANOSECONDS.toMillis(event.timestamp);
                 final float lux = event.values[0];
