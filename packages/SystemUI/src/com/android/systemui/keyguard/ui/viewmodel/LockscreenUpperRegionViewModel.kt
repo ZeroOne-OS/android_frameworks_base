@@ -31,6 +31,7 @@ import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode
 import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor
+import com.android.systemui.statusbar.notification.domain.interactor.SeenNotificationsInteractor
 import com.android.systemui.unfold.domain.interactor.UnfoldTransitionInteractor
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -47,6 +48,7 @@ constructor(
     private val headsUpNotificationInteractor: HeadsUpNotificationInteractor,
     private val keyguardMediaViewModelFactory: KeyguardMediaViewModel.Factory,
     private val activeNotificationsInteractor: ActiveNotificationsInteractor,
+    seenNotificationsInteractor: SeenNotificationsInteractor,
     private val desktopInteractor: DesktopInteractor,
     private val transitionInteractor: KeyguardTransitionInteractor,
 ) : HydratedActivatable() {
@@ -65,6 +67,10 @@ constructor(
         activeNotificationsInteractor.areAnyNotificationsPresent.hydratedStateOf(
             initialValue = activeNotificationsInteractor.areAnyNotificationsPresentValue
         )
+
+    /** Whether notifications take no more room than the icon shelf. */
+    val isOnlyNotificationShelfVisible: Boolean by
+        seenNotificationsInteractor.isOnlyShelfOnLockScreen.hydratedStateOf()
 
     val isHeadsUpNotificationActive: Boolean by
         headsUpNotificationInteractor.isHeadsUpOrAnimatingAway.hydratedStateOf(initialValue = false)

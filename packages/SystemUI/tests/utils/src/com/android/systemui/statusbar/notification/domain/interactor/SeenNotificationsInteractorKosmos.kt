@@ -20,6 +20,7 @@ import android.os.UserHandle
 import android.provider.Settings
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.Kosmos.Fixture
+import com.android.systemui.kosmos.applicationCoroutineScope
 import com.android.systemui.kosmos.testDispatcher
 import com.android.systemui.statusbar.notification.data.repository.activeNotificationListRepository
 import com.android.systemui.util.settings.fakeSettings
@@ -27,6 +28,7 @@ import com.android.systemui.util.settings.fakeSettings
 val Kosmos.seenNotificationsInteractor by Fixture {
     SeenNotificationsInteractor(
         bgDispatcher = testDispatcher,
+        applicationScope = applicationCoroutineScope,
         notificationListRepository = activeNotificationListRepository,
         secureSettings = fakeSettings,
     )

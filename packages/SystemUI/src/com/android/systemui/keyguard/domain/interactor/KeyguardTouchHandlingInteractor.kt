@@ -242,14 +242,15 @@ class KeyguardTouchHandlingInteractor(
     }
 
     /**
-     * Notifies that the user has long-pressed on the lock screen.
+     * Notifies that the user has long-pressed on the lock screen. This goes straight to Lock
+     * Studio, without a menu; whoever opens it has to make sure the device is unlocked first.
      */
     fun onLongPress() {
         if (!isLongPressHandlingEnabled.value) {
             return
         }
 
-        showMenu()
+        showSettings()
     }
 
     /** Notifies that the user has touched outside of the pop-up. */
@@ -340,13 +341,6 @@ class KeyguardTouchHandlingInteractor(
     private fun isAospDoubleTapFeatureEnabled(): Boolean {
         return doubleTapToSleep() &&
             context.resources.getBoolean(com.android.internal.R.bool.config_supportDoubleTapSleep)
-    }
-
-    /** Updates application state to ask to show the menu. */
-    private fun showMenu() {
-        _isMenuVisible.value = true
-        scheduleAutomaticMenuHiding()
-        logger.log(LogEvents.LOCK_SCREEN_LONG_PRESS_POPUP_SHOWN)
     }
 
     private fun scheduleAutomaticMenuHiding() {

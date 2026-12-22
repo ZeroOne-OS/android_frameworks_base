@@ -17,36 +17,20 @@
 package com.android.systemui.keyguard.ui.composable.elements
 
 import android.content.Context
-import android.content.Intent
 import android.view.LayoutInflater
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.keyguard.ui.binder.KeyguardSettingsViewBinder
@@ -93,7 +77,6 @@ constructor(
     fun SettingsMenu(modifier: Modifier = Modifier) {
         val (disposableHandle, setDisposableHandle) =
             remember { mutableStateOf<DisposableHandle?>(null) }
-        val isMenuVisible by viewModel.isVisible.collectAsStateWithLifecycle(initialValue = false)
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -130,43 +113,6 @@ constructor(
                 },
                 onRelease = { disposableHandle?.dispose() },
             )
-
-            AnimatedVisibility(
-                visible = isMenuVisible,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier =
-                        Modifier
-                            .heightIn(min = dimensionResource(R.dimen.keyguard_affordance_fixed_height))
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                            .clickable {
-                                viewModel.onSettingsShown()
-                                val intent = Intent("org.zeroone.hub.OPEN")
-                                    .putExtra("org.zeroone.hub.extra.PAGE", "lock_studio")
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                activityStarter.postStartActivityDismissingKeyguard(intent, 0)
-                            }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = "Lock Studio",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        maxLines = 1,
-                    )
-                }
-            }
         }
     }
 }

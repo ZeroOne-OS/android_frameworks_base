@@ -17,6 +17,7 @@
 
 package com.android.systemui.keyguard.ui.binder
 
+import android.content.Intent
 import android.graphics.Rect
 import android.util.TypedValue
 import android.view.View
@@ -27,14 +28,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.Flags
-import com.android.systemui.animation.ActivityTransitionAnimator
 import com.android.systemui.common.ui.binder.IconViewBinder
 import com.android.systemui.common.ui.binder.TextViewBinder
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardRootViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardSettingsMenuViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardTouchHandlingViewModel
-import com.android.systemui.keyguard.util.WallpaperPickerIntentUtils
-import com.android.systemui.keyguard.util.WallpaperPickerIntentUtils.LAUNCH_SOURCE_KEYGUARD
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.res.R
@@ -71,15 +69,7 @@ object KeyguardSettingsViewBinder {
                                 view.animateVisibility(visible = isVisible)
                                 if (isVisible) {
                                     if (!Flags.msdlFeedback()) {
-                                        vibratorHelper.vibrate(
-                                            if (
-                                                KeyguardBottomAreaVibrations.areAllPrimitivesSupported
-                                            ) {
-                                                KeyguardBottomAreaVibrations.Activated
-                                            } else {
-                                                KeyguardBottomAreaVibrations.ActivatedAlt
-                                            }
-                                        )
+                                        vibratorHelper.vibrateActivated()
                                     }
                                     val textView = view.requireViewById(R.id.text) as TextView
                                     view.setOnTouchListener(
@@ -110,6 +100,9 @@ object KeyguardSettingsViewBinder {
                             viewModel.shouldOpenSettings
                                 .filter { it }
                                 .collect {
+                                    if (!Flags.msdlFeedback()) {
+                                        vibratorHelper.vibrateActivated()
+                                    }
                                     navigateToLockScreenSettings(
                                         activityStarter = activityStarter,
                                         view = view,
@@ -142,13 +135,31 @@ object KeyguardSettingsViewBinder {
         return disposableHandle
     }
 
-    /** Opens the wallpaper picker screen after the device is unlocked by the user. */
+    /**
+     * Opens Lock Studio. A locked device asks for the PIN, pattern, password or biometrics first,
+     * and nothing opens if that is cancelled.
+     */
     private fun navigateToLockScreenSettings(activityStarter: ActivityStarter, view: View) {
+        val intent =
+            Intent(ACTION_OPEN_HUB)
+                .setPackage(HUB_PACKAGE)
+                .putExtra(EXTRA_HUB_PAGE, HUB_PAGE_LOCK_STUDIO)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         activityStarter.postStartActivityDismissingKeyguard(
-            WallpaperPickerIntentUtils.getIntent(view.context, LAUNCH_SOURCE_KEYGUARD),
+            intent,
             /* delay= */ 0,
-            /* animationController= */ ActivityTransitionAnimator.Controller.fromView(view),
+            /* animationController= */ null,
             /* customMessage= */ view.context.getString(R.string.keyguard_unlock_to_customize_ls),
+        )
+    }
+
+    private fun VibratorHelper.vibrateActivated() {
+        vibrate(
+            if (KeyguardBottomAreaVibrations.areAllPrimitivesSupported) {
+                KeyguardBottomAreaVibrations.Activated
+            } else {
+                KeyguardBottomAreaVibrations.ActivatedAlt
+            }
         )
     }
 
@@ -170,4 +181,10 @@ object KeyguardSettingsViewBinder {
     }
 
     private const val TAG = "KeyguardSettingsViewBinder"
+
+    // ZeroOne Hub is part of the Settings app
+    private const val HUB_PACKAGE = "com.android.settings"
+    private const val ACTION_OPEN_HUB = "org.zeroone.hub.OPEN"
+    private const val EXTRA_HUB_PAGE = "org.zeroone.hub.extra.PAGE"
+    private const val HUB_PAGE_LOCK_STUDIO = "lock_studio"
 }

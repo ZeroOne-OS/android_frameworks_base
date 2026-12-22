@@ -20,6 +20,7 @@ import android.os.UserHandle
 import android.provider.Settings
 import android.util.IndentingPrintWriter
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.statusbar.notification.collection.NotificationEntry
 import com.android.systemui.statusbar.notification.data.repository.ActiveNotificationListRepository
@@ -29,14 +30,18 @@ import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
 
 /** Interactor for business logic associated with the notification stack. */
 @SysUISingleton
@@ -44,6 +49,7 @@ class SeenNotificationsInteractor
 @Inject
 constructor(
     @Background private val bgDispatcher: CoroutineDispatcher,
+    @Application applicationScope: CoroutineScope,
     private val notificationListRepository: ActiveNotificationListRepository,
     private val secureSettings: SecureSettings,
 ) {
@@ -78,6 +84,22 @@ constructor(
     fun isTopUnseenNotification(entry: NotificationEntry?): Boolean =
         if (NotificationMinimalism.isUnexpectedlyInLegacyMode()) false
         else entry != null && notificationListRepository.topUnseenNotificationKey.value == entry.key
+
+    /**
+     * Whether the lock screen shows its notifications only as icons in the shelf: compact
+     * notifications are on, and none of them is new or ongoing enough to get a card.
+     *
+     * This says nothing about there being any notification at all.
+     */
+    val isOnlyShelfOnLockScreen: StateFlow<Boolean> =
+        combine(
+                isLockScreenNotificationMinimalismEnabled(),
+                notificationListRepository.topOngoingNotificationKey,
+                notificationListRepository.topUnseenNotificationKey,
+            ) { isMinimalismEnabled, topOngoing, topUnseen ->
+                isMinimalismEnabled && topOngoing == null && topUnseen == null
+            }
+            .stateIn(applicationScope, SharingStarted.Eagerly, initialValue = false)
 
     fun dump(pw: IndentingPrintWriter) =
         with(pw) {

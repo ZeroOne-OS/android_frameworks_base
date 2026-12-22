@@ -71,6 +71,8 @@ object ZeroOneLockStudioRuntimeState {
     val smallClockActive = mutableStateOf(false)
     val isDozing = mutableStateOf(false)
     val hasNotifications = mutableStateOf(false)
+    /** Notifications are only icons in the shelf, so the clock and the depth effect stay. */
+    val onlyNotificationShelf = mutableStateOf(false)
     /** True on the very first frame of unlock (Lockscreen -> GONE / OCCLUDED) so depth cutout never lingers over Home. */
     val isUnlockingOrGone = mutableStateOf(false)
     val lockAlpha = mutableFloatStateOf(1f)
@@ -238,36 +240,38 @@ fun computeLockStudioClockPlacement(
 }
 
 /**
- * Computes exact vertical space (below the status bar) to reserve above lockscreen
- * Smartspace, MediaCarousel, and Notifications so they never overlap the Lock Studio clock.
+ * Top of the notification stack while the large clock stays on screen, in pixels from the top of
+ * the region between the status bar and the lock icon. Notifications go below the clock. When the
+ * clock sits too low for that they go above it, or as low as they can.
  */
-fun computeLockStudioNotificationSpacerDp(
+fun computeLockStudioStackTop(
     config: ZeroOneLockStudioConfig,
-    screenWidthPx: Float,
+    regionWidthPx: Float,
+    regionHeightPx: Float,
+    regionTopPx: Float,
     screenHeightPx: Float,
     density: Float,
-    statusBarPx: Float,
-): Dp {
-    val safeDensity = density.coerceAtLeast(1f)
-    val isCompact = config.notifBehavior == LockStudioKeys.NOTIF_FADE_AND_COMPACT
-    val placement = computeLockStudioClockPlacement(
-        config = config,
-        w = screenWidthPx.coerceAtLeast(1f),
-        h = screenHeightPx.coerceAtLeast(1f),
-        density = safeDensity,
-        statusBarPx = statusBarPx,
-        compactProgress = if (isCompact) 1f else 0f,
-    )
-    // If user disabled compacting and intentionally positioned clock in the lower half,
-    // place notifications cleanly near the top above the clock.
-    if (!isCompact && placement.topScreenPx >= screenHeightPx * 0.44f) {
-        return 18.dp
+): Float {
+    // The clock view scales its fixed sizes with its width, see ZeroOneLockStudioClockView.
+    val clockDensity = density * (regionWidthPx / (390f * density)).coerceIn(0.32f, 1.35f)
+    val clock =
+        computeLockStudioClockPlacement(
+            config = config,
+            w = regionWidthPx,
+            h = screenHeightPx,
+            density = clockDensity,
+            statusBarPx = regionTopPx,
+            compactProgress = 0f,
+        )
+    val gap = 20f * density
+    val minStackHeight = 112f * density
+    val belowClock = clock.bottomScreenPx - regionTopPx + gap
+    val lowest = (regionHeightPx - minStackHeight).coerceAtLeast(0f)
+    return when {
+        belowClock <= lowest -> belowClock.coerceAtLeast(gap)
+        clock.topScreenPx - regionTopPx >= minStackHeight + gap -> gap
+        else -> lowest
     }
-    val gapPx = 16f * safeDensity
-    val minSpacerPx = 56f * safeDensity
-    val maxSpacerPx = (screenHeightPx * 0.46f - statusBarPx).coerceAtLeast(minSpacerPx)
-    val spacerPx = (placement.bottomScreenPx + gapPx - statusBarPx).coerceIn(minSpacerPx, maxSpacerPx)
-    return (spacerPx / safeDensity).dp
 }
 
 /**
@@ -441,7 +445,8 @@ fun ZeroOneLockStudioDepthForegroundLayer(
         ZeroOneLockStudioRuntimeState.isUnlockingOrGone.value ||
             ZeroOneLockStudioRuntimeState.lockAlpha.floatValue < 0.90f
     val notifOrMediaActive =
-        ZeroOneLockStudioRuntimeState.hasNotifications.value ||
+        (ZeroOneLockStudioRuntimeState.hasNotifications.value &&
+            !ZeroOneLockStudioRuntimeState.onlyNotificationShelf.value) ||
             ZeroOneLockStudioRuntimeState.smallClockActive.value
     val notifFadeDepth = notifOrMediaActive && config.notifBehavior != LockStudioKeys.NOTIF_KEEP_DEPTH
 

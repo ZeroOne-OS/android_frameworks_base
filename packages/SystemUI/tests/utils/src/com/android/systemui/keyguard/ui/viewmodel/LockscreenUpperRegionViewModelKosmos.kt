@@ -24,6 +24,7 @@ import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.Kosmos.Fixture
 import com.android.systemui.shade.domain.interactor.shadeModeInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.activeNotificationsInteractor
+import com.android.systemui.statusbar.notification.domain.interactor.seenNotificationsInteractor
 import com.android.systemui.statusbar.notification.stack.domain.interactor.headsUpNotificationInteractor
 import com.android.systemui.unfold.domain.interactor.unfoldTransitionInteractor
 
@@ -38,6 +39,7 @@ val Kosmos.lockscreenUpperRegionViewModelFactory by Fixture {
                 headsUpNotificationInteractor = headsUpNotificationInteractor,
                 keyguardMediaViewModelFactory = keyguardMediaViewModelFactory,
                 activeNotificationsInteractor = activeNotificationsInteractor,
+                seenNotificationsInteractor = seenNotificationsInteractor,
                 desktopInteractor = desktopInteractor,
                 transitionInteractor = keyguardTransitionInteractor,
             )
