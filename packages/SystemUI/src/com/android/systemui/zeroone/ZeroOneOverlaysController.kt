@@ -52,7 +52,7 @@ import org.json.JSONObject
 /**
  * Unified SystemUI controller managing ZeroOne OS's optional visual overlays and edge gestures:
  *
- * - Minimalist Battery Bar (top status bar edge) & Punch-Hole Camera Ring
+ * - Battery ring around the punch-hole camera (the bar is [StatusBarBatteryBarView])
  * - Smart Pixels AMOLED Battery Extender (12% / 25% / 50% shifting checkerboard)
  * - One-Handed Edge Gestures (Good Lock OHO+ style straight / diagonal-up / diagonal-down)
  * - Action bridge for Back Tap screenshot & notification shade expansion
@@ -71,13 +71,12 @@ class ZeroOneOverlaysController @Inject constructor(
     private var torchCameraId: String? = null
     private var torchOn: Boolean = false
 
-    // Battery Bar state
-    private var batteryBarMode = 0
-    private var batteryBarThicknessDp = 2
-    private var batteryBarAnimate = true
+    // Battery ring state
+    private var batteryRingOn = false
+    private var batteryRingThicknessDp = 2
     private var batteryLevel = 100
     private var batteryCharging = false
-    private var batteryBarView: BatteryBarOverlayView? = null
+    private var batteryRingView: BatteryRingOverlayView? = null
 
     // Smart Pixels state
     private var smartPixelsMode = 0 // 0=off, 1=on, 2=auto on battery saver
@@ -145,7 +144,6 @@ class ZeroOneOverlaysController @Inject constructor(
         val keys = arrayOf(
             Settings.System.ZEROONE_BATTERY_BAR_MODE,
             Settings.System.ZEROONE_BATTERY_BAR_THICKNESS,
-            Settings.System.ZEROONE_BATTERY_BAR_ANIMATE,
             Settings.System.ZEROONE_SMART_PIXELS_MODE,
             Settings.System.ZEROONE_SMART_PIXELS_PCT,
             Settings.System.ZEROONE_EDGE_GESTURES_CONFIG,
@@ -170,7 +168,7 @@ class ZeroOneOverlaysController @Inject constructor(
                             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
                             batteryLevel = if (scale > 0) (raw * 100 / scale).coerceIn(0, 100) else batteryLevel
                             batteryCharging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-                            batteryBarView?.updateState(batteryLevel, batteryCharging)
+                            batteryRingView?.updateState(batteryLevel, batteryCharging)
                         }
                         PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
                             val pm = context.getSystemService(PowerManager::class.java)
@@ -207,15 +205,12 @@ class ZeroOneOverlaysController @Inject constructor(
 
     private fun reloadSettings() {
         val cr = context.contentResolver
-        batteryBarMode = Settings.System.getIntForUser(
+        batteryRingOn = Settings.System.getIntForUser(
             cr, Settings.System.ZEROONE_BATTERY_BAR_MODE, 0, UserHandle.USER_CURRENT
-        ).coerceIn(0, 2)
-        batteryBarThicknessDp = Settings.System.getIntForUser(
+        ) == BATTERY_MODE_RING
+        batteryRingThicknessDp = Settings.System.getIntForUser(
             cr, Settings.System.ZEROONE_BATTERY_BAR_THICKNESS, 2, UserHandle.USER_CURRENT
         ).coerceIn(1, 5)
-        batteryBarAnimate = Settings.System.getIntForUser(
-            cr, Settings.System.ZEROONE_BATTERY_BAR_ANIMATE, 1, UserHandle.USER_CURRENT
-        ) == 1
 
         smartPixelsMode = Settings.System.getIntForUser(
             cr, Settings.System.ZEROONE_SMART_PIXELS_MODE, 0, UserHandle.USER_CURRENT
@@ -238,26 +233,25 @@ class ZeroOneOverlaysController @Inject constructor(
     }
 
     private fun applyAllOverlays() {
-        updateBatteryBarOverlay()
+        updateBatteryRingOverlay()
         updateSmartPixelsOverlay()
         updateEdgeHandles()
     }
 
-    // ==================== #9 BATTERY BAR & PUNCH-HOLE RING ====================
+    // ==================== #9 BATTERY RING ====================
 
-    private fun updateBatteryBarOverlay() {
+    private fun updateBatteryRingOverlay() {
         val manager = wm ?: return
-        if (batteryBarMode == 0) {
-            batteryBarView?.let { runCatching { manager.removeViewImmediate(it) } }
-            batteryBarView = null
+        if (!batteryRingOn) {
+            batteryRingView?.let { runCatching { manager.removeViewImmediate(it) } }
+            batteryRingView = null
             return
         }
         val density = context.resources.displayMetrics.density
-        val heightPx = if (batteryBarMode == 2) (64f * density).toInt()
-        else (batteryBarThicknessDp * density).toInt().coerceAtLeast(2)
+        val heightPx = (64f * density).toInt()
 
-        if (batteryBarView == null) {
-            val view = BatteryBarOverlayView(context)
+        if (batteryRingView == null) {
+            val view = BatteryRingOverlayView(context)
             val lp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 heightPx,
@@ -270,22 +264,22 @@ class ZeroOneOverlaysController @Inject constructor(
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                title = "ZeroOneBatteryBar"
+                title = "ZeroOneBatteryRing"
             }
             runCatching {
                 manager.addView(view, lp)
-                batteryBarView = view
+                batteryRingView = view
             }
         } else {
-            val v = batteryBarView!!
+            val v = batteryRingView!!
             val lp = v.layoutParams as? WindowManager.LayoutParams
             if (lp != null && lp.height != heightPx) {
                 lp.height = heightPx
                 runCatching { manager.updateViewLayout(v, lp) }
             }
         }
-        batteryBarView?.configure(batteryBarMode, batteryBarThicknessDp, batteryBarAnimate)
-        batteryBarView?.updateState(batteryLevel, batteryCharging)
+        batteryRingView?.setThickness(batteryRingThicknessDp)
+        batteryRingView?.updateState(batteryLevel, batteryCharging)
     }
 
     // ==================== #10 SMART PIXELS AMOLED EXTENDER ====================
@@ -480,23 +474,25 @@ class ZeroOneOverlaysController @Inject constructor(
     }
 }
 
-private class BatteryBarOverlayView(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+/** [Settings.System.ZEROONE_BATTERY_BAR_MODE]: 1 is the bar, see [StatusBarBatteryBarView]. */
+private const val BATTERY_MODE_RING = 2
+
+private class BatteryRingOverlayView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x26FFFFFF
         style = Paint.Style.STROKE
     }
     private val rect = RectF()
-    private var mode = 1
     private var thicknessDp = 2
-    private var animateCharging = true
     private var level = 100
     private var charging = false
 
-    fun configure(mode: Int, thicknessDp: Int, animate: Boolean) {
-        this.mode = mode
-        this.thicknessDp = thicknessDp
-        this.animateCharging = animate
+    fun setThickness(dp: Int) {
+        thicknessDp = dp
         invalidate()
     }
 
@@ -509,37 +505,26 @@ private class BatteryBarOverlayView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val density = resources.displayMetrics.density
         val strokePx = (thicknessDp * density).coerceAtLeast(2f)
-        val col = when {
+        paint.color = when {
             charging -> 0xFF5AC8C0.toInt()
             level <= 20 -> 0xFFF38BA8.toInt()
             level <= 45 -> 0xFFF6C177.toInt()
             else -> 0xFF6EE7A0.toInt()
         }
-        paint.color = col
-
-        if (mode == 2) {
-            // Punch-hole camera ring hugging the top display cutout (or top-center fallback)
-            val cutout = rootWindowInsets?.displayCutout?.boundingRectTop
-            val cx = if (cutout != null && !cutout.isEmpty) cutout.exactCenterX() else width / 2f
-            val cy = if (cutout != null && !cutout.isEmpty) cutout.exactCenterY() else 18f * density
-            val r = if (cutout != null && !cutout.isEmpty) {
-                (maxOf(cutout.width(), cutout.height()) / 2f) + strokePx * 1.3f
-            } else {
-                13f * density
-            }
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = strokePx
-            paint.strokeCap = Paint.Cap.ROUND
-            trackPaint.strokeWidth = strokePx
-            rect.set(cx - r, cy - r, cx + r, cy + r)
-            canvas.drawOval(rect, trackPaint)
-            canvas.drawArc(rect, -90f, 360f * (level / 100f), false, paint)
+        // Hugs the camera cutout, or sits at the top center without one
+        val cutout = rootWindowInsets?.displayCutout?.boundingRectTop?.takeIf { !it.isEmpty }
+        val cx = cutout?.exactCenterX() ?: (width / 2f)
+        val cy = cutout?.exactCenterY() ?: (18f * density)
+        val r = if (cutout != null) {
+            (maxOf(cutout.width(), cutout.height()) / 2f) + strokePx * 1.3f
         } else {
-            // Minimalist top status-bar edge line
-            paint.style = Paint.Style.FILL
-            val barW = width * (level / 100f)
-            canvas.drawRect(0f, 0f, barW, strokePx, paint)
+            13f * density
         }
+        paint.strokeWidth = strokePx
+        trackPaint.strokeWidth = strokePx
+        rect.set(cx - r, cy - r, cx + r, cy + r)
+        canvas.drawOval(rect, trackPaint)
+        canvas.drawArc(rect, -90f, 360f * (level / 100f), false, paint)
     }
 }
 

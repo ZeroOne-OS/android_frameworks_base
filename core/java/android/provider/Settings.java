@@ -7893,12 +7893,20 @@ public final class Settings {
                 "zeroone_battery_bar_mode";
 
         /**
-         * Battery bar thickness in dp (1..4).
+         * Thickness of the battery ring around the camera in dp (1..5).
          * @hide
          */
         @Readable
         public static final String ZEROONE_BATTERY_BAR_THICKNESS =
                 "zeroone_battery_bar_thickness";
+
+        /**
+         * Thickness of the battery bar in tenths of a millimetre on the panel (5..50).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_BATTERY_BAR_TENTHS_MM =
+                "zeroone_battery_bar_tenths_mm";
 
         /**
          * Animate battery bar while charging (0/1).

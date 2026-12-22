@@ -25,6 +25,11 @@
     android:layout_height="match_parent"
     android:fitsSystemWindows="true">
 
+    <!-- Behind everything else in the status bar; gone unless the battery bar is on -->
+    <com.android.systemui.zeroone.StatusBarBatteryBarView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
     <FrameLayout
         android:id="@+id/status_bar_launch_animation_container"
         android:layout_width="match_parent"
