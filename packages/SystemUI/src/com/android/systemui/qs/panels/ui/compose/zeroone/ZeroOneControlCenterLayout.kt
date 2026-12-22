@@ -160,6 +160,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.IconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
+import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.qs.tileimpl.QSTileImpl
@@ -271,6 +272,7 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
                         layout(placeable.width, height) { placeable.placeRelative(0, 0) }
                     }
         ) {
+            GridAnchor()
             val circleSize = ((maxWidth - 36.dp) / 4f).coerceIn(56.dp, 74.dp)
             val blockHeight = (circleSize * 2) + 12.dp
             Row(
@@ -323,12 +325,19 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
                     }
                 }
 
-                ZeroOneNothingDeviceWidgetCard(
-                    btTile = btTile,
-                    spec = spec,
-                    detailsViewModel = detailsViewModel,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
+                // A tile element like the circles beside it: anything here that is not one stays
+                // drawn on top of the expanded panel, which has its own copy of this card.
+                Element(
+                    btTile?.spec?.toElementKey() ?: NothingDeviceCardKey,
+                    Modifier.weight(1f).fillMaxHeight(),
+                ) {
+                    ZeroOneNothingDeviceWidgetCard(
+                        btTile = btTile,
+                        spec = spec,
+                        detailsViewModel = detailsViewModel,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
         return
@@ -503,6 +512,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
             qsMediaVisible = qsMediaVisible,
             qsExpansion = qsExpansion,
             listening = listening,
+            useSharedElements = useSharedElements,
             modifier = modifier,
         )
         return
@@ -3430,6 +3440,9 @@ private fun ZeroOneSecondaryWidePill(
     }
 }
 
+/** Used for the compact panel's device card when there is no Bluetooth tile. */
+private val NothingDeviceCardKey = TileSpec.create("bt").toElementKey()
+
 /**
  * Authentic Nothing OS 3.0 Control Center layout (Dark & Light):
  * - Paginated HorizontalPager (fixed 4-row height above dots + Edit pencil icon):
@@ -3465,6 +3478,7 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
     qsMediaVisible: Boolean,
     qsExpansion: () -> Float,
     listening: () -> Boolean,
+    useSharedElements: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -3800,20 +3814,31 @@ private fun ContentScope.ZeroOneNothingControlCenterLayout(
 
         // 4. Full-Width Media Player Card at the Bottom (Nothing OS 3.0)
         if (showMediaModule) {
-            ZeroOneBentoMediaCard(
-                spec = spec,
-                mediaViewModelFactory = mediaViewModelFactory,
-                mediaUiBehavior = mediaUiBehavior,
-                listening = listening,
-                onVolumeSettingsClicked = onVolumeSettingsClicked,
-                qsMediaHost = qsMediaHost,
-                qsMediaVisible = qsMediaVisible,
-                qsExpansion = qsExpansion,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .height(142.dp)
-                        .dualShadePart(rank = 3.2f, key = "zo_nothing_media"),
-            )
+            // Badge row, title, artist, progress and transport need 137dp at the default font size.
+            // The rest is the space between them; larger fonts get more height, not less space.
+            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val mediaSlot =
+                Modifier.fillMaxWidth()
+                    .height(162.dp + 36.dp * (fontScale - 1f))
+                    .dualShadePart(rank = 3.2f, key = "zo_nothing_media")
+            val media: @Composable (Modifier) -> Unit = { mod ->
+                ZeroOneBentoMediaCard(
+                    spec = spec,
+                    mediaViewModelFactory = mediaViewModelFactory,
+                    mediaUiBehavior = mediaUiBehavior,
+                    listening = listening,
+                    onVolumeSettingsClicked = onVolumeSettingsClicked,
+                    qsMediaHost = qsMediaHost,
+                    qsMediaVisible = qsMediaVisible,
+                    qsExpansion = qsExpansion,
+                    modifier = mod,
+                )
+            }
+            if (useSharedElements && MediaControlsInComposeFlag.isEnabled) {
+                Element(Media.Elements.MediaCarousel, mediaSlot) { media(Modifier.fillMaxSize()) }
+            } else {
+                media(mediaSlot)
+            }
         }
     }
 }
