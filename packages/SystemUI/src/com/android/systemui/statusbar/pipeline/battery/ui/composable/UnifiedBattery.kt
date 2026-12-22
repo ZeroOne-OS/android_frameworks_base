@@ -30,14 +30,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.scale
@@ -53,13 +56,8 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastFirstOrNull
 import com.android.systemui.battery.ThemedBatteryBody
 import com.android.systemui.common.ui.compose.load
@@ -156,6 +154,9 @@ fun BatteryCanvas(
         }
     }
 }
+
+/** Digits are round at the corners, so their box may stick out of the circle a little. */
+private const val ROUND_FIT = 1.04f
 
 // Experimentally-determined value
 private const val INTER_GLYPH_PADDING_PX = 0.8f
@@ -484,7 +485,7 @@ fun CircleBatteryBody(
     contentDescription: String = "",
 ) {
     val colorError = MaterialTheme.colorScheme.error
-    val textMeasurer = rememberTextMeasurer()
+    val levelText = remember { BatteryLevelText() }
 
     Canvas(modifier = modifier, contentDescription = contentDescription) {
         val iconStyle = iconStyleProvider()
@@ -492,7 +493,9 @@ fun CircleBatteryBody(
         val showLevel = showLevelProvider()
         val colors = colorsProvider()
 
-        val strokeWidth = size.height / 6.5f
+        val levelInside = attr == null && showLevel && level != null && level < 100
+        // A thinner ring leaves the level more room
+        val strokeWidth = size.height / if (levelInside) 10f else 6.5f
         val radius = size.height / 2f - strokeWidth / 2f
         val center = Offset(size.width / 2, size.height / 2)
 
@@ -542,27 +545,11 @@ fun CircleBatteryBody(
                     drawPath(attr.path, colors.attribution)
                 }
             }
-        } else if (showLevel && level != null && level < 100) {
+        } else if (levelInside && level != null) {
             // Draw charge level
-            val textLayoutResult =
-                textMeasurer.measure(
-                    text = level.toString(),
-                    style =
-                        TextStyle(
-                            color = colors.attribution,
-                            fontSize = 6.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                )
-
-            drawText(
-                textLayoutResult = textLayoutResult,
-                topLeft =
-                    Offset(
-                        size.width / 2 - textLayoutResult.size.width / 2f,
-                        size.height / 2 - textLayoutResult.size.height / 2f,
-                    ),
-            )
+            val inner = (radius - strokeWidth / 2f) * 2f
+            levelText.fit(level, inner, inner, maxDiagonal = inner * ROUND_FIT)
+            levelText.draw(this, center.x, center.y, colors.attribution)
         }
     }
 }
@@ -581,7 +568,7 @@ fun FullCircleBatteryBody(
     contentDescription: String = "",
 ) {
     val colorError = MaterialTheme.colorScheme.error
-    val textMeasurer = rememberTextMeasurer()
+    val levelText = remember { BatteryLevelText() }
 
     Canvas(modifier = modifier, contentDescription = contentDescription) {
         val level = levelProvider()
@@ -628,26 +615,14 @@ fun FullCircleBatteryBody(
                 }
             }
         } else if (showLevel && level != null && level < 100) {
-            val textLayoutResult =
-                textMeasurer.measure(
-                    text = level.toString(),
-                    style =
-                        TextStyle(
-                            fontSize = 6.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                )
-            val fillCoversText =
-                radius * drawFrac >= textLayoutResult.size.height / 2f
-            drawText(
-                textLayoutResult = textLayoutResult,
-                color = if (fillCoversText) colors.backgroundOnly else fillColor,
-                topLeft =
-                    Offset(
-                        size.width / 2 - textLayoutResult.size.width / 2f,
-                        size.height / 2 - textLayoutResult.size.height / 2f,
-                    ),
-            )
+            levelText.fit(level, size.width, size.height, maxDiagonal = radius * 2f * ROUND_FIT)
+            // The disk grows from behind the level, so each part takes the color that shows on it
+            levelText.draw(this, center.x, center.y, fillColor)
+            clipPath(
+                Path().apply { addOval(ComposeRect(center, radius * drawFrac)) }
+            ) {
+                levelText.draw(this, center.x, center.y, colors.glyph)
+            }
         }
     }
 }
@@ -690,11 +665,15 @@ fun ZeroOneCustomBatteryBody(
     contentDescription: String = "",
 ) {
     val colorError = MaterialTheme.colorScheme.error
-    val textMeasurer = rememberTextMeasurer()
+    val levelText = remember { BatteryLevelText() }
     val layoutId =
         when (iconStyle) {
             BatteryRepository.ICON_STYLE_PORTRAIT ->
-                BatteryMeasurePolicy.LayoutId.FrameThemed(width = 8.6f, height = 13f)
+                BatteryMeasurePolicy.LayoutId.FrameThemed(
+                    // Two digits side by side need a wider body
+                    width = if (showLevelProvider()) 10.4f else 8.6f,
+                    height = 13f,
+                )
             BatteryRepository.ICON_STYLE_RING_GAUGE,
             BatteryRepository.ICON_STYLE_SQUIRCLE ->
                 BatteryMeasurePolicy.LayoutId.FrameThemed(width = 13f, height = 13f)
@@ -717,8 +696,9 @@ fun ZeroOneCustomBatteryBody(
                 level <= 20 -> colorError
                 else -> colors.fill
             }
+        // Faint under a level: the digits past the fill are drawn in the color of the icon itself
         val trackColor =
-            if (showLevel) colors.backgroundWithGlyph else colors.backgroundOnly
+            if (showLevel) colors.attribution.copy(alpha = 0.28f) else colors.backgroundOnly
 
         fun drawAttrCentered(boxLeft: Float, boxTop: Float, boxW: Float, boxH: Float, tint: Color) {
             if (attr == null) return
@@ -754,31 +734,17 @@ fun ZeroOneCustomBatteryBody(
             fillClipTop: Float,
             fillClipRight: Float,
             fillClipBottom: Float,
-            fontSizeSp: Float,
+            maxWidth: Float,
+            maxHeight: Float = boxH * LEVEL_HEIGHT,
+            condense: Float = 1f,
         ) {
-            val layout =
-                textMeasurer.measure(
-                    text = level.toString(),
-                    style =
-                        TextStyle(
-                            fontSize = fontSizeSp.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                )
-            val tx = boxLeft + (boxW - layout.size.width) / 2f
-            val ty = boxTop + (boxH - layout.size.height) / 2f
-            drawText(
-                textLayoutResult = layout,
-                color = colors.attribution,
-                topLeft = Offset(tx, ty),
-            )
+            levelText.fit(level, maxWidth, maxHeight, condense = condense)
+            val cx = boxLeft + boxW / 2f
+            val cy = boxTop + boxH / 2f
+            levelText.draw(this, cx, cy, colors.attribution)
             if (fillClipRight > fillClipLeft && fillClipBottom > fillClipTop) {
                 clipRect(fillClipLeft, fillClipTop, fillClipRight, fillClipBottom) {
-                    drawText(
-                        textLayoutResult = layout,
-                        color = colors.glyph,
-                        topLeft = Offset(tx, ty),
-                    )
+                    levelText.draw(this, cx, cy, colors.glyph)
                 }
             }
         }
@@ -834,7 +800,7 @@ fun ZeroOneCustomBatteryBody(
                     drawDualContrastLevel(
                         0f, 0f, bodyW, bodyH,
                         pad, pad, pad + fillW, pad + innerH,
-                        fontSizeSp = if (level == 100) 6.2f else 7.2f,
+                        maxWidth = bodyW - pad * 3f,
                     )
                 } else if (attr != null) {
                     drawAttrCentered(0f, 0f, bodyW, bodyH, colors.attribution)
@@ -885,7 +851,7 @@ fun ZeroOneCustomBatteryBody(
                     drawDualContrastLevel(
                         0f, 0f, bodyW, bodyH,
                         0f, 0f, fillW, bodyH,
-                        fontSizeSp = if (level == 100) 6.4f else 7.4f,
+                        maxWidth = bodyW - stroke * 4f,
                     )
                 } else if (attr != null) {
                     drawAttrCentered(0f, 0f, bodyW, bodyH, colors.attribution)
@@ -918,7 +884,7 @@ fun ZeroOneCustomBatteryBody(
                     drawDualContrastLevel(
                         0f, 0f, bodyW, bodyH,
                         0f, 0f, fillW, bodyH,
-                        fontSizeSp = if (level == 100) 6.6f else 7.6f,
+                        maxWidth = bodyW - cr,
                     )
                 } else if (attr != null) {
                     drawAttrCentered(0f, 0f, bodyW, bodyH, colors.attribution)
@@ -934,7 +900,8 @@ fun ZeroOneCustomBatteryBody(
                 val bodyH = size.height - bodyTop
                 val bodyW = size.width
                 val cr = bodyW * 0.22f
-                val stroke = (bodyW * 0.11f).coerceAtLeast(1f)
+                val levelInside = attr == null && showLevel && level < 100
+                val stroke = (bodyW * if (levelInside) 0.07f else 0.11f).coerceAtLeast(1f)
 
                 // Top cap
                 drawRoundRect(
@@ -971,11 +938,12 @@ fun ZeroOneCustomBatteryBody(
                 )
                 if (attr != null) {
                     drawAttrCentered(0f, bodyTop, bodyW, bodyH, colors.attribution)
-                } else if (showLevel && level < 100) {
+                } else if (levelInside) {
                     drawDualContrastLevel(
                         0f, bodyTop, bodyW, bodyH,
                         0f, fillTop, bodyW, bodyTop + bodyH,
-                        fontSizeSp = 5.4f,
+                        maxWidth = bodyW - stroke * 3f,
+                        condense = 0.88f,
                     )
                 }
             }
@@ -1012,20 +980,29 @@ fun ZeroOneCustomBatteryBody(
                 val segW = (totalSegW / segCount).coerceAtLeast(1f)
                 val segH = (bodyH - padY * 2f).coerceAtLeast(1f)
                 val segCr = (segW * 0.38f).coerceAtLeast(0.8f)
+                val levelInside = attr == null && showLevel
+                // The segments step back behind a level
+                val segAlpha = if (levelInside) 0.45f else 1f
 
                 for (i in 0 until segCount) {
                     val segStartPct = i * 20f
                     val segFill = ((level - segStartPct) / 20f).coerceIn(0f, 1f)
                     val sx = padX + i * (segW + segGap)
                     drawRoundRect(
-                        color = colors.backgroundOnly,
+                        color =
+                            colors.backgroundOnly.copy(
+                                alpha = colors.backgroundOnly.alpha * segAlpha
+                            ),
                         topLeft = Offset(sx, padY),
                         size = Size(segW, segH),
                         cornerRadius = CornerRadius(segCr, segCr),
                     )
                     if (segFill > 0.05f) {
                         drawRoundRect(
-                            color = activeColor.copy(alpha = (0.35f + 0.65f * segFill).coerceIn(0f, 1f)),
+                            color =
+                                activeColor.copy(
+                                    alpha = (0.35f + 0.65f * segFill).coerceIn(0f, 1f) * segAlpha
+                                ),
                             topLeft = Offset(sx, padY),
                             size = Size(segW, segH),
                             cornerRadius = CornerRadius(segCr, segCr),
@@ -1034,12 +1011,17 @@ fun ZeroOneCustomBatteryBody(
                 }
                 if (attr != null) {
                     drawAttrCentered(0f, 0f, bodyW, bodyH, colors.attribution)
+                } else if (levelInside) {
+                    levelText.fit(level, bodyW - stroke * 4f, bodyH * LEVEL_HEIGHT)
+                    levelText.clearRim(this, bodyW / 2f, bodyH / 2f, stroke)
+                    levelText.draw(this, bodyW / 2f, bodyH / 2f, colors.attribution)
                 }
             }
 
             BatteryRepository.ICON_STYLE_RING_GAUGE -> {
                 // Thick 270-degree open speedometer gauge with rounded stroke caps
-                val stroke = size.height / 5.2f
+                val levelInside = attr == null && showLevel && level < 100
+                val stroke = size.height / if (levelInside) 9f else 5.2f
                 val radius = size.minDimension / 2f - stroke / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val arcTopLeft = Offset(center.x - radius, center.y - radius)
@@ -1068,25 +1050,10 @@ fun ZeroOneCustomBatteryBody(
                 }
                 if (attr != null) {
                     drawAttrCentered(0f, 0f, size.width, size.height, colors.attribution)
-                } else if (showLevel && level < 100) {
-                    val layout =
-                        textMeasurer.measure(
-                            text = level.toString(),
-                            style =
-                                TextStyle(
-                                    color = colors.attribution,
-                                    fontSize = 5.8.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                ),
-                        )
-                    drawText(
-                        textLayoutResult = layout,
-                        topLeft =
-                            Offset(
-                                center.x - layout.size.width / 2f,
-                                center.y - layout.size.height / 2f,
-                            ),
-                    )
+                } else if (levelInside) {
+                    val inner = (radius - stroke / 2f) * 2f
+                    levelText.fit(level, inner, inner, maxDiagonal = inner * ROUND_FIT)
+                    levelText.draw(this, center.x, center.y, colors.attribution)
                 }
             }
 
@@ -1143,7 +1110,7 @@ fun ZeroOneCustomBatteryBody(
                     drawDualContrastLevel(
                         0f, 0f, bodyW, bodyH,
                         0f, 0f, fillW, bodyH,
-                        fontSizeSp = if (level == 100) 6.4f else 7.4f,
+                        maxWidth = bodyW - stroke * 4f,
                     )
                 } else if (attr != null) {
                     drawAttrCentered(0f, 0f, bodyW, bodyH, colors.attribution)
@@ -1152,7 +1119,8 @@ fun ZeroOneCustomBatteryBody(
 
             BatteryRepository.ICON_STYLE_SQUIRCLE -> {
                 // Rounded squircle liquid tank filling bottom-to-top
-                val stroke = (size.height * 0.10f).coerceAtLeast(1f)
+                val levelInside = attr == null && showLevel && level < 100
+                val stroke = (size.height * if (levelInside) 0.07f else 0.10f).coerceAtLeast(1f)
                 val cr = size.minDimension * 0.30f
                 drawRoundRect(
                     color = trackColor,
@@ -1181,11 +1149,11 @@ fun ZeroOneCustomBatteryBody(
                 )
                 if (attr != null) {
                     drawAttrCentered(0f, 0f, size.width, size.height, colors.attribution)
-                } else if (showLevel && level < 100) {
+                } else if (levelInside) {
                     drawDualContrastLevel(
                         0f, 0f, size.width, size.height,
                         0f, fillTop, size.width, size.height,
-                        fontSizeSp = 5.8f,
+                        maxWidth = size.width - stroke * 3.4f,
                     )
                 }
             }
