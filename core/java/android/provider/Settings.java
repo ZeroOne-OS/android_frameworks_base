@@ -20429,6 +20429,14 @@ public final class Settings {
         public static final String GPU_DEBUG_LAYERS_GLES = "gpu_debug_layers_gles";
 
         /**
+         * The games ZeroFrame makes frames for: package names separated by commas. ZeroEngine
+         * writes it, GraphicsEnvironment reads it when a game starts.
+         * @hide
+         */
+        @Readable
+        public static final String ZEROFRAME_GAMES = "zeroframe_games";
+
+        /**
          * Addition app for GPU layer discovery
          * @hide
          */

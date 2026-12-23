@@ -127,6 +127,10 @@ public class GraphicsEnvironment {
     private static final String ANGLE_GL_DRIVER_CHOICE_NATIVE = "native";
     private static final String SYSTEM_ANGLE_STRING = "system";
 
+    // Installed by ZeroEngine (native/zeroframe); frameworks/native's egl_layers.cpp knows the path
+    private static final String ZEROFRAME_DIR = "/system_ext/lib64";
+    private static final String ZEROFRAME_LAYER = "libzeroframe.so";
+
     private ClassLoader mClassLoader;
     private String mLibrarySearchPaths;
     private String mLibraryPermittedPaths;
@@ -319,6 +323,24 @@ public class GraphicsEnvironment {
     }
 
     /**
+     * Whether the user turned on ZeroFrame, the layer of the system that shows made frames between
+     * a game's own, for this game. Unlike a debug layer it is part of the system image and works
+     * for games that are not debuggable; no other library can be named this way.
+     */
+    private static boolean isZeroFrameGame(Bundle coreSettings, String packageName) {
+        // Every app comes through here, some without core settings
+        if (coreSettings == null) return false;
+        final String games = coreSettings.getString(Settings.Global.ZEROFRAME_GAMES);
+        if (games == null || games.isEmpty() || packageName == null || packageName.isEmpty()) {
+            return false;
+        }
+        for (String game : games.split(",")) {
+            if (game.equals(packageName)) return true;
+        }
+        return false;
+    }
+
+    /**
      * Set up layer search paths for all apps
      */
     private void setupGpuLayers(
@@ -341,6 +363,10 @@ public class GraphicsEnvironment {
             if (layersGLES != null && !layersGLES.isEmpty()) {
                 setDebugLayersGLES(layersGLES);
             }
+        } else if (isZeroFrameGame(coreSettings, packageName)) {
+            Log.i(TAG, "ZeroFrame for " + packageName);
+            setDebugLayersGLES(ZEROFRAME_LAYER);
+            layerPaths = ZEROFRAME_DIR + File.pathSeparator;
         }
 
         // Include the app's lib directory in all cases
