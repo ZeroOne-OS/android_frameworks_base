@@ -53,6 +53,7 @@ class QSFragmentComposeTest : SysuiTestCase() {
                 tiles = { Tiles(TILES_HEIGHT_PORTRAIT) },
                 media = { Media() },
                 mediaInRow = false,
+                isBrightnessAtBottom = false,
             )
         }
 
@@ -74,6 +75,7 @@ class QSFragmentComposeTest : SysuiTestCase() {
                 tiles = { Tiles(TILES_HEIGHT_LANDSCAPE) },
                 media = { Media() },
                 mediaInRow = true,
+                isBrightnessAtBottom = false,
             )
         }
 
@@ -98,6 +100,7 @@ class QSFragmentComposeTest : SysuiTestCase() {
                 tiles = { Tiles(TILES_HEIGHT_PORTRAIT) },
                 media = { Media() },
                 mediaInRow = false,
+                isBrightnessAtBottom = false,
             )
         }
 
@@ -125,6 +128,7 @@ class QSFragmentComposeTest : SysuiTestCase() {
                 tiles = { Tiles(TILES_HEIGHT_PORTRAIT) },
                 media = { Media() },
                 mediaInRow = true,
+                isBrightnessAtBottom = false,
             )
         }
 

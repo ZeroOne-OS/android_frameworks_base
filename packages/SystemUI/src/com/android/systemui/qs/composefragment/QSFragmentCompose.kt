@@ -33,13 +33,11 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -91,7 +89,6 @@ import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced
 import com.android.compose.animation.scene.ContentKey
@@ -118,6 +115,9 @@ import com.android.systemui.compose.modifiers.sysUiResTagContainer
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dump.DumpManager
+import com.android.systemui.dump.util.asIndenting
+import com.android.systemui.dump.util.printSection
+import com.android.systemui.dump.util.println
 import com.android.systemui.initOnBackPressedDispatcherOwner
 import com.android.systemui.keyboard.shortcut.ui.composable.InteractionsConfig
 import com.android.systemui.keyboard.shortcut.ui.composable.ProvideShortcutHelperIndication
@@ -152,8 +152,8 @@ import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileDetails
 import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterLayout
-import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQuickControlCenterLayout
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQuickControlCenterLayout
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.model.QsShadeComponent
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
@@ -167,10 +167,9 @@ import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.statusbar.policy.ConfigurationController.ConfigurationListener
 import com.android.systemui.util.LifecycleFragment
-import com.android.systemui.util.asIndenting
 import com.android.systemui.util.kotlin.pairwise
-import com.android.systemui.util.printSection
-import com.android.systemui.util.println
+import com.android.systemui.utils.lifecycle.repeatOnLifecycle
+import com.android.systemui.utils.lifecycle.sysuiLifecycleScope
 import java.io.PrintWriter
 import java.util.function.Consumer
 import javax.inject.Inject
@@ -223,10 +222,10 @@ constructor(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        viewModel = qsFragmentComposeViewModelFactory.create(lifecycleScope)
+        viewModel = qsFragmentComposeViewModelFactory.create(sysuiLifecycleScope)
 
         setListenerCollections()
-        lifecycleScope.launch { viewModel.activate() }
+        sysuiLifecycleScope.launch { viewModel.activate() }
     }
 
     override fun onCreateView(
@@ -366,7 +365,7 @@ constructor(
             launch {
                 synchronizeQsState(
                     sceneState,
-                    viewModel.containerViewModel.editModeViewModel.isEditing,
+                    viewModel.containerViewModel.editModeViewModel.isEditingFlow,
                     snapshotFlow { viewModel.expansionState }.map { it.progress },
                 )
             }
@@ -644,7 +643,7 @@ constructor(
         }
 
     private fun setListenerCollections() {
-        lifecycleScope.launch {
+        sysuiLifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var lastQqsHeight = -1
                 var lastQqsMediaVisible: Boolean? = null
@@ -664,7 +663,7 @@ constructor(
                 launch {
                     setListenerJob(
                         heightListener,
-                        viewModel.containerViewModel.editModeViewModel.isEditing,
+                        viewModel.containerViewModel.editModeViewModel.isEditingFlow,
                     ) {
                         onQsHeightChanged()
                     }
@@ -672,7 +671,7 @@ constructor(
                 launch {
                     setListenerJob(
                         qsContainerController,
-                        viewModel.containerViewModel.editModeViewModel.isEditing,
+                        viewModel.containerViewModel.editModeViewModel.isEditingFlow,
                     ) {
                         setCustomizerShowing(it, EDIT_MODE_TIME_MILLIS.toLong())
                     }
@@ -857,7 +856,7 @@ constructor(
                                 brightness = BrightnessSlider,
                                 volume = VolumeSlider,
                                 mediaInRow = viewModel.qqsMediaInRow,
-                                components = viewModel.containerViewModel.shadeComponents,
+                                components = shadeComponents(),
                             )
                         }
                     }
@@ -1085,7 +1084,7 @@ constructor(
                                     tiles = TileGrid,
                                     media = Media,
                                     mediaInRow = viewModel.qsMediaInRow,
-                                    components = containerViewModel.shadeComponents,
+                                    components = shadeComponents(),
                                 )
                             }
                         }
@@ -1106,6 +1105,17 @@ constructor(
             Spacer(Modifier.height { bottomContentPadding }.fillMaxWidth())
         }
     }
+
+    /** The order of the sliders, tiles and media the user picked for the single shade. */
+    @Composable
+    private fun shadeComponents(): List<QsShadeComponent> =
+        rememberViewModel("QSFragmentCompose-shadeComponents") {
+                viewModel.containerViewModel.shadeComponentsViewModelFactory.create(
+                    isDualShade = false
+                )
+            }
+            .qsShadeComponents
+            .elements
 
     @Composable
     private fun EditModeElement(modifier: Modifier = Modifier) {
@@ -1141,7 +1151,7 @@ constructor(
         // DumpManager doesn't like repeated identifiers. Also, put it first because DumpHandler
         // matches by end.
         val stringId = "$instanceId-QSFragmentCompose"
-        lifecycleScope.launch {
+        sysuiLifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.CREATED) {
                 try {
                     dumpManager.registerNormalDumpable(stringId, this@QSFragmentCompose)

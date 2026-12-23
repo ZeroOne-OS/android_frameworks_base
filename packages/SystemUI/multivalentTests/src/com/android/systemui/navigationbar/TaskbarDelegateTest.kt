@@ -5,10 +5,11 @@ import android.os.Handler
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.app.displaylib.DisplaysWithDecorationsRepositoryCompat
+import com.android.app.displaylib.PerDisplayRepository
 import com.android.systemui.LauncherProxyService
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.dump.DumpManager
-import com.android.app.displaylib.PerDisplayRepository
+import com.android.systemui.inputmethod.ui.binder.ImeSwitcherMenuBinder
 import com.android.systemui.model.SysUiState
 import com.android.systemui.navigationbar.gestural.EdgeBackGestureHandler
 import com.android.systemui.plugins.statusbar.StatusBarStateController
@@ -68,7 +69,9 @@ class TaskbarDelegateTest : SysuiTestCase() {
     @Mock lateinit var mStatusBarStateController: StatusBarStateController
     @Mock lateinit var mDisplayTracker: DisplayTracker
     @Mock lateinit var mHandler: Handler
-    @Mock lateinit var mDisplaysWithDecorationsRepositoryCompat: DisplaysWithDecorationsRepositoryCompat
+    @Mock lateinit var mImeSwitcherMenuBinder: ImeSwitcherMenuBinder
+    @Mock
+    lateinit var mDisplaysWithDecorationsRepositoryCompat: DisplaysWithDecorationsRepositoryCompat
     @Mock lateinit var mCoroutineDispatcher: CoroutineDispatcher
 
     @Before
@@ -90,6 +93,7 @@ class TaskbarDelegateTest : SysuiTestCase() {
                 mLightBarControllerFactory,
                 mStatusBarKeyguardViewManager,
                 mStatusBarStateController,
+                mImeSwitcherMenuBinder,
                 mHandler,
                 { mock(PerDisplayRepository::class.java) as PerDisplayRepository<SysUiState> },
                 { mock(AutoHideControllerStore::class.java) },

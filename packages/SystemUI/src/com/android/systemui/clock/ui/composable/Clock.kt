@@ -22,12 +22,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.em
+import com.android.systemui.clock.ui.viewmodel.ClockTexts
 import com.android.systemui.clock.ui.viewmodel.ClockViewModel
+
+private const val SMALL_AM_PM_SCALE = 0.7f
 
 /** Composable for the clock UI that is shown on the top left of the status bar and the shade. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -39,7 +45,7 @@ fun Clock(
     textStyle: TextStyle = MaterialTheme.typography.bodyMediumEmphasized,
 ) {
     Text(
-        text = clockViewModel.clockText,
+        text = clockViewModel.clockTexts.toAnnotatedString(),
         color = textColor,
         style =
             if (clockViewModel.useBoldClock) {
@@ -52,6 +58,19 @@ fun Clock(
         softWrap = false,
         maxLines = 1,
         overflow = TextOverflow.Visible,
-        modifier = modifier.semantics { contentDescription = clockViewModel.contentDescriptionText },
+        modifier = modifier,
     )
+}
+
+private fun ClockTexts.toAnnotatedString(): AnnotatedString {
+    if (smallSuffixLength == 0) {
+        return AnnotatedString(clockText)
+    }
+    val smallStart = clockText.length - smallSuffixLength
+    return buildAnnotatedString {
+        append(clockText.substring(0, smallStart))
+        withStyle(SpanStyle(fontSize = SMALL_AM_PM_SCALE.em)) {
+            append(clockText.substring(smallStart))
+        }
+    }
 }

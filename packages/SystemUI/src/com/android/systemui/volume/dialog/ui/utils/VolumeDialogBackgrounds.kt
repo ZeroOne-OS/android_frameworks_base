@@ -9,6 +9,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
+import com.android.systemui.common.shared.colors.BlurPanelColors.panelWithSE0
 import com.android.systemui.res.R
 import com.android.systemui.shade.ui.ShadeColors
 import com.android.systemui.statusbar.SurfaceBlurSettings
@@ -31,13 +32,11 @@ fun GradientDrawable.setBlurFallbackColor(context: Context, supported: Boolean) 
         return
     }
     setStroke(0, Color.TRANSPARENT)
-    val baseColor = context.getColor(
-        if (volumeBlurActive || (supported && customOpacity >= 0)) {
-            R.color.volume_dialog_view_background_blur
-        } else {
-            R.color.volume_dialog_view_background_blur_fallback
-        }
-    )
+    val baseColor =
+        panelWithSE0(
+            context,
+            blurSupported = volumeBlurActive || (supported && customOpacity >= 0),
+        )
     setColor(
         if (supported) SurfaceBlurSettings.applyOpacity(baseColor, customOpacity) else baseColor
     )

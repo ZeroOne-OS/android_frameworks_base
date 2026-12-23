@@ -22,6 +22,7 @@ import android.graphics.Color
 import android.graphics.PointF
 import android.os.UserHandle
 import android.provider.Settings
+import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,6 +31,8 @@ import androidx.core.animation.LinearInterpolator
 import androidx.core.animation.PathInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import com.android.internal.graphics.ColorUtils
+import com.android.internal.jank.Cuj
+import com.android.internal.jank.InteractionJankMonitor
 import com.android.settingslib.Utils
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.deviceentry.domain.interactor.AuthRippleInteractor
@@ -56,6 +59,7 @@ constructor(
     @Main private val sysuiContext: Context,
     private val authRippleInteractor: AuthRippleInteractor,
     keyguardInteractor: KeyguardInteractor,
+    val interactionJankMonitor: InteractionJankMonitor,
 ) : HydratedActivatable() {
     private val color =
         keyguardInteractor.isDozing.map { isDozing ->
@@ -133,6 +137,11 @@ constructor(
             .map { it == DwellRipplePhase.PULSE_OUT }
             .hydratedStateOf(false)
 
+    /** Notifies that an unlock ripple effect animation is about to start running. */
+    fun startShowingUnlockRipple(view: View) {
+        interactionJankMonitor.begin(view, Cuj.CUJ_UNLOCK_AUTH_RIPPLE)
+    }
+
     /**
      * Notifies that an unlock ripple effect animation has finished running. Must be called by the
      * UI to report that an unlock ripple animation, which was started due to [showUnlockRipple]
@@ -141,6 +150,7 @@ constructor(
     fun finishShowingUnlockRipple() {
         showUnlockRipple = false
         authRippleInteractor.resetAdbTriggeredRipple()
+        interactionJankMonitor.end(Cuj.CUJ_UNLOCK_AUTH_RIPPLE)
     }
 
     override suspend fun onActivated() {

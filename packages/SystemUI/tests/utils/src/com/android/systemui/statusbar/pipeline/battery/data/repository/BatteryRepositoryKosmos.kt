@@ -21,9 +21,9 @@ import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.testDispatcher
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.log.table.logcatTableLogBuffer
-import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
 import com.android.systemui.statusbar.policy.batteryController
 import com.android.systemui.statusbar.policy.configurationController
+import com.android.systemui.user.data.repository.userRepository
 
 /** Use [Kosmos.batteryController.fake] to make the repo have the state you want */
 val Kosmos.batteryRepository by
@@ -34,7 +34,7 @@ val Kosmos.batteryRepository by
             testDispatcher,
             batteryController,
             configurationController,
-            systemSettingsRepository,
+            userRepository,
             logcatTableLogBuffer(this, "BatteryTableLog"),
         )
     }

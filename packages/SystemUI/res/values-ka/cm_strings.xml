@@ -67,7 +67,6 @@
     <string name="status_bar_firewall">ქსელის ფარი</string>
     <string name="battery_notification_channel_tv">ბატარეის გაფრთხილება</string>
     <string name="screenshot_delete_label">წაშლა</string>
-    <string name="screenshot_delete_description">ეკრანის სურათის წაშლა</string>
     <string name="screenrecord_lowquality_label">დაბალი ხარისხი</string>
     <string name="screenrecord_lowquality_summary">ფაილის ზომის შესამცირებლად</string>
     <string name="screenrecord_longer_timeout_switch_label">დიდი ფაილის ზღვრული ზომა</string>

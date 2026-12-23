@@ -36,12 +36,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.keyguard.logging.KeyguardQuickAffordancesLogger
-import com.android.systemui.Flags.enableLockscreenBlur
 import com.android.systemui.animation.Expandable
 import com.android.systemui.animation.view.LaunchableImageView
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.binder.IconViewBinder
-import com.android.systemui.common.ui.view.BackgroundBlurAlphaSync
 import com.android.systemui.common.ui.view.updateLongClickListener
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardQuickAffordanceHapticViewModel
@@ -49,12 +47,13 @@ import com.android.systemui.keyguard.ui.viewmodel.KeyguardQuickAffordanceViewMod
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.res.R
+import com.android.systemui.shared.system.BlurUtils.isLockscreenBlurEnabled
 import com.android.systemui.statusbar.VibratorHelper
 import com.android.systemui.util.doOnEnd
+import com.android.systemui.utils.lifecycle.repeatOnLifecycle
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import com.google.android.msdl.domain.MSDLPlayer
 import javax.inject.Inject
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -76,7 +75,10 @@ constructor(
     private val EXIT_DOZE_BUTTON_REVEAL_ANIMATION_DURATION_MS = 250L
     private val SCALE_SELECTED_BUTTON = 1.23f
     private val DIM_ALPHA = 0.3f
+    private val DIM_ALPHA_FOR_BLUR = 0.8f
     private val TAG = "KeyguardQuickAffordanceViewBinder"
+
+    private val isLockscreenBlurEnabled = isLockscreenBlurEnabled()
 
     /**
      * Defines interface for an object that acts as the binding between the view and its view-model.
@@ -104,7 +106,7 @@ constructor(
 
         val disposableHandle =
             view.repeatWhenAttached {
-                if (enableLockscreenBlur() && view.background !is LayerDrawable) {
+                if (isLockscreenBlurEnabled && view.background !is LayerDrawable) {
                     val blurDrawable =
                         view.viewRootImpl.createBackgroundBlurDrawable().apply {
                             setCornerRadius(cornerRadius)
@@ -139,7 +141,7 @@ constructor(
                         }
                     }
 
-                    if (enableLockscreenBlur()) {
+                    if (isLockscreenBlurEnabled) {
                         launch {
                             combine(
                                     windowRootViewBlurInteractor.isBlurCurrentlySupported,
@@ -149,25 +151,6 @@ constructor(
                                     },
                                 )
                                 .collect {}
-                        }
-
-                        // The blur region only knows the drawable's own alpha: follow the alpha
-                        // (and visibility) the button is really drawn with - its own/dimmed alpha,
-                        // keyguard root fade on unlock, shade drag - so the blur does not outlive
-                        // the button. This is the only writer of the blur drawable's alpha.
-                        // Tied to this scope, so it also stops on destroy() while still attached.
-                        launch {
-                            val blurAlphaSync =
-                                BackgroundBlurAlphaSync(view) {
-                                        (view.background as? LayerDrawable)?.getDrawable(0)
-                                            as? BackgroundBlurDrawable
-                                    }
-                                    .start()
-                            try {
-                                awaitCancellation()
-                            } finally {
-                                blurAlphaSync.dispose()
-                            }
                         }
                     }
                 }
@@ -190,11 +173,11 @@ constructor(
         view: View,
         isBlurSupported: Boolean,
     ) {
-        if (enableLockscreenBlur() && view.background is LayerDrawable) {
+        if (isLockscreenBlurEnabled && view.background is LayerDrawable) {
             val blurDrawable =
                 (view.background as LayerDrawable).getDrawable(0) as BackgroundBlurDrawable
             blurDrawable.setVisible(
-                isBlurSupported && viewModel.isSelected && !viewModel.isActivated,
+                isBlurSupported && !viewModel.isSelected && !viewModel.isActivated,
                 false,
             )
             (view.background as LayerDrawable)
@@ -323,14 +306,34 @@ constructor(
         viewModel: Flow<KeyguardQuickAffordanceViewModel>,
         alphaFlow: Flow<Float>,
     ) {
-        combine(viewModel.map { it.isDimmed }, alphaFlow) { isDimmed, alpha ->
-                if (isDimmed) DIM_ALPHA else alpha
-            }
-            .collect {
-                // With lockscreen blur, BackgroundBlurAlphaSync folds the view alpha into the
-                // blur drawable on the next frame.
-                view.alpha = it
-            }
+        if (isLockscreenBlurEnabled) {
+            combine(
+                    viewModel.map { it.isDimmed },
+                    alphaFlow,
+                    windowRootViewBlurInteractor.isBlurCurrentlySupported,
+                ) { isDimmed, alpha, isBlurSupported ->
+                    if (isDimmed) {
+                        if (isBlurSupported) {
+                            DIM_ALPHA_FOR_BLUR
+                        } else {
+                            DIM_ALPHA
+                        }
+                    } else {
+                        alpha
+                    }
+                }
+                .collect {
+                    if (view.background is LayerDrawable) {
+                        (view.background as LayerDrawable).getDrawable(0).alpha = (it * 255).toInt()
+                    }
+                    view.alpha = it
+                }
+        } else {
+            combine(viewModel.map { it.isDimmed }, alphaFlow) { isDimmed, alpha ->
+                    if (isDimmed) DIM_ALPHA else alpha
+                }
+                .collect { view.alpha = it }
+        }
     }
 
     private fun getBackgroundTintList(
@@ -343,7 +346,7 @@ constructor(
                 view.context.getColor(
                     if (viewModel.isActivated) {
                         com.android.internal.R.color.materialColorPrimaryFixed
-                    } else if (enableLockscreenBlur() && isBlurSupported) {
+                    } else if (isLockscreenBlurEnabled && isBlurSupported) {
                         com.android.internal.R.color.customColorSurfaceEffect1
                     } else {
                         com.android.internal.R.color.materialColorSurfaceContainerHigh

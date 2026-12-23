@@ -64,7 +64,6 @@
     <string name="status_bar_firewall">防火牆</string>
     <string name="battery_notification_channel_tv">電量警告</string>
     <string name="screenshot_delete_label">刪除</string>
-    <string name="screenshot_delete_description">刪除螢幕截圖</string>
     <string name="screenrecord_lowquality_label">降低畫質</string>
     <string name="screenrecord_lowquality_summary">縮小檔案大小</string>
     <string name="screenrecord_longer_timeout_switch_label">提高檔案大小上限</string>

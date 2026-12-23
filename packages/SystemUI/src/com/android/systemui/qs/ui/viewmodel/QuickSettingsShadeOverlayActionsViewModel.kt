@@ -46,7 +46,7 @@ constructor(
 ) : UserActionsViewModel() {
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
-        combine(editModeViewModel.isEditing, shadeModeInteractor.shadeMode) {
+        combine(editModeViewModel.isEditingFlow, shadeModeInteractor.shadeModeFlow) {
             isEditing,
             shadeMode ->
             val hideQuickSettings = HideOverlay(Overlays.QuickSettingsShade)

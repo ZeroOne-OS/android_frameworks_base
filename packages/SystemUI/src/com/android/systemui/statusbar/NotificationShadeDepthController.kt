@@ -49,7 +49,7 @@ import com.android.systemui.display.data.repository.FocusedDisplayRepository
 import com.android.systemui.dump.DumpManager
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.plugins.statusbar.StatusBarStateController
-import com.android.systemui.scene.shared.flag.SceneContainerFlag
+import com.android.systemui.scene.shared.flag.DepthControllerCleanupFlag
 import com.android.systemui.shade.ShadeExpansionChangeEvent
 import com.android.systemui.shade.ShadeExpansionListener
 import com.android.systemui.shade.data.repository.ShadeDisplaysRepository
@@ -147,6 +147,10 @@ constructor(
 
     // Shade expansion offset that happens when pulling down on a HUN.
     var panelPullDownMinFraction = 0f
+        set(value) {
+            if (DepthControllerCleanupFlag.isEnabled) return
+            field = value
+        }
 
     var existingStatusBarState: Int? = null
 
@@ -155,6 +159,7 @@ constructor(
     @VisibleForTesting var brightnessMirrorSpring = DepthAnimation()
     var brightnessMirrorVisible: Boolean = false
         set(value) {
+            if (DepthControllerCleanupFlag.isEnabled) return
             field = value
             brightnessMirrorSpring.animateTo(
                 if (value) blurUtils.blurRadiusOfRatio(1f).toInt() else 0
@@ -163,6 +168,7 @@ constructor(
 
     var qsPanelExpansion = 0f
         set(value) {
+            if (DepthControllerCleanupFlag.isEnabled) return
             if (value.isNaN()) {
                 Log.w(TAG, "Invalid qs expansion")
                 return
@@ -175,6 +181,7 @@ constructor(
     /** How much we're transitioning to the full shade */
     var transitionToFullShadeProgress = 0f
         set(value) {
+            if (DepthControllerCleanupFlag.isEnabled) return
             if (field == value) return
             field = value
             scheduleUpdate()
@@ -189,6 +196,7 @@ constructor(
      */
     var blursDisabledForAppLaunch: Boolean = false
         set(value) {
+            if (DepthControllerCleanupFlag.isEnabled) return
             if (field == value) {
                 return
             }
@@ -234,6 +242,7 @@ constructor(
     /** We're unlocking, and should not blur as the panel expansion changes. */
     var blursDisabledForUnlock: Boolean = false
         set(value) {
+            if (DepthControllerCleanupFlag.isEnabled) return
             if (field == value) return
             field = value
             scheduleUpdate()
@@ -357,16 +366,15 @@ constructor(
 
     /** Callback that updates the window blur value and is called only once per frame. */
     @VisibleForTesting
-    val updateBlurCallback =
-        Choreographer.FrameCallback {
-            updateScheduled = false
-            val (blur, zoomOutFromShadeRadius) = computeBlurAndZoomOut()
-            val opaque = shouldBlurBeOpaque
-            val blurScale = zoomOutAsScale(zoomOutFromShadeRadius)
-            TrackTracer.instantForGroup("shade", "shade_blur_radius", blur)
-            blurUtils.applyBlur(root.viewRootImpl, blur, opaque, blurScale)
-            onBlurApplied(blur, zoomOutFromShadeRadius)
-        }
+    val updateBlurCallback = Choreographer.FrameCallback {
+        updateScheduled = false
+        val (blur, zoomOutFromShadeRadius) = computeBlurAndZoomOut()
+        val opaque = shouldBlurBeOpaque
+        val blurScale = zoomOutAsScale(zoomOutFromShadeRadius)
+        TrackTracer.instantForGroup("shade", "shade_blur_radius", blur)
+        blurUtils.applyBlur(root.viewRootImpl, blur, opaque, blurScale)
+        onBlurApplied(blur, zoomOutFromShadeRadius)
+    }
 
     private fun onBlurApplied(appliedBlurRadius: Int, zoomOutFromShadeRadius: Float) {
         lastAppliedBlur = appliedBlurRadius
@@ -381,12 +389,11 @@ constructor(
         keyguardInteractor.setZoomOut(zoomOutFromShadeRadius)
     }
 
-    private val applyZoomOutForFrame =
-        Choreographer.FrameCallback {
-            updateScheduled = false
-            val (_, zoomOutFromShadeRadius) = computeBlurAndZoomOut()
-            onZoomOutChanged(zoomOutFromShadeRadius)
-        }
+    private val applyZoomOutForFrame = Choreographer.FrameCallback {
+        updateScheduled = false
+        val (_, zoomOutFromShadeRadius) = computeBlurAndZoomOut()
+        onZoomOutChanged(zoomOutFromShadeRadius)
+    }
 
     /** Animate blurs when unlocking. */
     private val keyguardStateCallback =
@@ -437,14 +444,12 @@ constructor(
     private val statusBarStateCallback =
         object : StatusBarStateController.StateListener {
             override fun onStateChanged(newState: Int) {
-                if (Flags.noShadeBlurOnDreamStart()) {
-                    if (
-                        existingStatusBarState == StatusBarState.KEYGUARD &&
-                            newState == StatusBarState.SHADE &&
-                            keyguardInteractor.isDreaming.value
-                    ) {
-                        return
-                    }
+                if (
+                    existingStatusBarState == StatusBarState.KEYGUARD &&
+                        newState == StatusBarState.SHADE &&
+                        keyguardInteractor.isDreaming.value
+                ) {
+                    return
                 }
 
                 existingStatusBarState = newState
@@ -548,15 +553,18 @@ constructor(
     }
 
     fun addListener(listener: DepthListener) {
+        if (DepthControllerCleanupFlag.isEnabled) return
         listeners.add(listener)
     }
 
     fun removeListener(listener: DepthListener) {
+        if (DepthControllerCleanupFlag.isEnabled) return
         listeners.remove(listener)
     }
 
     /** Update blurs when pulling down the shade */
     override fun onPanelExpansionChanged(event: ShadeExpansionChangeEvent) {
+        if (DepthControllerCleanupFlag.isEnabled) return
         val rawFraction = event.fraction
         val tracking = event.tracking
         val timestamp = SystemClock.elapsedRealtimeNanos()
@@ -601,6 +609,7 @@ constructor(
     }
 
     fun onTransitionAnimationProgress(progress: Float) {
+        if (DepthControllerCleanupFlag.isEnabled) return
         if (!Flags.notificationShadeBlur()) return
         // Because the Shade takes a few frames to actually trigger the unblur after a transition
         // has ended, we need to disable it manually, or the opening window itself will be blurred
@@ -612,6 +621,7 @@ constructor(
     }
 
     fun onTransitionAnimationEnd(transaction: SurfaceControl.Transaction) {
+        if (DepthControllerCleanupFlag.isEnabled) return
         if (!Flags.notificationShadeBlur()) return
         blursDisabledForAppLaunch = false
         val surface = root.viewRootImpl?.surfaceControl
@@ -685,6 +695,7 @@ constructor(
     }
 
     private fun scheduleUpdate() {
+        if (DepthControllerCleanupFlag.isEnabled) return
         val (blur, zoomOutFromShadeRadius) = computeBlurAndZoomOut()
         zoomOutCalculatedFromShadeRadius = zoomOutFromShadeRadius
 
@@ -693,29 +704,20 @@ constructor(
             return
         }
 
-        if (Flags.bouncerUiRevamp() || Flags.glanceableHubBlurredBackground()) {
-            if (windowRootViewBlurInteractor.isBlurCurrentlySupported.value) {
-                updateScheduled =
-                    windowRootViewBlurInteractor.requestBlurForShade(
-                        blur,
-                        zoomOutAsScale(zoomOutFromShadeRadius),
-                    )
-                return
-            }
-            // When blur is not supported, zoom out still needs to happen when scheduleUpdate
-            // is invoked and a separate frame callback has to be wired-up to support that.
-            if (!updateScheduled) {
-                updateScheduled = true
-                choreographer.postFrameCallback(applyZoomOutForFrame)
-            }
+        if (windowRootViewBlurInteractor.isBlurCurrentlySupported.value) {
+            updateScheduled =
+                windowRootViewBlurInteractor.requestBlurForShade(
+                    blur,
+                    zoomOutAsScale(zoomOutFromShadeRadius),
+                )
             return
         }
-        if (updateScheduled) {
-            return
+        // When blur is not supported, zoom out still needs to happen when scheduleUpdate
+        // is invoked and a separate frame callback has to be wired-up to support that.
+        if (!updateScheduled) {
+            updateScheduled = true
+            choreographer.postFrameCallback(applyZoomOutForFrame)
         }
-        updateScheduled = true
-        blurUtils.prepareBlur(blur)
-        choreographer.postFrameCallback(updateBlurCallback)
     }
 
     /**

@@ -16,6 +16,8 @@
 
 package com.android.systemui.qs.ui.viewmodel
 
+import android.content.mockPackageManager
+import android.content.pm.PackageManager
 import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
 import android.testing.TestableLooper
@@ -23,6 +25,7 @@ import android.view.Display
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.SysuiTestCase
+import com.android.systemui.desktop.domain.interactor.enableUsingDesktopStatusBar
 import com.android.systemui.display.data.repository.displayRepository
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.runTest
@@ -34,8 +37,11 @@ import com.android.systemui.media.remedia.data.repository.mediaPipelineRepositor
 import com.android.systemui.qs.composefragment.dagger.usingMediaInComposeFragment
 import com.android.systemui.qs.flags.ExpandedAudioDetailedView
 import com.android.systemui.qs.flags.QsDetailedView
+import com.android.systemui.qs.panels.data.repository.fakeQSBrightnessSliderSettingsRepository
 import com.android.systemui.qs.panels.domain.interactor.fakeQsBrightnessSliderVisibilityInteractor
 import com.android.systemui.qs.panels.domain.interactor.fakeQsVolumeSliderVisibilityInteractor
+import com.android.systemui.qs.panels.shared.model.BrightnessSliderPosition
+import com.android.systemui.qs.panels.shared.model.BrightnessSliderVisibility
 import com.android.systemui.qs.panels.ui.model.QsSliderVisibility
 import com.android.systemui.shade.data.repository.fakeShadeDisplaysRepository
 import com.android.systemui.testKosmos
@@ -45,6 +51,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.whenever
 
 @SmallTest
 @RunWith(AndroidJUnit4::class)
@@ -63,6 +71,16 @@ class QuickSettingsContainerViewModelTest : SysuiTestCase() {
 
     @Before
     fun setUp() {
+        mContext.setMockPackageManager(kosmos.mockPackageManager)
+        whenever(
+                kosmos.mockPackageManager.getApplicationInfoAsUser(
+                    any<String>(),
+                    any<Int>(),
+                    any<Int>(),
+                )
+            )
+            .thenThrow(PackageManager.NameNotFoundException())
+
         underTest.activateIn(testScope)
         kosmos.setDisplayType(Display.DEFAULT_DISPLAY, Display.TYPE_INTERNAL)
     }
@@ -106,6 +124,36 @@ class QuickSettingsContainerViewModelTest : SysuiTestCase() {
         }
 
     @Test
+    fun addMedia_whenUsingDesktopStatusBar_mediaVisibilityIsFalse() =
+        kosmos.runTest {
+            enableUsingDesktopStatusBar()
+
+            val userMedia = MediaData(active = true)
+
+            assertThat(underTest.showMedia).isFalse()
+
+            mediaPipelineRepository.addCurrentUserMediaEntry(userMedia)
+
+            assertThat(underTest.showMedia).isFalse()
+        }
+
+    @Test
+    fun addMedia_whenUsingDesktopStatusBar_initialValueIsFalse() =
+        kosmos.runTest {
+            enableUsingDesktopStatusBar()
+
+            val vm =
+                kosmos.quickSettingsContainerViewModelFactory.create(
+                    supportsBrightnessMirroring = false
+                )
+
+            assertThat(vm.showMedia).isFalse()
+
+            vm.activateIn(testScope)
+            assertThat(vm.showMedia).isFalse()
+        }
+
+    @Test
     fun isBrightnessSliderVisible_externalDisplay_isInvisible() =
         with(kosmos) {
             testScope.runTest {
@@ -141,96 +189,42 @@ class QuickSettingsContainerViewModelTest : SysuiTestCase() {
         }
 
     @Test
-    fun isBrightnessSliderVisible_hidden_isInvisible() =
+    fun isBrightnessSliderVisible_settingHidden_isInvisible() =
         with(kosmos) {
             testScope.runTest {
-                fakeQsBrightnessSliderVisibilityInteractor.setVisibility(QsSliderVisibility.HIDDEN)
+                fakeShadeDisplaysRepository.setPendingDisplayId(Display.DEFAULT_DISPLAY)
+                fakeQSBrightnessSliderSettingsRepository.visibility.value =
+                    BrightnessSliderVisibility.HIDDEN
 
                 assertThat(underTest.isBrightnessSliderVisible).isFalse()
-                assertThat(underTest.isBrightnessSliderVisibleInQqs).isFalse()
             }
         }
 
     @Test
-    fun isBrightnessSliderVisible_expanded_visibleInQsOnly() =
+    fun isBrightnessSliderVisible_settingQsAndQqs_isVisible() =
         with(kosmos) {
             testScope.runTest {
-                fakeQsBrightnessSliderVisibilityInteractor.setVisibility(QsSliderVisibility.EXPANDED)
+                fakeShadeDisplaysRepository.setPendingDisplayId(Display.DEFAULT_DISPLAY)
+                fakeQSBrightnessSliderSettingsRepository.visibility.value =
+                    BrightnessSliderVisibility.QS_AND_QQS
 
                 assertThat(underTest.isBrightnessSliderVisible).isTrue()
-                assertThat(underTest.isBrightnessSliderVisibleInQqs).isFalse()
             }
         }
 
     @Test
-    fun isBrightnessSliderVisible_always_visibleInQsAndQqs() =
+    fun isBrightnessSliderAtBottom_followsPositionSetting() =
         with(kosmos) {
             testScope.runTest {
-                fakeQsBrightnessSliderVisibilityInteractor.setVisibility(QsSliderVisibility.ALWAYS)
+                assertThat(underTest.isBrightnessSliderAtBottom).isFalse()
 
-                assertThat(underTest.isBrightnessSliderVisible).isTrue()
-                assertThat(underTest.isBrightnessSliderVisibleInQqs).isTrue()
-            }
-        }
+                fakeQSBrightnessSliderSettingsRepository.position.value =
+                    BrightnessSliderPosition.BOTTOM
+                assertThat(underTest.isBrightnessSliderAtBottom).isTrue()
 
-    @Test
-    fun isBrightnessSliderVisible_always_externalDisplay_isInvisible() =
-        with(kosmos) {
-            testScope.runTest {
-                setDisplayType(Display.DEFAULT_DISPLAY + 1, Display.TYPE_EXTERNAL)
-                fakeShadeDisplaysRepository.setPendingDisplayId(Display.DEFAULT_DISPLAY + 1)
-                fakeQsBrightnessSliderVisibilityInteractor.setVisibility(QsSliderVisibility.ALWAYS)
-
-                assertThat(underTest.isBrightnessSliderVisible).isFalse()
-                assertThat(underTest.isBrightnessSliderVisibleInQqs).isFalse()
-            }
-        }
-
-    @DisableFlags(QsDetailedView.FLAG_NAME)
-    @Test
-    fun isVolumeSliderVisible_featureDisabled_isInvisible() =
-        with(kosmos) {
-            testScope.runTest {
-                fakeQsVolumeSliderVisibilityInteractor.setVisibility(QsSliderVisibility.ALWAYS)
-
-                assertThat(underTest.isVolumeSliderVisible).isFalse()
-                assertThat(underTest.isVolumeSliderVisibleInQqs).isFalse()
-            }
-        }
-
-    @EnableFlags(QsDetailedView.FLAG_NAME, ExpandedAudioDetailedView.FLAG_NAME)
-    @Test
-    fun isVolumeSliderVisible_hidden_isInvisible() =
-        with(kosmos) {
-            testScope.runTest {
-                fakeQsVolumeSliderVisibilityInteractor.setVisibility(QsSliderVisibility.HIDDEN)
-
-                assertThat(underTest.isVolumeSliderVisible).isFalse()
-                assertThat(underTest.isVolumeSliderVisibleInQqs).isFalse()
-            }
-        }
-
-    @EnableFlags(QsDetailedView.FLAG_NAME, ExpandedAudioDetailedView.FLAG_NAME)
-    @Test
-    fun isVolumeSliderVisible_expanded_visibleInQsOnly() =
-        with(kosmos) {
-            testScope.runTest {
-                fakeQsVolumeSliderVisibilityInteractor.setVisibility(QsSliderVisibility.EXPANDED)
-
-                assertThat(underTest.isVolumeSliderVisible).isTrue()
-                assertThat(underTest.isVolumeSliderVisibleInQqs).isFalse()
-            }
-        }
-
-    @EnableFlags(QsDetailedView.FLAG_NAME, ExpandedAudioDetailedView.FLAG_NAME)
-    @Test
-    fun isVolumeSliderVisible_always_visibleInQsAndQqs() =
-        with(kosmos) {
-            testScope.runTest {
-                fakeQsVolumeSliderVisibilityInteractor.setVisibility(QsSliderVisibility.ALWAYS)
-
-                assertThat(underTest.isVolumeSliderVisible).isTrue()
-                assertThat(underTest.isVolumeSliderVisibleInQqs).isTrue()
+                fakeQSBrightnessSliderSettingsRepository.position.value =
+                    BrightnessSliderPosition.TOP
+                assertThat(underTest.isBrightnessSliderAtBottom).isFalse()
             }
         }
 

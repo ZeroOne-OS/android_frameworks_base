@@ -31,6 +31,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import androidx.annotation.VisibleForTesting
@@ -42,7 +43,6 @@ import com.android.internal.jank.InteractionJankMonitor
 import com.android.internal.util.LatencyTracker
 import com.android.systemui.plugins.NavigationEdgeBackPlugin
 import com.android.systemui.statusbar.VibratorHelper
-import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.util.ViewController
 import com.android.systemui.util.time.SystemClock
 import dagger.assisted.Assisted
@@ -93,7 +93,6 @@ constructor(
     @Assisted private val mainHandler: Handler,
     private val systemClock: SystemClock,
     private val vibratorHelper: VibratorHelper,
-    private val configurationController: ConfigurationController,
     latencyTracker: LatencyTracker,
     private val interactionJankMonitor: InteractionJankMonitor,
 ) : ViewController<BackPanel>(BackPanel(context, latencyTracker)), NavigationEdgeBackPlugin {
@@ -114,6 +113,12 @@ constructor(
     // Screen attributes
     private lateinit var layoutParams: WindowManager.LayoutParams
     private val displaySize = Point()
+
+    /** Whether the view [isAttachedToWindow]. */
+    private var isViewAttachedToWindow = false
+
+    /** Whether the layout is right-to-left. */
+    private var isLayoutRtl = false
 
     private lateinit var backCallback: NavigationEdgeBackPlugin.BackCallback
     private var previousXTranslationOnActiveOffset = 0f
@@ -244,6 +249,18 @@ constructor(
     // Minimum of the screen's width or the predefined threshold
     private var fullyStretchedThreshold = 0f
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        if (!isViewAttachedToWindow) {
+            return
+        }
+        updateConfiguration()
+        val newIsLayoutRtl = newConfig.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        if (isLayoutRtl != newIsLayoutRtl) {
+            isLayoutRtl = newIsLayoutRtl
+            updateArrowDirection(newIsLayoutRtl)
+        }
+    }
+
     /** Used for initialization and configuration changes */
     private fun updateConfiguration() {
         params.update(resources)
@@ -323,24 +340,14 @@ constructor(
         }
     }
 
-    private val configurationListener =
-        object : ConfigurationController.ConfigurationListener {
-            override fun onConfigChanged(newConfig: Configuration?) {
-                updateConfiguration()
-            }
-
-            override fun onLayoutDirectionChanged(isLayoutRtl: Boolean) {
-                updateArrowDirection(isLayoutRtl)
-            }
-        }
-
     override fun onViewAttached() {
+        isViewAttachedToWindow = true
         updateConfiguration()
         registerBackArrowSettingsObserver()
-        updateArrowDirection(configurationController.isLayoutRtl)
+        isLayoutRtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        updateArrowDirection(isLayoutRtl)
         updateArrowState(GestureState.GONE, force = true)
         updateRestingArrowDimens()
-        configurationController.addCallback(configurationListener)
     }
 
     /** Update the arrow direction. The arrow should point the same way for both panels. */
@@ -350,7 +357,7 @@ constructor(
 
     override fun onViewDetached() {
         unregisterBackArrowSettingsObserver()
-        configurationController.removeCallback(configurationListener)
+        isViewAttachedToWindow = false
     }
 
     override fun onMotionEvent(event: MotionEvent) {
@@ -830,7 +837,7 @@ constructor(
     }
 
     override fun setDisplaySize(displaySize: Point) {
-        this.displaySize.set(displaySize.x, displaySize.y)
+        this.displaySize.set(displaySize)
         fullyStretchedThreshold = min(displaySize.x.toFloat(), params.swipeProgressThreshold)
     }
 

@@ -18,34 +18,47 @@ package com.android.systemui.qs.ui.composable
 
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.gesture.gesturesDisabled
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
 import com.android.systemui.brightness.ui.compose.ContainerColors
+import com.android.systemui.common.ui.composable.motionDriverOnCoordinates
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.headline.shared.StatusBarHeadline
+import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.qs.composefragment.ui.GridAnchor
+import com.android.systemui.qs.panels.shared.flags.QsLayoutMode
+import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.ui.compose.QsShadeComponentsColumn
 import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterLayout
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
-import com.android.systemui.qs.panels.ui.model.QsShadeComponent
+import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.res.R
@@ -56,8 +69,11 @@ fun ContentScope.QuickSettingsContent(
     viewModel: QuickSettingsContainerViewModel,
     mediaInRow: Boolean,
     modifier: Modifier = Modifier,
+    isTransitioningFromQuickSettingsToShade: () -> Boolean = { false },
     mediaSquishiness: () -> Float = { 1f },
+    enableRevealEffect: Boolean = TileRevealFlag.isEnabledInSingleShade,
 ) {
+    val contentScope = this
     val volumeSliderViewModel = rememberQsVolumeSliderViewModel(viewModel)
     val zeroOnePreset = rememberZeroOneQsPreset()
     if (zeroOnePreset != ZeroOneQsPreset.DEFAULT && !mediaInRow) {
@@ -87,6 +103,16 @@ fun ContentScope.QuickSettingsContent(
         )
         return
     }
+    // Create the QsShadeComponentsViewModel only if layout mode is enabled
+    val shadeComponentsViewModel: QsShadeComponentsViewModel? =
+        if (QsLayoutMode.isEnabled) {
+            rememberViewModel("QuickSettingsContent") {
+                viewModel.shadeComponentsViewModelFactory.create(isDualShade = false)
+            }
+        } else {
+            null
+        }
+
     QuickSettingsPanelLayout(
         brightness =
             @Composable {
@@ -145,10 +171,33 @@ fun ContentScope.QuickSettingsContent(
 
                 Box {
                     GridAnchor()
+                    val revealModifier =
+                        if (enableRevealEffect) {
+                            val marginBottom =
+                                with(LocalDensity.current) {
+                                    QuickSettingsShade.Dimensions.VerticalPadding.toPx()
+                                }
+
+                            Modifier.motionDriverOnCoordinates("QSArea") {
+                                val scrimOffset =
+                                    viewModel.scrimViewModel.scrimOffset(it)?.y
+                                        ?: return@motionDriverOnCoordinates it.findRootCoordinates()
+                                            .size
+                                            .height
+                                            .toFloat()
+
+                                scrimOffset - marginBottom
+                            }
+                        } else {
+                            Modifier
+                        }
+
                     TileGrid(
                         viewModel.tileGridViewModel,
                         listening = { listening },
-                        modifier = Modifier.element(Elements.QuickSettingsTiles),
+                        modifier =
+                            Modifier.element(Elements.QuickSettingsTiles).then(revealModifier),
+                        enableRevealEffect = enableRevealEffect,
                     )
                 }
             },
@@ -163,15 +212,38 @@ fun ContentScope.QuickSettingsContent(
                         Modifier
                     }
                 if (isAlwaysComposedContentVisible()) {
-                    Element(key = Media.Elements.MediaCarousel, modifier = mediaSlotModifier) {
-                        Media(
+                    val currentIsTransitioningFromQuickSettingsToShade by
+                        rememberUpdatedState(isTransitioningFromQuickSettingsToShade)
+                    if (StatusBarHeadline.isEnabled) {
+                        contentScope.Media(
                             viewModelFactory = viewModel.mediaViewModelFactory,
                             presentationStyle = MediaPresentationStyle.Default,
                             behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
                             onDismissed = viewModel::onMediaSwipeToDismiss,
                             mediaSquishiness = mediaSquishiness,
                             location = Media.Location.QS,
+                            canShowMediaSettings = {
+                                !QuickSettingsContainerViewModel.mediaUiBehavior
+                                    .isCarouselDismissible &&
+                                    !currentIsTransitioningFromQuickSettingsToShade()
+                            },
                         )
+                    } else { // StatusBarHeadline.isEnabled is false
+                        Element(key = Media.Elements.MediaCarousel, modifier = mediaSlotModifier) {
+                            contentScope.Media(
+                                viewModelFactory = viewModel.mediaViewModelFactory,
+                                presentationStyle = MediaPresentationStyle.Default,
+                                behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
+                                onDismissed = viewModel::onMediaSwipeToDismiss,
+                                mediaSquishiness = mediaSquishiness,
+                                location = Media.Location.QS,
+                                canShowMediaSettings = {
+                                    !QuickSettingsContainerViewModel.mediaUiBehavior
+                                        .isCarouselDismissible &&
+                                        !currentIsTransitioningFromQuickSettingsToShade()
+                                },
+                            )
+                        }
                     }
                 } else {
                     // Add an empty box when QS content is not visible to keep the same number of
@@ -179,8 +251,9 @@ fun ContentScope.QuickSettingsContent(
                     Box(modifier = mediaSlotModifier)
                 }
             },
+        components =
+            shadeComponentsViewModel?.qsShadeComponents?.elements ?: QsShadeComponent.DEFAULT_ORDER,
         mediaInRow = mediaInRow,
-        components = viewModel.shadeComponents,
         modifier =
             modifier
                 .element(Elements.QuickSettingsContent)
@@ -210,4 +283,9 @@ private fun QuickSettingsPanelLayout(
         horizontalArrangement = spacedBy(QuickSettingsShade.Dimensions.HorizontalPadding),
         modifier = modifier,
     )
+}
+
+@Composable
+fun VerticalSeparator(height: Dp) {
+    Spacer(Modifier.height(height = height).fillMaxWidth())
 }

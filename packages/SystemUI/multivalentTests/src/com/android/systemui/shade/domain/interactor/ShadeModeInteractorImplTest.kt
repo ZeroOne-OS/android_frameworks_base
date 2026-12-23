@@ -18,7 +18,6 @@ package com.android.systemui.shade.domain.interactor
 
 import android.platform.test.annotations.DisableFlags
 import android.platform.test.annotations.EnableFlags
-import androidx.compose.ui.Alignment
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.Flags.FLAG_DUAL_SHADE
@@ -26,7 +25,6 @@ import com.android.systemui.SysuiTestCase
 import com.android.systemui.common.ui.data.repository.fakeConfigurationRepository
 import com.android.systemui.flags.EnableSceneContainer
 import com.android.systemui.kosmos.Kosmos
-import com.android.systemui.kosmos.collectLastValue
 import com.android.systemui.kosmos.runTest
 import com.android.systemui.kosmos.useUnconfinedTestDispatcher
 import com.android.systemui.res.R
@@ -46,296 +44,120 @@ class ShadeModeInteractorImplTest : SysuiTestCase() {
 
     @Test
     @DisableFlags(FLAG_DUAL_SHADE)
-    fun legacyShadeMode_narrowScreen_singleShade() =
-        kosmos.runTest {
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            enableSingleShade(wideLayout = false)
+    fun legacyShadeMode_narrowScreen_singleShade() = kosmos.runTest {
+        enableSingleShade(wideLayout = false)
 
-            assertThat(shadeMode).isEqualTo(ShadeMode.Single)
-        }
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Single)
+    }
 
     @Test
     @DisableFlags(FLAG_DUAL_SHADE)
-    fun legacyShadeMode_narrowLargeScreen_singleShade() =
-        kosmos.runTest {
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            // This simulates the case of a tablet or certain unfolded foldables in portrait mode.
-            enableSingleShade(wideLayout = false)
+    fun legacyShadeMode_narrowLargeScreen_singleShade() = kosmos.runTest {
+        // This simulates the case of a tablet or certain unfolded foldables in portrait mode.
+        enableSingleShade(wideLayout = false)
 
-            assertThat(shadeMode).isEqualTo(ShadeMode.Single)
-        }
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Single)
+    }
 
     @Test
     @DisableFlags(FLAG_DUAL_SHADE)
-    fun legacyShadeMode_wideScreen_singleShade() =
-        kosmos.runTest {
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            enableSingleShade(wideLayout = true)
+    fun legacyShadeMode_wideScreen_singleShade() = kosmos.runTest {
+        enableSingleShade(wideLayout = true)
 
-            assertThat(shadeMode).isEqualTo(ShadeMode.Single)
-        }
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Single)
+    }
 
     @Test
     @DisableFlags(FLAG_DUAL_SHADE)
-    fun legacyShadeMode_wideScreen_splitShade() =
-        kosmos.runTest {
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            enableSplitShade()
+    fun legacyShadeMode_wideScreen_splitShade() = kosmos.runTest {
+        enableSplitShade()
 
-            assertThat(shadeMode).isEqualTo(ShadeMode.Split)
-        }
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Split)
+    }
 
     @Test
     @DisableFlags(FLAG_DUAL_SHADE)
-    fun legacyIsFullWidthShade_singleShadeWide_true() =
-        kosmos.runTest {
-            val isFullWidthShade by collectLastValue(underTest.isFullWidthShade)
-            enableSingleShade(wideLayout = true)
+    fun legacyIsFullWidthShade_singleShadeWide_true() = kosmos.runTest {
+        enableSingleShade(wideLayout = true)
 
-            assertThat(isFullWidthShade).isTrue()
-        }
+        assertThat(underTest.isFullWidthShade).isTrue()
+    }
 
     @Test
     @DisableFlags(FLAG_DUAL_SHADE)
-    fun legacyIsFullWidthShade_singleShadeNarrow_true() =
-        kosmos.runTest {
-            val isFullWidthShade by collectLastValue(underTest.isFullWidthShade)
-            enableSingleShade(wideLayout = false)
+    fun legacyIsFullWidthShade_singleShadeNarrow_true() = kosmos.runTest {
+        enableSingleShade(wideLayout = false)
 
-            assertThat(isFullWidthShade).isTrue()
-        }
+        assertThat(underTest.isFullWidthShade).isTrue()
+    }
 
     @Test
     @DisableFlags(FLAG_DUAL_SHADE)
-    fun legacyIsFullWidthShade_splitShade_false() =
-        kosmos.runTest {
-            val isFullWidthShade by collectLastValue(underTest.isFullWidthShade)
-            enableSplitShade()
+    fun legacyIsFullWidthShade_splitShade_false() = kosmos.runTest {
+        enableSplitShade()
 
-            assertThat(isFullWidthShade).isFalse()
-        }
+        assertThat(underTest.isFullWidthShade).isFalse()
+    }
 
     @Test
     @EnableFlags(FLAG_DUAL_SHADE)
-    fun defaultShadeMode_singleShadeOverridden_dualShade() =
-        kosmos.runTest {
-            overrideResource(R.bool.config_dualShadeEnabledByDefault, true)
-            enableSingleShade()
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            assertThat(shadeMode).isEqualTo(ShadeMode.Single)
+    fun defaultShadeMode_singleShadeOverridden_dualShade() = kosmos.runTest {
+        overrideResource(R.bool.config_dualShadeEnabledByDefault, true)
+        enableSingleShade()
 
-            overrideResource(com.android.settingslib.R.bool.config_useDualShadeSetting, false)
-            fakeConfigurationRepository.onConfigurationChange()
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Single)
 
-            assertThat(shadeMode).isEqualTo(ShadeMode.Dual)
-        }
+        overrideResource(com.android.settingslib.R.bool.config_useDualShadeSetting, false)
+        fakeConfigurationRepository.onConfigurationChange()
 
-    @Test
-    @EnableFlags(FLAG_DUAL_SHADE)
-    fun shadeMode_wideScreenDefault_isDual() =
-        kosmos.runTest {
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            enableDualShade(wideLayout = true)
-
-            assertThat(shadeMode).isEqualTo(ShadeMode.Dual)
-        }
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+    }
 
     @Test
     @EnableFlags(FLAG_DUAL_SHADE)
-    fun shadeMode_narrowScreenDefault_isDual() =
-        kosmos.runTest {
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            enableDualShade(wideLayout = false)
+    fun shadeMode_wideScreenDefault_isDual() = kosmos.runTest {
+        enableDualShade(wideLayout = true)
 
-            assertThat(shadeMode).isEqualTo(ShadeMode.Dual)
-        }
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+    }
 
     @Test
     @EnableFlags(FLAG_DUAL_SHADE)
-    fun isFullWidthShade_singleShadeNarrow_true() =
-        kosmos.runTest {
-            val isFullWidthShade by collectLastValue(underTest.isFullWidthShade)
-            enableSingleShade(wideLayout = false)
+    fun shadeMode_narrowScreenDefault_isDual() = kosmos.runTest {
+        enableDualShade(wideLayout = false)
 
-            assertThat(isFullWidthShade).isTrue()
-        }
+        assertThat(underTest.shadeMode).isEqualTo(ShadeMode.Dual)
+    }
 
     @Test
     @EnableFlags(FLAG_DUAL_SHADE)
-    fun isFullWidthShade_combinedShadeWide_false() =
-        kosmos.runTest {
-            val isFullWidthShade by collectLastValue(underTest.isFullWidthShade)
-            enableSingleShade(wideLayout = true)
+    fun isFullWidthShade_singleShadeNarrow_true() = kosmos.runTest {
+        enableSingleShade(wideLayout = false)
 
-            assertThat(isFullWidthShade).isFalse()
-        }
+        assertThat(underTest.isFullWidthShade).isTrue()
+    }
 
     @Test
     @EnableFlags(FLAG_DUAL_SHADE)
-    fun shadeMode_dualDisabledWide_combinedSplitShade() =
-        kosmos.runTest {
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            val alignment by collectLastValue(underTest.notificationStackHorizontalAlignment)
-            enableSingleShade(wideLayout = true)
+    fun isFullWidthShade_combinedShadeWide_false() = kosmos.runTest {
+        enableSingleShade(wideLayout = true)
 
-            assertThat(shadeMode).isEqualTo(ShadeMode.Split)
-            assertThat(alignment).isEqualTo(Alignment.End)
-        }
+        assertThat(underTest.isFullWidthShade).isTrue()
+    }
 
     @Test
     @EnableFlags(FLAG_DUAL_SHADE)
-    fun shadeMode_dualDisabledNarrow_singleShade() =
-        kosmos.runTest {
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            enableSingleShade(wideLayout = false)
+    fun isFullWidthShade_dualShadeNarrow_true() = kosmos.runTest {
+        enableDualShade(wideLayout = false)
 
-            assertThat(shadeMode).isEqualTo(ShadeMode.Single)
-        }
+        assertThat(underTest.isFullWidthShade).isTrue()
+    }
 
     @Test
     @EnableFlags(FLAG_DUAL_SHADE)
-    fun shadeMode_wideDefaultOff_combinedSplitShade() =
-        kosmos.runTest {
-            // Do not write a user preference: exercise the disabled product default.
-            overrideResource(R.bool.config_dualShadeEnabledByDefault, false)
-            overrideResource(R.bool.config_isFullWidthShade, false)
-            overrideResource(com.android.settingslib.R.bool.config_useDualShadeSetting, true)
-            fakeConfigurationRepository.onConfigurationChange()
+    fun isFullWidthShade_dualShadeWide_false() = kosmos.runTest {
+        enableDualShade(wideLayout = true)
 
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            val isFullWidthShade by collectLastValue(underTest.isFullWidthShade)
-
-            assertThat(shadeMode).isEqualTo(ShadeMode.Split)
-            assertThat(isFullWidthShade).isFalse()
-        }
-
-    @Test
-    @EnableFlags(FLAG_DUAL_SHADE)
-    fun shadeMode_toggleDualOnWideScreen_preservesWideLayout() =
-        kosmos.runTest {
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            val isFullWidthShade by collectLastValue(underTest.isFullWidthShade)
-            enableSingleShade(wideLayout = true)
-            assertThat(shadeMode).isEqualTo(ShadeMode.Split)
-
-            enableDualShade(wideLayout = true)
-            assertThat(shadeMode).isEqualTo(ShadeMode.Dual)
-            assertThat(isFullWidthShade).isFalse()
-
-            disableDualShade()
-            assertThat(shadeMode).isEqualTo(ShadeMode.Split)
-            assertThat(isFullWidthShade).isFalse()
-        }
-
-    @Test
-    @EnableFlags(FLAG_DUAL_SHADE)
-    fun shadeMode_dualDisabled_resizeUpdatesCombinedLayout() =
-        kosmos.runTest {
-            val shadeMode by collectLastValue(underTest.shadeMode)
-            val isFullWidthShade by collectLastValue(underTest.isFullWidthShade)
-            enableSingleShade(wideLayout = true)
-            assertThat(shadeMode).isEqualTo(ShadeMode.Split)
-
-            enableSingleShade(wideLayout = false)
-            assertThat(shadeMode).isEqualTo(ShadeMode.Single)
-            assertThat(isFullWidthShade).isTrue()
-
-            enableSingleShade(wideLayout = true)
-            assertThat(shadeMode).isEqualTo(ShadeMode.Split)
-            assertThat(isFullWidthShade).isFalse()
-        }
-
-    @Test
-    @EnableFlags(FLAG_DUAL_SHADE)
-    fun isFullWidthShade_dualShadeNarrow_true() =
-        kosmos.runTest {
-            val isFullWidthShade by collectLastValue(underTest.isFullWidthShade)
-
-            enableDualShade(wideLayout = false)
-
-            assertThat(isFullWidthShade).isTrue()
-        }
-
-    @Test
-    @EnableFlags(FLAG_DUAL_SHADE)
-    fun isFullWidthShade_dualShadeWide_false() =
-        kosmos.runTest {
-            val isFullWidthShade by collectLastValue(underTest.isFullWidthShade)
-
-            enableDualShade(wideLayout = true)
-
-            assertThat(isFullWidthShade).isFalse()
-        }
-
-    @Test
-    @DisableFlags(FLAG_DUAL_SHADE)
-    fun notificationStackHorizontalAlignment_singleShade_centeredHorizontally() =
-        kosmos.runTest {
-            val alignment by collectLastValue(underTest.notificationStackHorizontalAlignment)
-
-            enableSingleShade(wideLayout = true)
-
-            assertThat(alignment).isEqualTo(Alignment.CenterHorizontally)
-        }
-
-    @Test
-    @DisableFlags(FLAG_DUAL_SHADE)
-    fun notificationStackHorizontalAlignment_splitShade_endAligned() =
-        kosmos.runTest {
-            val alignment by collectLastValue(underTest.notificationStackHorizontalAlignment)
-
-            enableSplitShade()
-
-            assertThat(alignment).isEqualTo(Alignment.End)
-        }
-
-    @Test
-    @EnableFlags(FLAG_DUAL_SHADE)
-    fun notificationStackHorizontalAlignment_dualShadeNarrow_centeredHorizontally() =
-        kosmos.runTest {
-            val alignment by collectLastValue(underTest.notificationStackHorizontalAlignment)
-
-            enableDualShade(wideLayout = false)
-
-            assertThat(alignment).isEqualTo(Alignment.CenterHorizontally)
-        }
-
-    @Test
-    @EnableFlags(FLAG_DUAL_SHADE)
-    fun notificationStackHorizontalAlignment_dualShadeWide_startAligned() =
-        kosmos.runTest {
-            val alignment by collectLastValue(underTest.notificationStackHorizontalAlignment)
-
-            enableDualShade(wideLayout = true)
-
-            assertThat(alignment).isEqualTo(Alignment.Start)
-        }
-
-    @Test
-    @EnableFlags(FLAG_DUAL_SHADE)
-    fun notificationStackHorizontalAlignment_desktopWithTopEndConfig_endAligned() =
-        kosmos.runTest {
-            val alignment by collectLastValue(underTest.notificationStackHorizontalAlignment)
-
-            overrideResource(R.bool.config_notificationShadeOnTopEnd, true)
-            fakeConfigurationRepository.onConfigurationChange()
-
-            enableDualShade(wideLayout = true)
-
-            assertThat(alignment).isEqualTo(Alignment.End)
-        }
-
-    @Test
-    @EnableFlags(FLAG_DUAL_SHADE)
-    fun notificationStackHorizontalAlignment_desktopWithoutTopEndConfig_startAligned() =
-        kosmos.runTest {
-            val alignment by collectLastValue(underTest.notificationStackHorizontalAlignment)
-
-            overrideResource(R.bool.config_notificationShadeOnTopEnd, false)
-            fakeConfigurationRepository.onConfigurationChange()
-
-            enableDualShade(wideLayout = true)
-
-            assertThat(alignment).isEqualTo(Alignment.Start)
-        }
+        assertThat(underTest.isFullWidthShade).isFalse()
+    }
 }

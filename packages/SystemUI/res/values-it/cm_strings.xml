@@ -68,7 +68,6 @@
     <string name="status_bar_firewall">Firewall</string>
     <string name="battery_notification_channel_tv">Avviso batteria</string>
     <string name="screenshot_delete_label">Elimina</string>
-    <string name="screenshot_delete_description">Elimina schermata</string>
     <string name="screenrecord_lowquality_label">Bassa qualità</string>
     <string name="screenrecord_lowquality_summary">Per file di dimensioni minori</string>
     <string name="screenrecord_longer_timeout_switch_label">Massima dimensione del file</string>
@@ -77,11 +76,4 @@
     <string name="screenrecord_skip_time_summary">Rimuove i 3 secondi di attesa</string>
     <string name="screenrecord_hevc_switch_label">Codifica HEVC</string>
     <string name="screenrecord_hevc_switch_summary">Usa la più efficiente codifica HEVC</string>
-    <string name="accessory_popup_connected">Connesso</string>
-    <string name="accessory_popup_charging">In carica</string>
-    <string name="accessory_popup_fully_charged">Carica completa</string>
-    <string name="accessory_popup_battery_low">Batteria in esaurimento</string>
-    <string name="accessory_popup_connecting">Connessione\u2026</string>
-    <string name="accessory_popup_pairing_failed">Impossibile connettersi \u00b7 Tocca per riprovare</string>
-    <string name="accessory_popup_bluetooth_disabled">Tocca per attivare il Bluetooth</string>
 </resources>

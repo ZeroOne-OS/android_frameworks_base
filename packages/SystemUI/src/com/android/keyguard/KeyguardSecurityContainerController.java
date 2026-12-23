@@ -19,7 +19,6 @@ package com.android.keyguard;
 import static android.app.StatusBarManager.SESSION_KEYGUARD;
 import static android.content.res.Configuration.ORIENTATION_LANDSCAPE;
 import static android.content.res.Configuration.ORIENTATION_PORTRAIT;
-import static android.security.Flags.enableWeaverWarmup;
 import static android.security.Flags.secureLockDevice;
 
 import static com.android.keyguard.KeyguardSecurityContainer.BOUNCER_DISMISSIBLE_KEYGUARD;
@@ -38,6 +37,7 @@ import static com.android.keyguard.KeyguardSecurityModel.SecurityMode.SecureLock
 import static com.android.keyguard.KeyguardSecurityModel.SecurityMode.SimPin;
 import static com.android.keyguard.KeyguardSecurityModel.SecurityMode.SimPuk;
 import static com.android.systemui.DejankUtils.whitelistIpcs;
+import static com.android.systemui.Flags.useOnDeviceEnteredFlow;
 import static com.android.systemui.flags.Flags.LOCKSCREEN_ENABLE_LANDSCAPE;
 
 import android.app.ActivityManager;
@@ -91,8 +91,8 @@ import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryFaceAuthInteractor;
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor;
 import com.android.systemui.flags.FeatureFlags;
-import com.android.systemui.keyguard.KeyguardWmStateRefactor;
 import com.android.systemui.keyguard.domain.interactor.KeyguardDismissTransitionInteractor;
+import com.android.systemui.keyguard.domain.interactor.KeyguardSoundInteractorAsyncAdapter;
 import com.android.systemui.log.SessionTracker;
 import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.plugins.FalsingManager;
@@ -228,15 +228,13 @@ public class KeyguardSecurityContainerController extends ViewController<Keyguard
     private KeyguardSecurityCallback mKeyguardSecurityCallback = new KeyguardSecurityCallback() {
         @Override
         public void onUserInput() {
-            if (enableWeaverWarmup()) {
-                // We don't care about the result of this call.
-                mJavaAdapter.get().<Unit>runSuspend(
+            // We don't care about the result of this call.
+            mJavaAdapter.get().<Unit>runSuspend(
                     mAuthenticationInteractor.get()::triggerAuthWarmUp,
                     /* onSuccess= */ unused -> Unit.INSTANCE,
                     /* onCancel= */ unused -> Unit.INSTANCE,
                     /* onFailure= */ unused -> Unit.INSTANCE
-                );
-            }
+            );
             mBouncerMessageInteractor.onPrimaryBouncerUserInput();
             mDeviceEntryFaceAuthInteractor.onPrimaryBouncerUserInput();
         }
@@ -371,7 +369,7 @@ public class KeyguardSecurityContainerController extends ViewController<Keyguard
                 }
             }
 
-            if (KeyguardWmStateRefactor.isEnabled()) {
+            if (SceneContainerFlag.isEnabled()) {
                 mKeyguardDismissTransitionInteractor.startDismissKeyguardTransition(
                         "KeyguardSecurityContainerController#finish");
             }
@@ -467,7 +465,12 @@ public class KeyguardSecurityContainerController extends ViewController<Keyguard
                         );
                     } else {
                         if (flags.isInitiatedByUser() || flags.dismissKeyguardRequested()) {
-                            mViewMediatorCallback.playTrustedSound();
+                            if (SceneContainerFlag.isEnabled()
+                                    && Flags.playKeyguardSoundsInFlexiglass()) {
+                                mKeyguardSoundInteractorAsyncAdapter.get().playTrustedSound();
+                            } else {
+                                mViewMediatorCallback.playTrustedSound();
+                            }
                         }
                     }
                 }
@@ -491,6 +494,7 @@ public class KeyguardSecurityContainerController extends ViewController<Keyguard
     private final Lazy<PrimaryBouncerInteractor> mPrimaryBouncerInteractor;
     private final Lazy<BouncerInteractor> mBouncerInteractor;
     private final Executor mBgExecutor;
+    private final Lazy<KeyguardSoundInteractorAsyncAdapter> mKeyguardSoundInteractorAsyncAdapter;
     @Nullable
     private Job mSceneTransitionCollectionJob;
     private Job mBlurEnabledCollectionJob;
@@ -531,7 +535,8 @@ public class KeyguardSecurityContainerController extends ViewController<Keyguard
             Provider<DeviceEntryInteractor> deviceEntryInteractor,
             Lazy<WindowRootViewBlurInteractor> rootViewBlurInteractorProvider,
             Lazy<BouncerInteractor> bouncerInteractor,
-            Lazy<SecureLockDeviceInteractor> secureLockDeviceInteractor
+            Lazy<SecureLockDeviceInteractor> secureLockDeviceInteractor,
+            Lazy<KeyguardSoundInteractorAsyncAdapter> keyguardSoundInteractorAsyncAdapter
     ) {
         super(view);
         mRootViewBlurInteractor = rootViewBlurInteractorProvider;
@@ -565,6 +570,7 @@ public class KeyguardSecurityContainerController extends ViewController<Keyguard
         mDeviceEntryInteractor = deviceEntryInteractor;
         mJavaAdapter = javaAdapter;
         mKeyguardDismissTransitionInteractor = keyguardDismissTransitionInteractor;
+        mKeyguardSoundInteractorAsyncAdapter = keyguardSoundInteractorAsyncAdapter;
         mDeviceProvisionedController = deviceProvisionedController;
         mPrimaryBouncerInteractor = primaryBouncerInteractor;
         mDevicePolicyManager = devicePolicyManager;
@@ -606,19 +612,36 @@ public class KeyguardSecurityContainerController extends ViewController<Keyguard
         if (SceneContainerFlag.isEnabled()) {
             // When the scene framework says that the lockscreen has been dismissed, dismiss the
             // keyguard here, revealing the underlying app or launcher:
-            mSceneTransitionCollectionJob = mJavaAdapter.get().alwaysCollectFlow(
-                    mDeviceEntryInteractor.get().isDeviceEntered(),
-                    isDeviceEntered -> {
-                    if (isDeviceEntered) {
+            Runnable onEnteredAction =
+                    () -> {
                         final int selectedUserId = mSelectedUserInteractor.getSelectedUserId();
                         showNextSecurityScreenOrFinish(
-                            /* authenticated= */ true,
-                            selectedUserId,
-                            /* bypassSecondaryLockScreen= */ true,
-                            mSecurityModel.getSecurityMode(selectedUserId));
-                    }
-                }
-            );
+                                /* authenticated= */ true,
+                                selectedUserId,
+                                /* bypassSecondaryLockScreen= */ true,
+                                mSecurityModel.getSecurityMode(selectedUserId));
+                    };
+            if (useOnDeviceEnteredFlow()) {
+                mSceneTransitionCollectionJob =
+                        mJavaAdapter
+                                .get()
+                                .alwaysCollectFlow(
+                                        mDeviceEntryInteractor.get().getOnDeviceEntered(),
+                                        trigger -> {
+                                            onEnteredAction.run();
+                                        });
+            } else {
+                mSceneTransitionCollectionJob =
+                        mJavaAdapter
+                                .get()
+                                .alwaysCollectFlow(
+                                        mDeviceEntryInteractor.get().isDeviceEntered(),
+                                        isDeviceEntered -> {
+                                            if (isDeviceEntered) {
+                                                onEnteredAction.run();
+                                            }
+                                        });
+            }
         }
 
         if (Flags.bouncerUiRevamp()) {

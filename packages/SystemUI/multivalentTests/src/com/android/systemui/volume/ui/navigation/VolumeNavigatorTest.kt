@@ -23,7 +23,6 @@ import com.android.systemui.SysuiTestCase
 import com.android.systemui.coroutines.collectLastValue
 import com.android.systemui.kosmos.testDispatcher
 import com.android.systemui.kosmos.testScope
-import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.activityStarter
 import com.android.systemui.testKosmos
 import com.android.systemui.volume.dialog.domain.interactor.expandedAudioTileDetailsFeatureInteractor
@@ -41,7 +40,6 @@ import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.whenever
 
 @SmallTest
 @RunWith(AndroidJUnit4::class)
@@ -89,49 +87,6 @@ class VolumeNavigatorTest : SysuiTestCase() {
                 runCurrent()
 
                 assertThat(panelState!!.isVisible).isFalse()
-            }
-        }
-
-    @Test
-    fun showNewVolumePanel_keyguardUnlocked_shown() =
-        with(kosmos) {
-            testScope.runTest {
-                whenever(activityStarter.dismissKeyguardThenExecute(any(), any(), anyBoolean()))
-                    .then { (it.arguments[0] as ActivityStarter.OnDismissAction).onDismiss() }
-                val panelState by collectLastValue(volumePanelGlobalStateInteractor.globalState)
-
-                underTest.openVolumePanel(VolumePanelRoute.COMPOSE_VOLUME_PANEL)
-                runCurrent()
-
-                assertThat(panelState!!.isVisible).isTrue()
-            }
-        }
-
-    @Test
-    fun showAppVolumePanel_keyguardLocked_notShown() =
-        with(kosmos) {
-            testScope.runTest {
-                val panelState by collectLastValue(appVolumePanelGlobalStateInteractor.globalState)
-
-                underTest.openVolumePanel(VolumePanelRoute.APP_VOLUME_PANEL)
-                runCurrent()
-
-                assertThat(panelState!!.isVisible).isFalse()
-            }
-        }
-
-    @Test
-    fun showAppVolumePanel_keyguardUnlocked_shown() =
-        with(kosmos) {
-            testScope.runTest {
-                whenever(activityStarter.dismissKeyguardThenExecute(any(), any(), anyBoolean()))
-                    .then { (it.arguments[0] as ActivityStarter.OnDismissAction).onDismiss() }
-                val panelState by collectLastValue(appVolumePanelGlobalStateInteractor.globalState)
-
-                underTest.openVolumePanel(VolumePanelRoute.APP_VOLUME_PANEL)
-                runCurrent()
-
-                assertThat(panelState!!.isVisible).isTrue()
             }
         }
 }

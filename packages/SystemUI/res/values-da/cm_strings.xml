@@ -66,5 +66,4 @@
     <string name="vpn_credentials_dialog_connect">Forbind</string>
     <string name="status_bar_firewall">Firewall</string>
     <string name="screenshot_delete_label">Slet</string>
-    <string name="screenshot_delete_description">Slet skærmbillede</string>
 </resources>

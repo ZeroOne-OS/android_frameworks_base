@@ -16,20 +16,25 @@
 
 package com.android.systemui.biometrics.ui.viewmodel
 
+import android.content.res.Resources
+import android.provider.Settings.Secure.SCREEN_OFF_UNLOCK_UDFPS_ENABLED
 import android.security.Flags.secureLockDevice
 import com.android.compose.animation.scene.ObservableTransitionState
 import com.android.keyguard.logging.DeviceEntryIconLogger
 import com.android.systemui.bouncer.domain.interactor.AlternateBouncerInteractor
+import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.keyguard.ui.viewmodel.DeviceEntryIconViewModel
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardState
-import com.android.systemui.scene.domain.interactor.SceneInteractor
+import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.securelockdevice.domain.interactor.SecureLockDeviceInteractor
+import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.statusbar.phone.SystemUIDialogManager
 import com.android.systemui.statusbar.phone.hideAffordancesRequest
+import com.android.systemui.util.kotlin.combine
 import com.android.systemui.utils.coroutines.flow.flatMapLatestConflated
 import dagger.Lazy
 import javax.inject.Inject
@@ -51,9 +56,11 @@ constructor(
     alternateBouncerInteractor: AlternateBouncerInteractor,
     secureLockDeviceInteractor: Lazy<SecureLockDeviceInteractor>,
     systemUIDialogManager: SystemUIDialogManager,
-    sceneInteractor: Lazy<SceneInteractor>,
+    sceneInteractor: Lazy<LegacySceneInteractor>,
     keyguardTransitionInteractor: KeyguardTransitionInteractor,
     logger: DeviceEntryIconLogger,
+    secureSettings: SecureSettingsRepository,
+    @Main resources: Resources,
 ) : UdfpsTouchOverlayViewModel {
     private val isDozingOrOffOrAod: Flow<Boolean> =
         keyguardTransitionInteractor.currentKeyguardState
@@ -104,6 +111,12 @@ constructor(
                 alternateBouncerInteractor.isVisible,
                 systemUIDialogManager.hideAffordancesRequest,
                 deviceEntryIconViewModel.transitioningToDozing,
+                secureSettings.boolSetting(
+                    SCREEN_OFF_UNLOCK_UDFPS_ENABLED,
+                    resources.getBoolean(
+                        com.android.internal.R.bool.config_screen_off_udfps_default_on
+                    ),
+                ),
                 secureLockDeviceInteractor.get().shouldListenForBiometricAuth,
                 isDozingOrOffOrAod,
             ) {
@@ -111,14 +124,17 @@ constructor(
                 alternateBouncerVisible,
                 hideAffordancesRequest,
                 toDozing,
+                screenOffUdfpsEnabled,
                 shouldListenForBiometricAuthDuringSecureLockDevice,
                 isDozingOrOffOrAod ->
                 val handleTouchesForSecureLockDeviceBiometricAuth =
                     (secureLockDevice() && shouldListenForBiometricAuthDuringSecureLockDevice)
+                val handleTouchesForScreenOffUdfpsTransitionToDozing =
+                    toDozing && screenOffUdfpsEnabled
                 val shouldHandleTouches =
                     (canTouchDeviceEntryViewAlpha && !hideAffordancesRequest) ||
                         alternateBouncerVisible ||
-                        toDozing ||
+                        handleTouchesForScreenOffUdfpsTransitionToDozing ||
                         isDozingOrOffOrAod ||
                         handleTouchesForSecureLockDeviceBiometricAuth
                 logger.logDeviceEntryUdfpsTouchOverlayShouldHandleTouches(
@@ -127,6 +143,7 @@ constructor(
                     handleTouchesForSecureLockDeviceBiometricAuth,
                     alternateBouncerVisible,
                     hideAffordancesRequest,
+                    handleTouchesForScreenOffUdfpsTransitionToDozing,
                 )
                 shouldHandleTouches
             }

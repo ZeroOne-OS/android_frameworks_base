@@ -66,6 +66,7 @@ import com.android.systemui.application.ContentProviderContextAvailableCallback;
 import com.android.systemui.application.ContentProviderContextInitializer;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.media.NotificationMediaManager;
+import com.android.systemui.media.remedia.data.model.MediaDataUtils;
 import com.android.systemui.plugins.BcSmartspaceDataPlugin;
 import com.android.systemui.plugins.keyguard.data.model.WeatherData;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
@@ -545,7 +546,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
     public void onPrimaryMetadataOrStateChanged(MediaMetadata metadata,
             @PlaybackState.State int state) {
         synchronized (this) {
-            boolean nextVisible = NotificationMediaManager.isPlayingState(state) || mMediaManager.getNowPlayingTrack() != null;
+            boolean nextVisible = MediaDataUtils.isPlayingState(state) || mMediaManager.getNowPlayingTrack() != null;
             mMediaHandler.removeCallbacksAndMessages(null);
             if (mMediaIsVisible && !nextVisible && mStatusBarState != StatusBarState.SHADE) {
                 // We need to delay this event for a few millis when stopping to avoid jank in the
@@ -566,7 +567,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
     }
 
     private void updateMediaStateLocked(MediaMetadata metadata, @PlaybackState.State int state) {
-        boolean nextVisible = NotificationMediaManager.isPlayingState(state);
+        boolean nextVisible = MediaDataUtils.isPlayingState(state);
         // Get track info from Now Playing notification, if available, and only if there's no playing media notification
         CharSequence npTitle = mMediaManager.getNowPlayingTrack();
         boolean nowPlayingAvailable = !nextVisible && npTitle != null;

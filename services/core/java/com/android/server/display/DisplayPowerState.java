@@ -82,20 +82,22 @@ final class DisplayPowerState {
 
     private volatile boolean mStopped;
 
+    private final Context mContext;
     private ScreenStateAnimator mColorFade;
 
-    DisplayPowerState(
+    DisplayPowerState(Context context,
             DisplayBlanker blanker, int screenAnimatorMode, int displayId, int displayState) {
-        this(blanker, screenAnimatorMode, displayId, displayState, BackgroundThread.getExecutor());
+        this(context, blanker, screenAnimatorMode, displayId, displayState, BackgroundThread.getExecutor());
     }
 
     @VisibleForTesting
-    DisplayPowerState(
+    DisplayPowerState(Context context,
             DisplayBlanker blanker, int screenAnimatorMode, int displayId, int displayState,
             Executor asyncDestroyExecutor) {
         mHandler = new Handler(true /*async*/);
         mChoreographer = Choreographer.getInstance();
         mBlanker = blanker;
+        mContext = context;
         setScreenStateAnimator(screenAnimatorMode);
         mPhotonicModulator = new PhotonicModulator();
         mPhotonicModulator.start();
@@ -127,7 +129,7 @@ final class DisplayPowerState {
             if (mColorFade != null) {
                 mColorFade.dismiss();
             }
-            mColorFade = new ColorFade(Display.DEFAULT_DISPLAY);
+            mColorFade = new ColorFade(Display.DEFAULT_DISPLAY, mContext);
         }
         mColorFade.setAnimationStyles(screenOffStyle, screenOnStyle);
     }

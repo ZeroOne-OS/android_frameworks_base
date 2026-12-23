@@ -16,13 +16,11 @@
 
 package com.android.systemui.keyguard.domain.interactor
 
-import android.util.Log
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.keyguard.data.repository.TrustRepository
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,26 +56,5 @@ constructor(
     /** Reports a keyguard visibility change. */
     fun reportKeyguardShowingChanged() {
         applicationScope.launch { repository.reportKeyguardShowingChanged() }
-    }
-
-    /**
-     * Reports a keyguard visibility change from the calling coroutine and returns whether it went
-     * through. Unlike [reportKeyguardShowingChanged], a failure to reach TrustManagerService is
-     * logged instead of crashing SystemUI, so callers can use it for extra, best-effort reports.
-     */
-    suspend fun tryReportKeyguardShowingChanged(): Boolean {
-        return try {
-            repository.reportKeyguardShowingChanged()
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "reportKeyguardShowingChanged failed", e)
-            false
-        }
-    }
-
-    private companion object {
-        const val TAG = "TrustInteractor"
     }
 }

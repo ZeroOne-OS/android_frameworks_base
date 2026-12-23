@@ -22,6 +22,7 @@ import android.content.pm.PackageManager.NameNotFoundException
 import android.content.pm.UserInfo
 import android.os.UserHandle
 import android.os.UserManager
+import android.util.Slog
 import android.util.SparseArray
 import androidx.core.util.size
 import com.android.wm.shell.sysui.ShellController
@@ -100,5 +101,9 @@ class UserProfileContexts(
             }
         currentProfilesContext[userId] = profileContext
         return profileContext
+    }
+
+    companion object {
+        private val TAG = "UserProfileCtxs"
     }
 }

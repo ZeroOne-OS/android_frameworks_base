@@ -18,6 +18,7 @@ package com.android.systemui.haptics.slider
 
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
+import android.util.Log
 import android.view.VelocityTracker
 import android.view.animation.AccelerateInterpolator
 import androidx.annotation.FloatRange
@@ -105,6 +106,10 @@ class SliderHapticFeedbackProvider(
      */
     private fun vibrateOnEdgeCollision(absoluteVelocity: Float) {
         val powerScale = scaleOnEdgeCollision(absoluteVelocity)
+        if (!powerScale.isVibrationScaleValid()) {
+            Log.e(TAG, "Invalid scale for vibration on edge collision: $powerScale")
+            return
+        }
         if (Flags.msdlFeedback()) {
             val properties =
                 InteractionProperties.DynamicVibrationScale(
@@ -112,12 +117,10 @@ class SliderHapticFeedbackProvider(
                     vibrationAttributes = VIBRATION_ATTRIBUTES_PIPELINING,
                 )
             msdlPlayer.playToken(MSDLToken.DRAG_THRESHOLD_INDICATOR_LIMIT, properties)
+        } else if (areAllPrimitivesSupported) {
+            vibratorHelper.vibrate(composedClick, VIBRATION_ATTRIBUTES_PIPELINING)
         } else {
-            if (areAllPrimitivesSupported) {
-                vibratorHelper.vibrate(composedClick, VIBRATION_ATTRIBUTES_PIPELINING)
-            } else {
-                vibratorHelper.vibrate(doubleClickEffect, VIBRATION_ATTRIBUTES_PIPELINING)
-            }
+            vibratorHelper.vibrate(doubleClickEffect, VIBRATION_ATTRIBUTES_PIPELINING)
         }
     }
 
@@ -156,13 +159,21 @@ class SliderHapticFeedbackProvider(
 
         // Deliver haptic feedback
         val powerScale = scaleOnDragTexture(absoluteVelocity, normalizedSliderProgress)
-        when {
-            config.sliderStepSize == 0f -> performContinuousSliderDragVibration(powerScale)
-            config.sliderStepSize > 0f -> performDiscreteSliderDragVibration(powerScale)
+        if (powerScale.isVibrationScaleValid()) {
+            when {
+                config.sliderStepSize == 0f -> performContinuousSliderDragVibration(powerScale)
+                config.sliderStepSize > 0f -> performDiscreteSliderDragVibration(powerScale)
+            }
+            dragTextureLastTime = currentTime
+            dragTextureLastProgress = normalizedSliderProgress
+        } else {
+            Log.e(TAG, "Invalid scale for vibration on drag texture: $powerScale")
+            return
         }
-        dragTextureLastTime = currentTime
-        dragTextureLastProgress = normalizedSliderProgress
+
     }
+
+    private fun Float.isVibrationScaleValid(): Boolean = !isNaN() && !isInfinite() && this in 0f..1f
 
     private fun canVibrateOnDragTexture(
         currentTime: Long,
@@ -308,6 +319,7 @@ class SliderHapticFeedbackProvider(
     override fun onSelectAndArrow(@FloatRange(from = 0.0, to = 1.0) progress: Float) {}
 
     private companion object {
+        const val TAG = "SliderHapticFeedbackProvider"
         private val VIBRATION_ATTRIBUTES_PIPELINING =
             VibrationAttributes.Builder()
                 .setUsage(VibrationAttributes.USAGE_TOUCH)

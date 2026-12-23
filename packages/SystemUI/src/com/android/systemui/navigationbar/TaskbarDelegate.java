@@ -64,15 +64,16 @@ import androidx.annotation.VisibleForTesting;
 
 import com.android.app.displaylib.DisplayDecorationListener;
 import com.android.app.displaylib.DisplaysWithDecorationsRepositoryCompat;
+import com.android.app.displaylib.PerDisplayRepository;
 import com.android.internal.statusbar.LetterboxDetails;
 import com.android.internal.view.AppearanceRegion;
-import com.android.app.displaylib.PerDisplayRepository;
 import com.android.systemui.Dumpable;
 import com.android.systemui.LauncherProxyService;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.dump.DumpManager;
+import com.android.systemui.inputmethod.ui.binder.ImeSwitcherMenuBinder;
 import com.android.systemui.model.SysUiState;
 import com.android.systemui.navigationbar.gestural.EdgeBackGestureHandler;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
@@ -203,6 +204,7 @@ public class TaskbarDelegate implements CommandQueue.Callbacks,
     private final StatusBarStateController mStatusBarStateController;
     private DisplayTracker mDisplayTracker;
     private final Handler mBgHandler;
+    private final ImeSwitcherMenuBinder mImeSwitcherMenuBinder;
 
     private final DisplayDecorationListener mDisplayDecorationListener =
             new DisplayDecorationListener() {
@@ -254,6 +256,7 @@ public class TaskbarDelegate implements CommandQueue.Callbacks,
             LightBarTransitionsController.Factory lightBarTransitionsControllerFactory,
             StatusBarKeyguardViewManager statusBarKeyguardViewManager,
             StatusBarStateController statusBarStateController,
+            ImeSwitcherMenuBinder imeSwitcherMenuBinder,
             @Background Handler bgHandler,
             Lazy<PerDisplayRepository<SysUiState>> perDisplaySysUiStateRepository,
             Lazy<AutoHideControllerStore> autoHideControllerStore) {
@@ -264,6 +267,7 @@ public class TaskbarDelegate implements CommandQueue.Callbacks,
         mContext = context;
         mBgHandler = bgHandler;
         mDisplayManager = mContext.getSystemService(DisplayManager.class);
+        mImeSwitcherMenuBinder = imeSwitcherMenuBinder;
         mPipListener = (bounds) -> {
             mEdgeBackGestureHandler.setPipStashExclusionBounds(bounds);
         };
@@ -665,6 +669,11 @@ public class TaskbarDelegate implements CommandQueue.Callbacks,
         } else {
             mAutoHideController.resumeSuspendedAutoHide();
         }
+    }
+
+    @Override
+    public void onImeSwitcherButtonPositionChanged(int buttonGravity) {
+        mImeSwitcherMenuBinder.updateButtonGravity(buttonGravity);
     }
 
     @Override

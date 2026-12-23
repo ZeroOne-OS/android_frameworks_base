@@ -20,6 +20,8 @@ import android.animation.ArgbEvaluator
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.database.ContentObserver
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
@@ -30,6 +32,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.SurfaceControl
 import android.view.View
@@ -364,8 +367,10 @@ constructor(
                                 drawerContainer.transitionToState(
                                     R.id.volume_dialog_ringer_drawer_open
                                 )
-                                ringerBackgroundView.background =
-                                    ringerBackgroundView.background.mutate()
+                                if (!viewModel.showBlur) {
+                                    ringerBackgroundView.background =
+                                        ringerBackgroundView.background.mutate()
+                                }
                             }
                         }
                     }
@@ -409,7 +414,10 @@ constructor(
             } else {
                 0
             }
-            (layers.getDrawable(0) as BackgroundBlurDrawable).setBlurRadius(radius)
+            with(layers.getDrawable(0) as BackgroundBlurDrawable) {
+                setBlurRadius(radius)
+                setVisible(supported, false)
+            }
             (layers.getDrawable(1) as GradientDrawable).setBlurFallbackColor(context, supported)
         }
     }
@@ -527,8 +535,21 @@ constructor(
         val count = uiModel.availableButtons.size
         uiModel.availableButtons.fastForEachIndexed { index, ringerButton ->
             val view = getChildAt(count - index) as ImageButton
+            // TODO(b/521484167): reconsider logs after b/470433559 is fixed
+            Log.d(
+                TAG,
+                "view $index of $count; currentIndex ${uiModel.currentButtonIndex}; " +
+                    "ringerButtonMode ${ringerButton.ringerMode}",
+            )
             val isOpen = uiModel.drawerState is RingerDrawerState.Open
             if (index == uiModel.currentButtonIndex) {
+                Log.d(
+                    TAG,
+                    "ringerButtonMode ${ringerButton.ringerMode} " +
+                        "imageIcon ${iconTypeFromResId(ringerButton.imageResId)} " +
+                        "selectedMode ${uiModel.selectedButton.ringerMode} " +
+                        "selectedIcon ${iconTypeFromResId(uiModel.selectedButton.imageResId)}",
+                )
                 view.bindDrawerButton(
                     if (isOpen) ringerButton else uiModel.selectedButton,
                     viewModel,
@@ -668,21 +689,44 @@ constructor(
 
     private fun View.updateBackground() {
         if (viewModel.showBlur && background is GradientDrawable) {
-            val surfaceEffect = background as GradientDrawable
-
-            val blurDrawable = viewRootImpl.createBackgroundBlurDrawable()
-            val dialogCornerRadius: Int =
-                context.resources.getDimensionPixelSize(
-                    R.dimen.volume_dialog_background_corner_radius
-                )
-            blurDrawable.setCornerRadius(dialogCornerRadius.toFloat())
-            blurDrawable.setBlurRadius(0)
-            setBackgroundDrawable(LayerDrawable(arrayOf<Drawable>(blurDrawable, surfaceEffect)))
+            val surfaceEffect = (background as GradientDrawable).mutate()
+            // Clear everything drawn underneath this drawable instead of the
+            // BackgroundBlurDrawable that's bundled. Somehow the BackgroundBlurDrawable
+            // has a slightly bigger bounds which creates an artifact by drawing.
+            // Long term we should consider using BackgroundDrawable alone for
+            // surface color and blur, or figure out why the BackgroundBlurDrawable has
+            // a slight size difference.
+            (surfaceEffect as GradientDrawable).setXfermode(PorterDuffXfermode(PorterDuff.Mode.SRC))
+            val blurDrawable =
+                viewRootImpl.createBackgroundBlurDrawable().apply {
+                    setCornerRadius(
+                        context.resources
+                            .getDimensionPixelSize(R.dimen.volume_dialog_background_corner_radius)
+                            .toFloat()
+                    )
+                    setBlurRadius(
+                        context.resources.getDimensionPixelSize(
+                            R.dimen.volume_dialog_background_surface_blur_radius
+                        )
+                    )
+                    setXfermode(null)
+                    setVisible(false, false)
+                }
+            setBackground(LayerDrawable(arrayOf<Drawable>(blurDrawable, surfaceEffect)))
 
             setIsBlurSupported(windowRootViewBlurInteractor.isBlurCurrentlySupported.value)
         } else {
             background = background.mutate()
             applyPitchBlackBackground()
+        }
+    }
+
+    private fun iconTypeFromResId(resId: Int): String {
+        return when (resId) {
+            R.drawable.ic_notifications_active -> "normal"
+            R.drawable.ic_notifications_off -> "silent"
+            R.drawable.ic_mobile_vibrate -> "vibrate"
+            else -> "unknown:$resId"
         }
     }
 

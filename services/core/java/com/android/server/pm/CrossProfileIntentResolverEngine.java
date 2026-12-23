@@ -129,7 +129,7 @@ public class CrossProfileIntentResolverEngine {
             Intent intent, String resolvedType, int sourceUserId, int userId, long flags,
             String pkgName, boolean hasNonNegativePriorityResult, boolean resolveForStart,
             Function<String, PackageStateInternal> pkgSettingFunction,
-            Set<Integer> visitedUserIds) {
+            @Nullable Set<Integer> visitedUserIds) {
 
         if (visitedUserIds != null) visitedUserIds.add(userId);
         List<CrossProfileDomainInfo> crossProfileDomainInfos = new ArrayList<>();
@@ -389,7 +389,7 @@ public class CrossProfileIntentResolverEngine {
      */
     public QueryIntentActivitiesResult combineFilterAndCreateQueryActivitiesResponse(
             Computer computer, Intent intent, String resolvedType, String instantAppPkgName,
-            String pkgName, boolean allowDynamicSplits, long matchFlags, int userId,
+            @Nullable String pkgName, boolean allowDynamicSplits, long matchFlags, int userId,
             int filterCallingUid, boolean resolveForStart, List<ResolveInfo> candidates,
             List<CrossProfileDomainInfo> crossProfileCandidates, boolean areWebInstantAppsDisabled,
             boolean addInstant, boolean sortResult,

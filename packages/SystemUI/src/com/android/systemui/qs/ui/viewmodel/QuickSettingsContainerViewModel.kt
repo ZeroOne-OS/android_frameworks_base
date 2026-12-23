@@ -20,6 +20,7 @@ import android.media.AudioManager
 import android.view.Display
 import com.android.settingslib.volume.shared.model.AudioStream
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
+import com.android.systemui.desktop.domain.interactor.DesktopInteractor
 import com.android.systemui.display.data.repository.DisplayTypeRepository
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.media.controls.domain.pipeline.interactor.MediaCarouselInteractor
@@ -27,14 +28,14 @@ import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager.C
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaCarouselVisibility
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
-import com.android.systemui.qs.panels.domain.interactor.QSPreferencesInteractor
+import com.android.systemui.notifications.ui.viewmodel.NotificationScrimViewModel
 import com.android.systemui.qs.panels.domain.interactor.QsBrightnessSliderVisibilityInteractor
 import com.android.systemui.qs.panels.domain.interactor.QsVolumeSliderVisibilityInteractor
-import com.android.systemui.qs.panels.ui.model.QsShadeComponent
 import com.android.systemui.qs.panels.ui.model.QsSliderVisibility
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.MediaInRowInLandscapeViewModel
+import com.android.systemui.qs.panels.ui.viewmodel.QsShadeComponentsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.TileGridViewModel
 import com.android.systemui.qs.tiles.dialog.AudioDetailsViewModel
 import com.android.systemui.shade.ShadeDisplayAware
@@ -63,7 +64,9 @@ constructor(
     val mediaViewModelFactory: MediaViewModel.Factory,
     mediaInRowInLandscapeViewModelFactory: MediaInRowInLandscapeViewModel.Factory,
     @ShadeDisplayAware shadeDisplayTypeRepository: DisplayTypeRepository,
-    qsPreferencesInteractor: QSPreferencesInteractor,
+    val shadeComponentsViewModelFactory: QsShadeComponentsViewModel.Factory,
+    val scrimViewModel: NotificationScrimViewModel,
+    private val desktopInteractor: DesktopInteractor,
     private val brightnessSliderVisibilityInteractor: QsBrightnessSliderVisibilityInteractor,
     private val volumeSliderVisibilityInteractor: QsVolumeSliderVisibilityInteractor,
     private val audioStreamSliderViewModelFactory: AudioStreamSliderViewModel.Factory,
@@ -73,8 +76,8 @@ constructor(
 
     val isBrightnessSliderAvailable by
         shadeDisplayTypeRepository.displayType
-            // The shade could be on an external display: in that case the slider shouldn't
-            // be visible.
+            // The shade could be on an external display: in that case the slider shouldn't be
+            // visible.
             .map { it == Display.TYPE_INTERNAL }
             .hydratedStateOf(
                 initialValue = shadeDisplayTypeRepository.displayType.value == Display.TYPE_INTERNAL
@@ -104,7 +107,8 @@ constructor(
     val isVolumeSliderVisibleInQqs: Boolean
         get() = showVolumeSlider && volumeSliderVisibility == QsSliderVisibility.ALWAYS
 
-    val isEditing by editModeViewModel.isEditing.hydratedStateOf()
+    val isEditing: Boolean
+        get() = editModeViewModel.isEditing
 
     val brightnessSliderViewModel =
         brightnessSliderViewModelFactory.create(supportsBrightnessMirroring)
@@ -113,15 +117,17 @@ constructor(
 
     val tileGridViewModel = tileGridViewModelFactory.create()
 
-    val showMedia: Boolean by mediaCarouselInteractor.hasAnyMedia.hydratedStateOf()
+    private val isMediaVisible by mediaCarouselInteractor.hasAnyMedia.hydratedStateOf()
+    private val desktopStatusBar by desktopInteractor.useDesktopStatusBar.hydratedStateOf()
+
+    // Gated by useDesktopStatusBar: on desktop builds, we remove the media UMO from Quick Settings.
+    // By placing !desktopStatusBar first, we short-circuit the evaluation on desktop builds,
+    // preventing Compose from registering a read dependency on isMediaVisible when media is hidden.
+    val showMedia: Boolean
+        get() = !desktopStatusBar && isMediaVisible
 
     val showMediaInRow: Boolean
-        get() = qsMediaInRowViewModel.shouldMediaShowInRow
-
-    val shadeComponents: List<QsShadeComponent> by
-        qsPreferencesInteractor.shadeComponents.hydratedStateOf(
-            initialValue = QsShadeComponent.DEFAULT_ORDER
-        )
+        get() = showMedia && qsMediaInRowViewModel.shouldMediaShowInRow
 
     val showVolumeSlider: Boolean = expandedAudioTileDetailsFeatureInteractor.isEnabled()
 

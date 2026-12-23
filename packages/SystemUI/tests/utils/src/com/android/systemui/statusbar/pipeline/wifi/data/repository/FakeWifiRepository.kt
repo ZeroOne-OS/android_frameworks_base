@@ -33,6 +33,9 @@ class FakeWifiRepository : WifiRepository {
     private val _isWifiDefault: MutableStateFlow<Boolean> = MutableStateFlow(false)
     override val isWifiDefault: StateFlow<Boolean> = _isWifiDefault
 
+    private val _isWifiRestricted: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    override val isWifiRestricted: StateFlow<Boolean> = _isWifiRestricted
+
     private val _wifiNetwork: MutableStateFlow<WifiNetworkModel> =
         MutableStateFlow(WifiNetworkModel.Inactive())
     override val wifiNetwork: StateFlow<WifiNetworkModel> = _wifiNetwork
@@ -49,6 +52,10 @@ class FakeWifiRepository : WifiRepository {
 
     override val wifiToggleState: MutableStateFlow<WifiToggleState> =
         MutableStateFlow(WifiToggleState.Normal)
+
+    override fun disableWifi() {
+        // No op
+    }
 
     override fun enableWifi() {
         // No op
@@ -80,5 +87,9 @@ class FakeWifiRepository : WifiRepository {
 
     fun setToggleState(toggleState: WifiToggleState) {
         wifiToggleState.value = toggleState
+    }
+
+    fun setIsWifiRestricted(restricted: Boolean) {
+        _isWifiRestricted.value = restricted
     }
 }

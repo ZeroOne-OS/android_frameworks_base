@@ -17,16 +17,19 @@
 package com.android.systemui.qs.panels.ui.compose
 
 import com.android.systemui.kosmos.Kosmos
+import com.android.systemui.log.logcatLogBuffer
+import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsDataUsageViewModel
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.infiniteGridLayout
 import com.android.systemui.qs.panels.ui.viewmodel.paginatedGridViewModelFactory
 import com.android.systemui.util.mockito.mock
 
 val Kosmos.paginatedGridLayout by
-    Kosmos.Fixture { 
+    Kosmos.Fixture {
         PaginatedGridLayout(
-            paginatedGridViewModelFactory, 
-            infiniteGridLayout,
-            mock()
-        ) 
+            viewModelFactory = paginatedGridViewModelFactory,
+            delegateGridLayout = infiniteGridLayout,
+            logBuffer = logcatLogBuffer("QSPagerLog"),
+            tableLogBuffer = logcatTableLogBuffer(this, "QSPagerTableLog"),
+        )
     }

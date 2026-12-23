@@ -19,6 +19,7 @@ package com.android.systemui.shade.ui.composable
 
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.Button
 import androidx.annotation.ColorInt
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Animatable
@@ -52,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +66,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
-import androidx.core.graphics.ColorUtils
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -86,8 +87,8 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
@@ -96,6 +97,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.ColorUtils
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.LowestZIndexContentPicker
@@ -109,14 +111,12 @@ import com.android.systemui.Flags.groupedPrivacyChip
 import com.android.systemui.clock.ClockModernization
 import com.android.systemui.clock.ui.composable.Clock as ComposeClock
 import com.android.systemui.clock.ui.composable.ClockLegacy
-import com.android.systemui.clock.ui.viewmodel.AmPmStyle
 import com.android.systemui.common.ui.compose.byLayoutId
 import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
 import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
 import com.android.systemui.common.ui.compose.windowinsets.LocalScreenCornerRadius
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.kairos.util.nameTag
-import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.privacy.AbstractOngoingPrivacyChip
 import com.android.systemui.privacy.OngoingPrivacyChip
 import com.android.systemui.privacy.PrivacyItem
@@ -138,6 +138,7 @@ import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.ShadeCarrierG
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.ShadeCarrierGroupMobileIconViewModelKairos
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.composeWrapper
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
+import com.android.systemui.statusbar.systemstatusicons.domain.interactor.SystemStatusIconBlocklistInteractor
 import com.android.systemui.statusbar.systemstatusicons.ui.compose.SystemStatusIcons
 import com.android.systemui.statusbar.systemstatusicons.ui.compose.SystemStatusIconsLegacy
 import com.android.systemui.util.composable.kairos.ActivatedKairosSpec
@@ -165,6 +166,7 @@ object ShadeHeader {
         val PrivacyChip = ElementKey("PrivacyChip", contentPicker = LowestZIndexContentPicker)
         val Clock = ElementKey("ShadeHeaderClock", contentPicker = LowestZIndexContentPicker)
         val ShadeCarrierGroup = ElementKey("ShadeCarrierGroup")
+        val AgentIcon = ElementKey("ShadeAgentIcon", contentPicker = LowestZIndexContentPicker)
     }
 
     enum class LayoutId {
@@ -187,6 +189,7 @@ object ShadeHeader {
         )
         val CollapsedHeightForTransitions = 48.dp
         val ExpandedHeight = 120.dp
+        val ChipMinimumHeight = 24.dp
         val ChipPaddingHorizontal = 6.dp
         val ChipPaddingVertical = 4.dp
         /** Matches the inter-icon spacing of [SystemStatusIcons]. */
@@ -332,8 +335,8 @@ fun ContentScope.CollapsedShadeHeader(
                             .wrapContentSize(Alignment.CenterStart),
                 )
                 VariableDayDate(
-                    longerDateText = viewModel.longerDateText,
-                    shorterDateText = viewModel.shorterDateText,
+                    longerDateText = viewModel.clockViewModel.dateTexts.longerDateText,
+                    shorterDateText = viewModel.clockViewModel.dateTexts.shorterDateText,
                     textColor = textColor,
                     modifier =
                         Modifier.element(ShadeHeader.Elements.CollapsedContentStart)
@@ -369,11 +372,14 @@ fun ContentScope.CollapsedShadeHeader(
                     }
                     ShadeHighlightChip(
                         isClickable = isSplitShade,
-                        onClick = viewModel::onSystemIconChipClicked,
+                        clipCircleShape = false,
+                        onClick = viewModel::onSystemIconsGroupClicked,
                     ) {
                         val paddingEnd = with(LocalDensity.current) { 2.sp.toDp() }
                         StatusIcons(
                             viewModel = viewModel,
+                            systemStatusIconBlocklistInteractor =
+                                viewModel.collapsedShadeHeaderStatusIconBlocklistInteractor,
                             useExpandedFormat = useExpandedTextFormat,
                             foregroundColor = textColor.toArgb(),
                             backgroundColor = ShadeHeader.Colors.inverseTextColor.toArgb(),
@@ -388,6 +394,7 @@ fun ContentScope.CollapsedShadeHeader(
                                     Modifier.padding(vertical = 8.dp)
                                 else Modifier,
                             textColor = textColor,
+                            onClick = if (isSplitShade) null else viewModel::onBatteryClicked,
                         )
                     }
                 }
@@ -498,15 +505,17 @@ fun ContentScope.ExpandedShadeHeader(
                         .fillMaxWidth(),
             ) {
                 VariableDayDate(
-                    longerDateText = viewModel.longerDateText,
-                    shorterDateText = viewModel.shorterDateText,
+                    longerDateText = viewModel.clockViewModel.dateTexts.longerDateText,
+                    shorterDateText = viewModel.clockViewModel.dateTexts.shorterDateText,
                     textColor = textColor,
                     modifier = Modifier.sysuiResTag("expanded_shade_header_day_date"),
                 )
-                ShadeHighlightChip {
+                ShadeHighlightChip(isClickable = false) {
                     val paddingEnd = with(LocalDensity.current) { 2.sp.toDp() }
                     StatusIcons(
                         viewModel = viewModel,
+                        systemStatusIconBlocklistInteractor =
+                            viewModel.expandedShadeHeaderStatusIconBlocklistInteractor,
                         useExpandedFormat = useExpandedFormat,
                         foregroundColor = textColor.toArgb(),
                         backgroundColor = ShadeHeader.Colors.inverseTextColor.toArgb(),
@@ -517,6 +526,7 @@ fun ContentScope.ExpandedShadeHeader(
                         showIcon = true,
                         useExpandedFormat = true,
                         textColor = textColor,
+                        onClick = viewModel::onBatteryClicked,
                     )
                 }
             }
@@ -573,7 +583,7 @@ fun ContentScope.OverlayShadeHeader(
                     hoverBackgroundColor = notificationsHighlight.hoverBackgroundColor,
                     animateColorChanges = false,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    onClick = viewModel::onNotificationIconChipClicked,
+                    onClick = viewModel::onNotificationsChipClicked,
                     clickTargetModifier =
                         Modifier.fillMaxHeight().padding(horizontal = horizontalPadding),
                     modifier =
@@ -594,8 +604,8 @@ fun ContentScope.OverlayShadeHeader(
                         )
                     }
                     VariableDayDate(
-                        longerDateText = viewModel.longerDateText,
-                        shorterDateText = viewModel.shorterDateText,
+                        longerDateText = viewModel.clockViewModel.dateTexts.longerDateText,
+                        shorterDateText = viewModel.clockViewModel.dateTexts.shorterDateText,
                         textColor = notificationsForeground,
                     )
                 }
@@ -612,7 +622,7 @@ fun ContentScope.OverlayShadeHeader(
                     hoverBackgroundColor = qsChip.hoverBackgroundColor,
                     backgroundBrush = qsChip.backgroundBrush,
                     animateColorChanges = false,
-                    onClick = viewModel::onSystemIconChipClicked,
+                    onClick = viewModel::onQuickSettingsChipClicked,
                     clickTargetModifier =
                         Modifier.fillMaxHeight().padding(horizontal = horizontalPadding),
                     modifier =
@@ -629,6 +639,8 @@ fun ContentScope.OverlayShadeHeader(
                     val paddingEnd = with(LocalDensity.current) { 2.sp.toDp() }
                     StatusIcons(
                         viewModel = viewModel,
+                        systemStatusIconBlocklistInteractor =
+                            viewModel.emptySystemStatusIconBlocklistInteractor,
                         useExpandedFormat = false,
                         modifier = Modifier.padding(end = paddingEnd).weight(1f, fill = false),
                         foregroundColor = quickSettingsForeground.toArgb(),
@@ -687,7 +699,12 @@ fun QuickSettingsOverlayHeader(viewModel: ShadeHeaderViewModel, modifier: Modifi
                 .padding(horizontal = extraHorizontalPadding),
     ) {
         ShadeCarrierGroup(viewModel = viewModel)
-        BatteryInfo(viewModel = viewModel, showIcon = false, useExpandedFormat = true)
+        BatteryInfo(
+            viewModel = viewModel,
+            showIcon = false,
+            useExpandedFormat = true,
+            onClick = viewModel::onBatteryClicked,
+        )
     }
 }
 
@@ -873,12 +890,8 @@ private fun ContentScope.Clock(
                     }
 
             if (ClockModernization.isEnabled) {
-                val clockViewModel =
-                    rememberViewModel("ShadeHeader.Clock") {
-                        viewModel.clockViewModelFactory.create(AmPmStyle.Gone)
-                    }
                 ComposeClock(
-                    clockViewModel = clockViewModel,
+                    clockViewModel = viewModel.clockViewModel,
                     textColor = textColor,
                     textStyle = textStyle,
                     // Room for the last glyph's side bearing once the header scales the clock.
@@ -904,6 +917,7 @@ private fun BatteryInfo(
     modifier: Modifier = Modifier,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     chipHighlightModel: ChipHighlightModel? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     val isQuickSettingsDarkTheme = isSystemInDarkTheme()
     // `viewModel.isShadeAreaDark` does not account for when the shade is pulled down and scrim is
@@ -930,7 +944,10 @@ private fun BatteryInfo(
         showIcon = showIcon,
         showEstimate = useExpandedFormat && viewModel.showBatteryEstimateEnabled,
         textColor = textColor,
-        modifier = modifier.sysuiResTag(ShadeHeader.TestTags.BatteryTestTag),
+        modifier =
+            modifier.sysuiResTag(ShadeHeader.TestTags.BatteryTestTag).thenIf(onClick != null) {
+                Modifier.clickable(role = Role.Button) { onClick?.invoke() }
+            },
         useAccentTintInContext = false, // QS header: no accent tint
         iconTint = if (chipHighlightModel != null) textColor else null,
     )
@@ -942,7 +959,10 @@ private fun CarrierTextWithSubscriptionId(
     subId: Int,
     textColor: Color,
     inverseTextColor: Color,
+    modifier: Modifier = Modifier,
 ) {
+    val config = LocalConfiguration.current
+    val density = LocalDensity.current
     AndroidView(
         factory = { context ->
             ModernShadeCarrierGroupMobileView.constructAndBind(
@@ -957,7 +977,12 @@ private fun CarrierTextWithSubscriptionId(
                 )
                 .also { it.setOnClickListener { viewModel.onShadeCarrierGroupClicked() } }
         },
+        modifier = modifier,
+        onRelease = { it.cleanUp() },
         update = { view ->
+            // Read both, so the text style is applied again when either changes.
+            val newConfig = config
+            val newDensity = density
             view.setStyleAndTint(
                 R.style.TextAppearance_QS_Status,
                 textColor.toArgb(),
@@ -1001,11 +1026,19 @@ private fun ShadeCarrierGroup(viewModel: ShadeHeaderViewModel, modifier: Modifie
     val useCustomCarrier = !viewModel.customCarrierText.isNullOrEmpty()
 
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (useCustomCarrier || mobileSubIds.isEmpty()) {
+        if (useCustomCarrier || mobileSubIds.isEmpty() || viewModel.isInSatelliteMode) {
             CarrierTextNoSubscriptionId(viewModel)
         } else {
             for (subId in mobileSubIds) {
-                CarrierTextWithSubscriptionId(viewModel, subId, textColor, inverseTextColor)
+                key(subId) {
+                    CarrierTextWithSubscriptionId(
+                        viewModel,
+                        subId,
+                        textColor,
+                        inverseTextColor,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
             }
         }
     }
@@ -1024,18 +1057,25 @@ private fun ShadeCarrierGroupKairos(
             kairosNetwork = viewModel.kairosNetwork,
             name = nameTag("ShadeCarrierGroupKairos"),
         ) { iconsViewModel: MobileIconsViewModelKairosComposeWrapper ->
-            if (!viewModel.customCarrierText.isNullOrEmpty() || iconsViewModel.icons.isEmpty()) {
+            if (
+                !viewModel.customCarrierText.isNullOrEmpty() ||
+                    iconsViewModel.icons.isEmpty() ||
+                    viewModel.isInSatelliteMode
+            ) {
                 CarrierTextNoSubscriptionId(viewModel)
             } else {
                 for ((subId, icon) in iconsViewModel.icons) {
-                    CarrierTextWithSubscriptionIdKairos(
-                        viewModel,
-                        subId,
-                        icon,
-                        iconsViewModel.logger,
-                        textColor,
-                        inverseTextColor,
-                    )
+                    key(subId) {
+                        CarrierTextWithSubscriptionIdKairos(
+                            viewModel,
+                            subId,
+                            icon,
+                            iconsViewModel.logger,
+                            textColor,
+                            inverseTextColor,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
                 }
             }
         }
@@ -1045,6 +1085,7 @@ private fun ShadeCarrierGroupKairos(
 @Composable
 private fun ContentScope.StatusIcons(
     viewModel: ShadeHeaderViewModel,
+    systemStatusIconBlocklistInteractor: SystemStatusIconBlocklistInteractor,
     useExpandedFormat: Boolean,
     @ColorInt foregroundColor: Int,
     @ColorInt backgroundColor: Int,
@@ -1060,12 +1101,16 @@ private fun ContentScope.StatusIcons(
     if (SystemStatusIconsInCompose.isEnabled) {
         SystemStatusIcons(
             viewModelFactory = viewModel.systemStatusIconsViewModelFactory,
-            systemStatusIconBlocklistInteractor = viewModel.systemStatusIconsBlockListInteractor,
+            systemStatusIconBlocklistInteractor = systemStatusIconBlocklistInteractor,
             tint = Color(foregroundColor),
             modifier = modifier,
         )
     } else {
-        val isTransitioning = layoutState.isTransitioningBetween(Scenes.Shade, Scenes.QuickSettings)
+        val isTransitioning: Boolean by remember {
+            derivedStateOf {
+                layoutState.isTransitioningBetween(Scenes.Shade, Scenes.QuickSettings)
+            }
+        }
 
         SystemStatusIconsLegacy(
             iconContainer = iconContainer,
@@ -1093,7 +1138,10 @@ private fun CarrierTextWithSubscriptionIdKairos(
     logger: MobileViewLogger,
     textColor: Color,
     inverseTextColor: Color,
+    modifier: Modifier = Modifier,
 ) {
+    val config = LocalConfiguration.current
+    val density = LocalDensity.current
     Spacer(modifier = Modifier.width(5.dp))
     val scope = rememberCoroutineScope()
     AndroidView(
@@ -1112,7 +1160,12 @@ private fun CarrierTextWithSubscriptionIdKairos(
                 .first
                 .also { it.setOnClickListener { viewModel.onShadeCarrierGroupClicked() } }
         },
+        modifier = modifier,
+        onRelease = { it.cleanUp() },
         update = { view ->
+            // Read both, so the text style is applied again when either changes.
+            val newConfig = config
+            val newDensity = density
             view.setStyleAndTint(
                 R.style.TextAppearance_QS_Status,
                 textColor.toArgb(),

@@ -36,7 +36,12 @@ import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.compose.animation.scene.content.state.TransitionState.Companion.DistanceUnspecified
 import com.android.compose.animation.scene.mechanics.UserActionGesture
 import com.android.compose.animation.scene.mechanics.UserActionGestureFlag
-import com.android.compose.gesture.animateToScrollOffsetTarget
+import com.android.compose.gesture.DynamicFlingSpringFlag
+import com.android.compose.gesture.DynamicFlingSpringSpec
+import com.android.compose.gesture.animateToScrollOffsetTargetDynamicSpring
+import com.android.compose.gesture.animateToScrollOffsetTargetLegacy
+import com.android.compose.gesture.createDynamicFlingSpringSpec
+import com.android.compose.gesture.overscrollGestureTunable
 import com.android.mechanics.GestureContext
 import com.android.mechanics.MotionValue
 import com.android.mechanics.MutableDragOffsetGestureContext
@@ -125,6 +130,9 @@ internal fun createSwipeAnimation(
         return signedDistance
     }
 
+    val dynamicFlingSpec =
+        layoutImpl.tunableRegistry.overscrollGestureTunable.createDynamicFlingSpringSpec()
+
     return createSwipeAnimation(
         layoutImpl.state,
         result,
@@ -134,6 +142,7 @@ internal fun createSwipeAnimation(
         contentForUserActions = { layoutImpl.contentForUserActions().key },
         gestureContext = gestureContext,
         decayAnimationSpec = decayAnimationSpec,
+        dynamicFlingSpec = dynamicFlingSpec,
         density = layoutImpl.density,
         layoutImpl.swipeDetector.velocityThreshold,
     )
@@ -148,6 +157,7 @@ private fun createSwipeAnimation(
     contentForUserActions: () -> ContentKey,
     gestureContext: MutableDragOffsetGestureContext,
     decayAnimationSpec: DecayAnimationSpec<Float>,
+    dynamicFlingSpec: DynamicFlingSpringSpec,
     density: Density,
     velocityThreshold: Dp,
 ): SwipeAnimation<*> {
@@ -162,6 +172,7 @@ private fun createSwipeAnimation(
             gestureTransformationSpec = gestureTransformationSpec,
             gestureContext = gestureContext,
             decayAnimationSpec = decayAnimationSpec,
+            dynamicFlingSpec = dynamicFlingSpec,
             density = density,
             velocityThreshold = velocityThreshold,
         )
@@ -237,6 +248,7 @@ internal class SwipeAnimation<T : ContentKey>(
     gestureTransformationSpec: () -> MotionSpec,
     val gestureContext: MutableDragOffsetGestureContext,
     private val decayAnimationSpec: DecayAnimationSpec<Float>,
+    private val dynamicFlingSpec: DynamicFlingSpringSpec,
     density: Density,
     velocityThreshold: Dp,
 ) {
@@ -411,6 +423,8 @@ internal class SwipeAnimation<T : ContentKey>(
     /**
      * Animate the offset to a [targetContent], using the [initialVelocity] and an optional [spec]
      *
+     * @param spec The animation spec to use. When null, the spec is derived based on heuristics,
+     *   assuming a spatial animation.
      * @return the velocity consumed
      */
     suspend fun animateOffset(
@@ -473,6 +487,14 @@ internal class SwipeAnimation<T : ContentKey>(
         val velocityConsumed = CompletableDeferred<Float>()
         offsetAnimationRunnable.complete {
             val policy = contentTransition.transformationSpec.distance as? ThresholdSwipeDistance
+            // The standard motion scheme settles with the spec of the transition itself.
+            val settleSpec =
+                spec
+                    ?: if (layoutState.motionScheme == StandardMotionScheme) {
+                        contentTransition.transformationSpec.progressSpec
+                    } else {
+                        null
+                    }
             val animationResult =
                 if (policy?.velocityProjectionMillis != null) {
                     animatable.animateTo(
@@ -480,16 +502,30 @@ internal class SwipeAnimation<T : ContentKey>(
                         animationSpec = spec ?: policy.settleSpec,
                         initialVelocity = initialVelocity,
                     )
-                } else
-                    animatable.animateToScrollOffsetTarget(
+                } else if (DynamicFlingSpringFlag.isEnabled) {
+                    if (settleSpec != null) {
+                        // Whenever a spec was explicitly provided, always animating using this
+                        // spec.
+                        animatable.animateTo(
+                            targetValue = targetOffset,
+                            animationSpec = settleSpec,
+                            initialVelocity = initialVelocity,
+                        )
+                    } else {
+                        animatable.animateToScrollOffsetTargetDynamicSpring(
+                            targetOffset,
+                            initialVelocity,
+                            dynamicFlingSpec,
+                        )
+                    }
+                } else {
+                    animatable.animateToScrollOffsetTargetLegacy(
                         targetOffset,
                         initialVelocity,
                         decayAnimationSpec,
-                        spec
-                            ?: (if (layoutState.motionScheme == StandardMotionScheme)
-                                contentTransition.transformationSpec.progressSpec
-                            else null) ?: layoutState.motionScheme.slowSpatialSpec(),
+                        settleSpec ?: layoutState.motionScheme.slowSpatialSpec(),
                     )
+                }
 
             val consumed = initialVelocity - animationResult.endState.velocity
             velocityConsumed.complete(consumed)

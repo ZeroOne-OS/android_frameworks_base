@@ -291,10 +291,10 @@ class KeyguardTouchHandlingInteractor(
         if (!SceneContainerFlag.isEnabled) {
             pulsingGestureListener.onSingleTapUp(x, y)
         }
-        if (faceAuthInteractor.canFaceAuthRun()) {
-            faceAuthInteractor.onNotificationPanelClicked()
-        } else if (_isAnyPointerDeviceConnected.value) {
+        if (_isAnyPointerDeviceConnected.value) {
             attemptDeviceEntry(loggingReason = "Lockscreen clicked")
+        } else if (faceAuthInteractor.canFaceAuthRun()) {
+            faceAuthInteractor.onNotificationPanelClicked()
         }
         if (wallpaperFocalAreaInteractor.hasFocalArea.value) {
             wallpaperFocalAreaInteractor.sendTapPosition(x, y)
@@ -304,13 +304,16 @@ class KeyguardTouchHandlingInteractor(
         }
     }
 
-    /** Notifies that the lockscreen has been double clicked. */
-    fun onDoubleClick() {
+    /** Notifies that the lockscreen has been double tapped. */
+    fun onDoubleTap(x: Float? = null, y: Float? = null) {
         if (isDoubleTapHandlingEnabled.value) {
+            if (x != null && y != null) {
+                repository.setLastDoubleTapToSleepPosition(Point(x.roundToInt(), y.roundToInt()))
+            }
             Log.d(TAG, "going to sleep due to double tap")
             powerManager.goToSleep(
                 systemClock.uptimeMillis(),
-                PowerManager.GO_TO_SLEEP_REASON_POWER_BUTTON,
+                PowerManager.GO_TO_SLEEP_REASON_DOUBLE_TAP,
                 0,
             )
         } else {
@@ -345,11 +348,10 @@ class KeyguardTouchHandlingInteractor(
 
     private fun scheduleAutomaticMenuHiding() {
         cancelAutomaticMenuHiding()
-        delayedHideMenuJob =
-            scope.launch {
-                delay(timeOutMs())
-                hideMenu()
-            }
+        delayedHideMenuJob = scope.launch {
+            delay(timeOutMs())
+            hideMenu()
+        }
     }
 
     /** Updates application state to ask to hide the menu. */
@@ -377,7 +379,10 @@ class KeyguardTouchHandlingInteractor(
     private fun attemptDeviceEntry(loggingReason: String) {
         if (isDeviceAwake()) {
             if (SceneContainerFlag.isEnabled) {
-                deviceEntryInteractor.attemptDeviceEntry(loggingReason)
+                deviceEntryInteractor.attemptDeviceEntry(
+                    loggingReason = loggingReason,
+                    skipShowingAlternateBouncer = true,
+                )
             } else {
                 statusBarKeyguardViewManager.showPrimaryBouncer(
                     true,

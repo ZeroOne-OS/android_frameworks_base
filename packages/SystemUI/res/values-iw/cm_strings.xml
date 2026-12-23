@@ -68,7 +68,6 @@
     <string name="status_bar_firewall">חומת אש</string>
     <string name="battery_notification_channel_tv">התראת סוללה</string>
     <string name="screenshot_delete_label">מחיקה</string>
-    <string name="screenshot_delete_description">מחיקת צילום מסך</string>
     <string name="screenrecord_lowquality_label">איכות פחותה</string>
     <string name="screenrecord_lowquality_summary">לגודל קובץ קטן יותר</string>
     <string name="screenrecord_longer_timeout_switch_label">מגבלת גודל לקובץ גדול יותר</string>

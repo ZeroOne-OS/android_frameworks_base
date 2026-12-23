@@ -28,20 +28,20 @@ import com.android.settingslib.mobile.TelephonyIcons.UNKNOWN
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon
-import com.android.systemui.flags.Flags
-import com.android.systemui.flags.fake
-import com.android.systemui.flags.featureFlagsClassic
 import com.android.systemui.kairos.ActivatedKairosFixture
 import com.android.systemui.kairos.KairosTestScope
 import com.android.systemui.kairos.kairos
 import com.android.systemui.kairos.stateOf
 import com.android.systemui.kairos.map
 import com.android.systemui.kairos.runKairosTest
+import com.android.systemui.kairos.util.Either
+import com.android.systemui.kairos.util.eitherValue
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.useUnconfinedTestDispatcher
 import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.connectivity.MobileIconCarrierIdOverridesFake
+import com.android.systemui.statusbar.connectivity.ui.mobileContextProvider
 import com.android.systemui.statusbar.core.NewStatusBarIcons
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.airplaneModeRepository
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.fake
@@ -60,11 +60,13 @@ import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIc
 import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.mobileIconsInteractorKairos
 import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconModel
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.MobileContentDescription
+import com.android.systemui.statusbar.pipeline.mobile.ui.model.NetworkType
 import com.android.systemui.statusbar.pipeline.shared.ConnectivityConstants
 import com.android.systemui.statusbar.pipeline.shared.data.model.ConnectivitySlot
 import com.android.systemui.statusbar.pipeline.shared.data.model.DataActivityModel
 import com.android.systemui.statusbar.pipeline.shared.data.repository.connectivityRepository
 import com.android.systemui.statusbar.pipeline.shared.data.repository.fake
+import com.android.systemui.statusbar.pipeline.shared.domain.interactor.connectivityInteractor
 import com.android.systemui.statusbar.systemstatusicons.flags.DisableSystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.flags.EnableSystemStatusIconsInCompose
 import com.android.systemui.testKosmos
@@ -83,7 +85,14 @@ import org.mockito.kotlin.stub
 class MobileIconViewModelKairosTest : SysuiTestCase() {
 
     private val Kosmos.underTest: MobileIconViewModelKairos by ActivatedKairosFixture {
-        MobileIconViewModelKairos(SUB_1_ID, interactor, airplaneModeInteractor, constants)
+        MobileIconViewModelKairos(
+            SUB_1_ID,
+            interactor,
+            airplaneModeInteractor,
+            mobileContextProvider,
+            context,
+            constants,
+        )
     }
     private val Kosmos.interactor: MobileIconInteractorKairos by ActivatedKairosFixture {
         MobileIconInteractorKairosImpl(
@@ -103,53 +112,47 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
             isDedicatedImsIconStyle = stateOf(false),
             context,
             MobileIconCarrierIdOverridesFake(),
+            connectivityInteractor = connectivityInteractor,
         )
     }
-    private val Kosmos.repository: FakeMobileConnectionRepositoryKairos by
-        Kosmos.Fixture {
-            FakeMobileConnectionRepositoryKairos(SUB_1_ID, tableLogBuffer)
-                .also {
-                    mobileConnectionsRepositoryKairos.fake.setActiveMobileDataSubscriptionId(
-                        SUB_1_ID
+    private val Kosmos.repository: FakeMobileConnectionRepositoryKairos by Kosmos.Fixture {
+        FakeMobileConnectionRepositoryKairos(SUB_1_ID, tableLogBuffer)
+            .also {
+                mobileConnectionsRepositoryKairos.fake.setActiveMobileDataSubscriptionId(SUB_1_ID)
+                mobileConnectionsRepositoryKairos.fake.subscriptions.setValue(
+                    listOf(
+                        SubscriptionModel(SUB_1_ID, carrierName = "carrierName", profileClass = 0)
                     )
-                    mobileConnectionsRepositoryKairos.fake.subscriptions.setValue(
-                        listOf(
-                            SubscriptionModel(
-                                SUB_1_ID,
-                                carrierName = "carrierName",
-                                profileClass = 0,
-                            )
-                        )
-                    )
-                }
-                .apply {
-                    isInService.setValue(true)
-                    dataConnectionState.setValue(DataConnectionState.Connected)
-                    dataEnabled.setValue(true)
-                    setNetworkTypeKey(mobileConnectionsRepositoryKairos.fake.GSM_KEY)
-                }
-        }
-    private val Kosmos.constants: ConnectivityConstants by
-        Kosmos.Fixture { mock { on { hasDataCapabilities } doReturn true } }
-    private val Kosmos.tableLogBuffer by
-        Kosmos.Fixture { logcatTableLogBuffer(this, "MobileIconViewModelKairosTest") }
-
-    private val kosmos =
-        testKosmos().apply {
-            useUnconfinedTestDispatcher()
-            featureFlagsClassic.fake.apply {
-                set(Flags.FILTER_PROVISIONING_NETWORK_SUBSCRIPTIONS, true)
+                )
             }
-        }
+            .apply {
+                isInService.setValue(true)
+                dataConnectionState.setValue(DataConnectionState.Connected)
+                dataEnabled.setValue(true)
+                setNetworkTypeKey(mobileConnectionsRepositoryKairos.fake.GSM_KEY)
+            }
+    }
+    private val Kosmos.constants: ConnectivityConstants by Kosmos.Fixture {
+        mock { on { hasDataCapabilities } doReturn true }
+    }
+    private val Kosmos.tableLogBuffer by Kosmos.Fixture {
+        logcatTableLogBuffer(this, "MobileIconViewModelKairosTest")
+    }
+
+    private val kosmos = testKosmos().apply { useUnconfinedTestDispatcher() }
 
     @Before
     fun setUp() {
         kosmos.mobileConnectionsRepositoryKairos =
-            kosmos.fakeMobileConnectionsRepositoryKairos.apply { mobileIsDefault.setValue(true) }
+            kosmos.fakeMobileConnectionsRepositoryKairos.apply {
+                mobileIsDefault.setValue(true)
+                defaultConnectionIsValidated.setValue(true)
+            }
     }
 
-    private fun runTest(block: suspend KairosTestScope.() -> Unit) =
-        kosmos.run { runKairosTest { block() } }
+    private fun runTest(block: suspend KairosTestScope.() -> Unit) = kosmos.run {
+        runKairosTest { block() }
+    }
 
     @Test
     fun isVisible_notDataCapable_alwaysFalse() = runTest {
@@ -242,8 +245,7 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
 
         repository.isInService.setValue(false)
 
-        assertThat(latest)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, NO_SIGNAL))
+        assertThat(latest).isEqualTo(expectedCellular(levelDescriptionRes = NO_SIGNAL))
     }
 
     @Test
@@ -256,7 +258,12 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         repository.setAllLevels(3)
 
         assertThat(latest)
-            .isEqualTo(MobileContentDescription.Cellular("Test Network Name", THREE_BARS))
+            .isEqualTo(
+                expectedCellular(
+                    networkName = "Test Network Name",
+                    levelDescriptionRes = THREE_BARS,
+                )
+            )
     }
 
     @Test
@@ -266,12 +273,12 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         repository.setAllLevels(2)
 
         assertThat(latest as MobileContentDescription.Cellular)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, TWO_BARS))
+            .isEqualTo(expectedCellular(levelDescriptionRes = TWO_BARS))
 
         repository.setAllLevels(0)
 
         assertThat(latest as MobileContentDescription.Cellular)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, NO_SIGNAL))
+            .isEqualTo(expectedCellular(levelDescriptionRes = NO_SIGNAL))
     }
 
     @Test
@@ -281,13 +288,11 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         repository.inflateSignalStrength.setValue(false)
         repository.setAllLevels(-1)
 
-        assertThat(latest)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, NO_SIGNAL))
+        assertThat(latest).isEqualTo(expectedCellular(levelDescriptionRes = NO_SIGNAL))
 
         repository.setAllLevels(100)
 
-        assertThat(latest)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, NO_SIGNAL))
+        assertThat(latest).isEqualTo(expectedCellular(levelDescriptionRes = NO_SIGNAL))
     }
 
     @Test
@@ -298,27 +303,27 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         repository.setAllLevels(0)
 
         assertThat(latest as MobileContentDescription.Cellular)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, NO_SIGNAL))
+            .isEqualTo(expectedCellular(levelDescriptionRes = NO_SIGNAL))
 
         repository.setAllLevels(1)
 
         assertThat(latest as MobileContentDescription.Cellular)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, ONE_BAR))
+            .isEqualTo(expectedCellular(levelDescriptionRes = ONE_BAR))
 
         repository.setAllLevels(2)
 
         assertThat(latest as MobileContentDescription.Cellular)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, TWO_BARS))
+            .isEqualTo(expectedCellular(levelDescriptionRes = TWO_BARS))
 
         repository.setAllLevels(3)
 
         assertThat(latest as MobileContentDescription.Cellular)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, THREE_BARS))
+            .isEqualTo(expectedCellular(levelDescriptionRes = THREE_BARS))
 
         repository.setAllLevels(4)
 
         assertThat(latest as MobileContentDescription.Cellular)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, FULL_BARS))
+            .isEqualTo(expectedCellular(levelDescriptionRes = FULL_BARS))
     }
 
     @Test
@@ -330,12 +335,12 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         repository.setAllLevels(-2)
 
         assertThat(latest as MobileContentDescription.Cellular)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, NO_SIGNAL))
+            .isEqualTo(expectedCellular(levelDescriptionRes = NO_SIGNAL))
 
         repository.setAllLevels(100)
 
         assertThat(latest as MobileContentDescription.Cellular)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, NO_SIGNAL))
+            .isEqualTo(expectedCellular(levelDescriptionRes = NO_SIGNAL))
     }
 
     @Test
@@ -349,28 +354,23 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
 
         repository.setAllLevels(0)
 
-        assertThat(latest)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, ONE_BAR))
+        assertThat(latest).isEqualTo(expectedCellular(levelDescriptionRes = ONE_BAR))
 
         repository.setAllLevels(1)
 
-        assertThat(latest)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, TWO_BARS))
+        assertThat(latest).isEqualTo(expectedCellular(levelDescriptionRes = TWO_BARS))
 
         repository.setAllLevels(2)
 
-        assertThat(latest)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, THREE_BARS))
+        assertThat(latest).isEqualTo(expectedCellular(levelDescriptionRes = THREE_BARS))
 
         repository.setAllLevels(3)
 
-        assertThat(latest)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, FOUR_BARS))
+        assertThat(latest).isEqualTo(expectedCellular(levelDescriptionRes = FOUR_BARS))
 
         repository.setAllLevels(4)
 
-        assertThat(latest)
-            .isEqualTo(MobileContentDescription.Cellular(DEFAULT_NETWORK_NAME, FULL_BARS))
+        assertThat(latest).isEqualTo(expectedCellular(levelDescriptionRes = FULL_BARS))
     }
 
     @Test
@@ -387,7 +387,12 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
                 -1,
                 5 ->
                     assertWithMessage("Level $i is expected to be null")
-                        .that((latest as MobileContentDescription.Cellular).levelDescriptionRes)
+                        .that(
+                            (latest as MobileContentDescription.Cellular)
+                                .elements
+                                .last()
+                                .eitherValue
+                        )
                         .isEqualTo(NO_SIGNAL)
                 else ->
                     assertWithMessage("Level $i is expected not to be null")
@@ -410,7 +415,12 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
                 -2,
                 5 ->
                     assertWithMessage("Level $i is expected to be null")
-                        .that((latest as MobileContentDescription.Cellular).levelDescriptionRes)
+                        .that(
+                            (latest as MobileContentDescription.Cellular)
+                                .elements
+                                .last()
+                                .eitherValue
+                        )
                         .isEqualTo(NO_SIGNAL)
                 else ->
                     assertWithMessage("Level $i is not expected to be null")
@@ -423,9 +433,11 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
     @Test
     fun networkType_dataEnabled_groupIsRepresented() = runTest {
         val expected =
-            Icon.Resource(
-                THREE_G.dataType,
-                ContentDescription.Resource(THREE_G.dataContentDescription),
+            NetworkType.Drawable(
+                Icon.Resource(
+                    THREE_G.dataType,
+                    ContentDescription.Resource(THREE_G.dataContentDescription),
+                )
             )
         mobileConnectionsRepositoryKairos.fake.mobileIsDefault.setValue(true)
         repository.setNetworkTypeKey(mobileConnectionsRepositoryKairos.fake.GSM_KEY)
@@ -458,9 +470,11 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
     @Test
     fun networkTypeIcon_notNull_whenEnabled() = runTest {
         val expected =
-            Icon.Resource(
-                THREE_G.dataType,
-                ContentDescription.Resource(THREE_G.dataContentDescription),
+            NetworkType.Drawable(
+                Icon.Resource(
+                    THREE_G.dataType,
+                    ContentDescription.Resource(THREE_G.dataContentDescription),
+                )
             )
         repository.setNetworkTypeKey(mobileConnectionsRepositoryKairos.fake.GSM_KEY)
         repository.dataEnabled.setValue(true)
@@ -474,9 +488,11 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
     @Test
     fun networkType_nullWhenDataDisconnects() = runTest {
         val initial =
-            Icon.Resource(
-                THREE_G.dataType,
-                ContentDescription.Resource(THREE_G.dataContentDescription),
+            NetworkType.Drawable(
+                Icon.Resource(
+                    THREE_G.dataType,
+                    ContentDescription.Resource(THREE_G.dataContentDescription),
+                )
             )
 
         repository.setNetworkTypeKey(mobileConnectionsRepositoryKairos.fake.GSM_KEY)
@@ -492,9 +508,11 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
     @Test
     fun networkType_null_changeToDisabled() = runTest {
         val expected =
-            Icon.Resource(
-                THREE_G.dataType,
-                ContentDescription.Resource(THREE_G.dataContentDescription),
+            NetworkType.Drawable(
+                Icon.Resource(
+                    THREE_G.dataType,
+                    ContentDescription.Resource(THREE_G.dataContentDescription),
+                )
             )
         repository.dataEnabled.setValue(true)
         val latest by underTest.networkTypeIcon.collectLastValue()
@@ -517,9 +535,11 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         val latest by underTest.networkTypeIcon.collectLastValue()
 
         val expected =
-            Icon.Resource(
-                THREE_G.dataType,
-                ContentDescription.Resource(THREE_G.dataContentDescription),
+            NetworkType.Drawable(
+                Icon.Resource(
+                    THREE_G.dataType,
+                    ContentDescription.Resource(THREE_G.dataContentDescription),
+                )
             )
         assertThat(latest).isEqualTo(expected)
     }
@@ -536,9 +556,11 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         val latest by underTest.networkTypeIcon.collectLastValue()
 
         val expected =
-            Icon.Resource(
-                THREE_G.dataType,
-                ContentDescription.Resource(THREE_G.dataContentDescription),
+            NetworkType.Drawable(
+                Icon.Resource(
+                    THREE_G.dataType,
+                    ContentDescription.Resource(THREE_G.dataContentDescription),
+                )
             )
         assertThat(latest).isEqualTo(expected)
     }
@@ -554,9 +576,11 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         val latest by underTest.networkTypeIcon.collectLastValue()
 
         val expected =
-            Icon.Resource(
-                THREE_G.dataType,
-                ContentDescription.Resource(THREE_G.dataContentDescription),
+            NetworkType.Drawable(
+                Icon.Resource(
+                    THREE_G.dataType,
+                    ContentDescription.Resource(THREE_G.dataContentDescription),
+                )
             )
         assertThat(latest).isEqualTo(expected)
     }
@@ -573,11 +597,15 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         val latest by underTest.networkTypeIcon.collectLastValue()
 
         val expected =
-            Icon.Resource(
-                kairos.transact {
-                    mobileConnectionsRepositoryKairos.fake.defaultMobileIconGroup.sample().dataType
-                },
-                ContentDescription.Resource(G.dataContentDescription),
+            NetworkType.Drawable(
+                Icon.Resource(
+                    kairos.transact {
+                        mobileConnectionsRepositoryKairos.fake.defaultMobileIconGroup
+                            .sample()
+                            .dataType
+                    },
+                    ContentDescription.Resource(G.dataContentDescription),
+                )
             )
 
         assertThat(latest).isEqualTo(expected)
@@ -594,9 +622,11 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         val latest by underTest.networkTypeIcon.collectLastValue()
 
         val expected =
-            Icon.Resource(
-                THREE_G.dataType,
-                ContentDescription.Resource(THREE_G.dataContentDescription),
+            NetworkType.Drawable(
+                Icon.Resource(
+                    THREE_G.dataType,
+                    ContentDescription.Resource(THREE_G.dataContentDescription),
+                )
             )
         assertThat(latest).isEqualTo(expected)
     }
@@ -773,6 +803,7 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
 
     @Test
     @EnableFlags(NewSatelliteIcon.FLAG_NAME)
+    @DisableSystemStatusIconsInCompose
     fun nonTerrestrial_defaultProperties_newSatelliteIconEnabled() = runTest {
         repository.isNonTerrestrial.setValue(true)
 
@@ -786,9 +817,13 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         assertThat(roaming).isFalse()
         assertThat(networkTypeIcon)
             .isEqualTo(
-                Icon.Resource(
-                    ic_sat_mobiledata,
-                    ContentDescription.Resource(R.string.accessibility_status_bar_satellite_symbol),
+                NetworkType.Drawable(
+                    Icon.Resource(
+                        ic_sat_mobiledata,
+                        ContentDescription.Resource(
+                            R.string.accessibility_status_bar_satellite_symbol
+                        ),
+                    )
                 )
             )
         assertThat(networkTypeBackground).isNull()
@@ -827,6 +862,7 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
 
     @Test
     @EnableFlags(NewSatelliteIcon.FLAG_NAME)
+    @DisableSystemStatusIconsInCompose
     fun nonTerrestrial_ignoresDefaultProperties_newSatelliteIconEnabled() = runTest {
         repository.isNonTerrestrial.setValue(true)
 
@@ -848,9 +884,13 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         assertThat(roaming).isFalse()
         assertThat(networkTypeIcon)
             .isEqualTo(
-                Icon.Resource(
-                    ic_sat_mobiledata,
-                    ContentDescription.Resource(R.string.accessibility_status_bar_satellite_symbol),
+                NetworkType.Drawable(
+                    Icon.Resource(
+                        ic_sat_mobiledata,
+                        ContentDescription.Resource(
+                            R.string.accessibility_status_bar_satellite_symbol
+                        ),
+                    )
                 )
             )
         assertThat(networkTypeBackground).isNull()
@@ -1038,6 +1078,29 @@ class MobileIconViewModelKairosTest : SysuiTestCase() {
         repository.isNonTerrestrial.setValue(true)
 
         assertThat(latest).isNull()
+    }
+
+    private fun expectedCellular(
+        networkName: String = DEFAULT_NETWORK_NAME,
+        levelDescriptionRes: Int,
+        networkTypeRes: Int? = THREE_G.dataContentDescription,
+        isRoaming: Boolean = false,
+        showCarrier: Boolean = false,
+    ): MobileContentDescription.Cellular {
+        val args = buildList {
+            if (showCarrier) {
+                add(Either.First(networkName))
+            }
+            if (networkTypeRes != null) {
+                add(Either.Second(networkTypeRes))
+            }
+            if (isRoaming) {
+                add(Either.Second(R.string.data_connection_roaming))
+            }
+            add(Either.Second(levelDescriptionRes))
+        }
+
+        return MobileContentDescription.Cellular(args)
     }
 
     companion object {

@@ -17,8 +17,8 @@
 package com.android.systemui.securelockdevice.ui.viewmodel
 
 import android.hardware.biometrics.BiometricPrompt
-import android.os.SystemClock
 import android.security.Flags.secureLockDevice
+import android.security.Flags.secureLockDeviceFlexiglass
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
 import androidx.annotation.VisibleForTesting
@@ -94,6 +94,9 @@ constructor(
     /** @see SecureLockDeviceInteractor.requiresStrongBiometricAuthForSecureLockDevice */
     private val requiresStrongBiometricAuthForSecureLockDevice: StateFlow<Boolean> =
         secureLockDeviceInteractor.requiresStrongBiometricAuthForSecureLockDevice
+
+    private val requiresPrimaryAuthForSecureLockDevice: StateFlow<Boolean> =
+        secureLockDeviceInteractor.requiresPrimaryAuthForSecureLockDevice
 
     private val _isAuthenticating: MutableStateFlow<Boolean> = MutableStateFlow(false)
     /** If the user is currently authenticating (i.e. at least one biometric is scanning). */
@@ -199,8 +202,6 @@ constructor(
 
     private var lastAnimatedFaceAuthSuccessTime: Long? by mutableStateOf(null)
 
-    private var activationTime: Long = 0
-
     private var displayErrorJob: Job? = null
 
     // When a11y enabled, increase message delay to ensure messages get read
@@ -228,7 +229,7 @@ constructor(
         failedModality: BiometricModality = BiometricModality.None,
         // False for screenshot testing only - displays an error without clearing it
         clearError: Boolean = true,
-    ) = coroutineScope {
+    ): Unit = coroutineScope {
         if (_isAuthenticated.value.isAuthenticated) {
             return@coroutineScope
         }
@@ -298,7 +299,7 @@ constructor(
      * explicit confirmation (if required).
      */
     @VisibleForTesting
-    suspend fun showAuthenticated(modality: BiometricModality) = coroutineScope {
+    suspend fun showAuthenticated(modality: BiometricModality): Unit = coroutineScope {
         _isAuthenticating.value = false
         val needsUserConfirmation = needsExplicitConfirmation(modality)
         _isAuthenticated.value = PromptAuthState(true, modality, needsUserConfirmation)
@@ -332,7 +333,7 @@ constructor(
      * This should only be used after [showAuthenticated] when the operation requires explicit user
      * confirmation.
      */
-    private suspend fun confirmAuthenticated() = coroutineScope {
+    private suspend fun confirmAuthenticated(): Unit = coroutineScope {
         val authState = _isAuthenticated.value
         if (authState.isNotAuthenticated) {
             Log.w(TAG, "Cannot confirm authenticated when not authenticated")
@@ -385,10 +386,7 @@ constructor(
         // after authenticating a user's face but before the user confirmation)
         launch {
             faceSuccessStatus.debounce(DEBOUNCE_FACE_AUTH_SUCCESS_MS).collectLatest {
-                if (
-                    it.createdAt >= activationTime &&
-                        it.createdAt != secureLockDeviceInteractor.lastProcessedFaceAuthSuccessTime
-                ) {
+                if (it.createdAt != secureLockDeviceInteractor.lastProcessedFaceAuthSuccessTime) {
                     showAuthenticated(modality = BiometricModality.Face)
                     lastAnimatedFaceAuthSuccessTime = it.createdAt
                 }
@@ -473,13 +471,19 @@ constructor(
      * Called to activate the view model and start listening for biometric authentication events.
      */
     override suspend fun onActivated(): Nothing {
-        activationTime = SystemClock.elapsedRealtime()
         coroutineScope {
             launch {
                 requiresStrongBiometricAuthForSecureLockDevice.pairwise(false).collect { (prev, cur)
                     ->
                     if (!prev && cur) {
                         secureLockDeviceInteractor.onBiometricAuthRequested()
+                    } else if (secureLockDeviceFlexiglass() && prev && !cur) {
+                        if (
+                            secureLockDeviceInteractor.isBiometricAuthVisible.value &&
+                                requiresPrimaryAuthForSecureLockDevice.value
+                        ) {
+                            secureLockDeviceInteractor.onBiometricAuthUiHidden()
+                        }
                     }
                 }
             }
@@ -550,6 +554,7 @@ constructor(
             secureLockDeviceInteractor.onBiometricAuthUiHidden()
         }
         isVisible = false
+        secureLockDeviceInteractor.onExitStatusChanged(false)
     }
 
     /**
@@ -578,6 +583,7 @@ constructor(
      * finished playing and the biometric auth screen can be dismissed
      */
     private fun onReadyToDismissBiometricAuth() {
+        secureLockDeviceInteractor.onExitStatusChanged(isExiting = true)
         _isReadyToDismissBiometricAuth.value = true
     }
 

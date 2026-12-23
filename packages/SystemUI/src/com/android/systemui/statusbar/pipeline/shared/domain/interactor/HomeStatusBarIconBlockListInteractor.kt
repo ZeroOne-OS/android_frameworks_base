@@ -16,7 +16,6 @@
 
 package com.android.systemui.statusbar.pipeline.shared.domain.interactor
 
-import android.content.Context
 import android.content.res.Resources
 import android.provider.Settings
 import com.android.systemui.dagger.SysUISingleton
@@ -28,51 +27,77 @@ import com.android.systemui.statusbar.systemstatusicons.domain.interactor.System
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /** A place to define the blocklist/allowlist for home status bar icons */
 @SysUISingleton
 class HomeStatusBarIconBlockListInteractor
 @Inject
-constructor(
-    @Main private val context: Context,
-    @Main res: Resources,
-    secureSettingsRepository: SecureSettingsRepository,
-) : SystemStatusIconBlocklistInteractor {
+constructor(@Main res: Resources, secureSettingsRepository: SecureSettingsRepository) :
+    SystemStatusIconBlocklistInteractor {
     private val defaultBlockedIcons =
         res.getStringArray(R.array.config_collapsed_statusbar_icon_blocklist)
 
     private val vibrateIconSlot = res.getString(com.android.internal.R.string.status_bar_volume)
+    private val muteIconSlot = res.getString(com.android.internal.R.string.status_bar_mute)
+
+    private val showRingerSettings = res.getBoolean(R.bool.config_statusbar_ringer_icon_supported)
 
     /** Tracks the user setting [Settings.Secure.STATUS_BAR_SHOW_VIBRATE_ICON] */
     private val shouldShowVibrateIcon: Flow<Boolean> =
-        secureSettingsRepository.boolSetting(Settings.Secure.STATUS_BAR_SHOW_VIBRATE_ICON, false)
+        if (showRingerSettings) {
+            secureSettingsRepository.boolSetting(
+                Settings.Secure.STATUS_BAR_SHOW_VIBRATE_ICON,
+                false,
+            )
+        } else {
+            flowOf(false)
+        }
 
-    private val tunerBlockedIcons: Flow<Set<String>> =
+    /** Tracks the user setting [Settings.Secure.STATUS_BAR_SHOW_MUTE_ICON] */
+    private val shouldShowMuteIcon: Flow<Boolean> =
+        if (showRingerSettings) {
+            secureSettingsRepository.boolSetting(Settings.Secure.STATUS_BAR_SHOW_MUTE_ICON, true)
+        } else {
+            flowOf(false)
+        }
+
+    private val defaultUserHiddenIconSlots =
+        res.getStringArray(R.array.config_statusBarIconsToExclude).toSet()
+
+    /** Slots the user hid through [StatusBarIconController.ICON_HIDE_LIST]. */
+    val userHiddenIconSlots: Flow<Set<String>> =
         secureSettingsRepository
             .stringSetting(StatusBarIconController.ICON_HIDE_LIST)
-            .map { hideListStr ->
-                StatusBarIconController.getIconHideList(context, hideListStr).toSet()
+            .map { hideList ->
+                hideList?.split(",")?.filter(String::isNotEmpty)?.toSet()
+                    ?: defaultUserHiddenIconSlots
             }
-            .distinctUntilChanged()
 
     override val blockedIconSlots: Flow<Set<String>> =
-        combine(tunerBlockedIcons, shouldShowVibrateIcon) { tunerSet, showVibrate ->
-            val set = defaultBlockedIcons.toMutableSet()
-
-            // Merge tuner blacklist (this is what hides "clock", "battery", etc)
-            set.addAll(tunerSet)
-
+        combine(shouldShowVibrateIcon, shouldShowMuteIcon, userHiddenIconSlots) {
+            showVibrate,
+            showMute,
+            userHidden ->
+            val defaultSet = defaultBlockedIcons.toMutableSet()
+            // The icons drawn in Compose follow the hide list of the user too
+            defaultSet.addAll(userHidden)
             // It's possible that the vibrate icon was in the default blocklist, so we manually
             // merge the setting and list
             if (showVibrate) {
-                set.remove(vibrateIconSlot)
+                defaultSet.remove(vibrateIconSlot)
             } else {
-                set.add(vibrateIconSlot)
+                defaultSet.add(vibrateIconSlot)
             }
 
-            set
+            if (showMute) {
+                defaultSet.remove(muteIconSlot)
+            } else {
+                defaultSet.add(muteIconSlot)
+            }
+
+            defaultSet
         }
 
     val iconBlockList: Flow<List<String>> = blockedIconSlots.map { it.toList() }

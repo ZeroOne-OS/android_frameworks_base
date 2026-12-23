@@ -42,7 +42,6 @@ import com.android.keyguard.KeyguardUpdateMonitorCallback;
 import com.android.keyguard.logging.KeyguardUpdateMonitorLogger;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Main;
-import com.android.systemui.display.flags.DisplayComponentRepositoryFlag;
 import com.android.systemui.dump.DumpManager;
 import com.android.systemui.flags.FeatureFlags;
 import com.android.systemui.keyguard.KeyguardUnlockAnimationController;
@@ -151,12 +150,8 @@ public class KeyguardStateControllerImpl implements KeyguardStateController {
         mKeyguardUpdateMonitor = keyguardUpdateMonitor;
         mLockPatternUtils = lockPatternUtils;
         mUserInteractor = userInteractor;
-        if (DisplayComponentRepositoryFlag.INSTANCE.isEagerInitializationEnabled()) {
-            mainExecutor.execute(
-                    () -> mKeyguardUpdateMonitor.registerCallback(mKeyguardUpdateMonitorCallback));
-        } else {
-            mKeyguardUpdateMonitor.registerCallback(mKeyguardUpdateMonitorCallback);
-        }
+        mainExecutor.execute(
+                () -> mKeyguardUpdateMonitor.registerCallback(mKeyguardUpdateMonitorCallback));
         mUnlockAnimationControllerLazy = keyguardUnlockAnimationController;
         mFeatureFlags = featureFlags;
         mKeyguardInteractorLazy = keyguardInteractor;

@@ -16,6 +16,8 @@
 
 package com.android.systemui.statusbar.notification.stack;
 
+import static com.android.systemui.shared.system.BlurUtils.isLockscreenBlurForNotificationsEnabled;
+
 import android.app.Notification;
 import android.content.Context;
 import android.content.res.Configuration;
@@ -60,6 +62,8 @@ import com.android.systemui.statusbar.notification.row.ui.viewmodel.BundleHeader
 import com.android.systemui.statusbar.notification.row.wrapper.BundleHeaderViewWrapper;
 import com.android.systemui.statusbar.notification.row.wrapper.NotificationHeaderViewWrapper;
 import com.android.systemui.statusbar.notification.row.wrapper.NotificationViewWrapper;
+import com.android.systemui.statusbar.notification.shared.AlphaPropagationHelper;
+import com.android.systemui.statusbar.notification.shared.ParentAlphaListener;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -68,7 +72,7 @@ import java.util.List;
  * A container containing child notifications
  */
 public class NotificationChildrenContainer extends ViewGroup
-        implements NotificationFadeAware, Roundable {
+        implements NotificationFadeAware, Roundable, ParentAlphaListener {
 
     private static final String TAG = "NotificationChildrenContainer";
 
@@ -97,7 +101,6 @@ public class NotificationChildrenContainer extends ViewGroup
 
     private final List<View> mDividers = new ArrayList<>();
     private final List<ExpandableNotificationRow> mAttachedChildren = new ArrayList<>();
-    private float mParentBlurAlpha = 1f;
     private final HybridGroupManager mHybridGroupManager;
     private int mChildPadding;
     private int mDividerHeight;
@@ -158,6 +161,16 @@ public class NotificationChildrenContainer extends ViewGroup
     private NotificationChildrenContainerLogger mLogger;
     private ArrayMap<String, RectF> mExpandedClipRect = new ArrayMap<>();
 
+    private final AlphaPropagationHelper mAlphaPropagationHelper = new AlphaPropagationHelper(this);
+
+    private final AlphaPropagationHelper mAlphaPropagationHelperForBundleHeader =
+            new AlphaPropagationHelper(
+                    combinedAlpha -> {
+                        if (Flags.lockscreenBundleHeaderBlur() && mBundleHeaderViewModel != null) {
+                            mBundleHeaderViewModel.setBlurAlpha(combinedAlpha);
+                        }
+                    });
+
     public NotificationChildrenContainer(Context context) {
         this(context, null);
     }
@@ -188,9 +201,9 @@ public class NotificationChildrenContainer extends ViewGroup
         mDividerHeight = res.getDimensionPixelOffset(
                 R.dimen.notification_children_container_divider_height);
         mDividerAlpha = res.getFloat(R.dimen.notification_divider_alpha);
-        mHeaderHeight = res.getDimensionPixelSize(R.dimen.notification_2025_header_height);
+        mHeaderHeight = res.getDimensionPixelSize(R.dimen.notification_header_height);
         mCollapsedHeaderMargin = Notification.Builder.getContentMarginTop(getContext(),
-                R.dimen.notification_2025_children_container_margin_top);
+                R.dimen.notification_children_container_margin_top);
         mAdditionalExpandedHeaderMargin = getHeaderHeight() - getCollapsedHeaderMargin();
 
         mCollapsedBottomPadding = res.getDimensionPixelOffset(
@@ -204,11 +217,21 @@ public class NotificationChildrenContainer extends ViewGroup
         mHideDividersDuringExpand =
                 res.getBoolean(R.bool.config_hideDividersDuringExpand);
         mTranslationForHeader = res.getDimensionPixelOffset(
-                com.android.internal.R.dimen.notification_2025_margin)
+                com.android.internal.R.dimen.notification_margin)
                 - getCollapsedHeaderMargin();
         mHybridGroupManager.initDimens();
-        mMinSingleLineHeight = getResources().getDimensionPixelSize(
-                R.dimen.conversation_single_line_face_pile_size);
+
+        // Single-line view height is the greater of two heights: text view
+        // height and icon height (when there's an icon).
+        int iconHeight =
+                getResources()
+                        .getDimensionPixelSize(
+                                R.dimen.notification_single_line_face_pile_size);
+        int textHeight =
+                getResources()
+                        .getDimensionPixelSize(com.android.internal.R.dimen.notification_text_size);
+        mMinSingleLineHeight = Math.max(iconHeight, textHeight);
+
         if (mBundleHeaderView != null) {
             initBundleDimens();
         }
@@ -368,7 +391,6 @@ public class NotificationChildrenContainer extends ViewGroup
 
         row.setContentTransformationAmount(0, false /* isLastChild */);
         row.setNotificationFaded(mContainingNotificationIsFaded);
-        row.setParentBlurAlpha(mParentBlurAlpha);
 
         // It doesn't make sense to keep old animations around, lets cancel them!
         ExpandableViewState viewState = row.getViewState();
@@ -395,7 +417,6 @@ public class NotificationChildrenContainer extends ViewGroup
         mAttachedChildren.remove(row);
         removeView(row);
         // Out of the group, its alpha no longer depends on the group row's
-        row.setParentBlurAlpha(1f);
 
         final View divider = mDividers.remove(childIndex);
         removeView(divider);
@@ -687,6 +708,20 @@ public class NotificationChildrenContainer extends ViewGroup
         }
     }
 
+    @Override
+    public void setAlpha(float alpha) {
+        super.setAlpha(alpha);
+        mAlphaPropagationHelper.setSelfAlpha(alpha);
+    }
+
+    @Override
+    public void onParentAlphaChanged(float alpha) {
+        mAlphaPropagationHelper.setParentAlpha(alpha);
+        if (Flags.lockscreenBundleHeaderBlur()) {
+            mAlphaPropagationHelperForBundleHeader.setParentAlpha(alpha);
+        }
+    }
+
     /**
      * To be called any time the rows have been updated
      */
@@ -839,7 +874,6 @@ public class NotificationChildrenContainer extends ViewGroup
                 childState.setZTranslation(0);
             }
             childState.hideSensitive = parentState.hideSensitive;
-            childState.belowSpeedBump = parentState.belowSpeedBump;
             childState.clipTopAmount = 0;
             childState.setAlpha(0, "ncc updateState");
             if (i < firstOverflowIndex) {
@@ -1246,6 +1280,21 @@ public class NotificationChildrenContainer extends ViewGroup
             }
         }
         return null;
+    }
+
+    public void setBundleHeaderShouldBlurBehind(boolean shouldBlurBehind) {
+        if (isLockscreenBlurForNotificationsEnabled() && Flags.lockscreenBundleHeaderBlur()
+                && mBundleHeaderViewModel != null) {
+            mBundleHeaderViewModel.setShouldShowBlur(shouldBlurBehind);
+        }
+    }
+
+    public void updateBundleHeaderCornerRadii(float topRadius, float bottomRadius) {
+        if (isLockscreenBlurForNotificationsEnabled() && Flags.lockscreenBundleHeaderBlur()
+                && mBundleHeaderViewModel != null) {
+            mBundleHeaderViewModel.setTopRadius(topRadius);
+            mBundleHeaderViewModel.setBottomRadius(bottomRadius);
+        }
     }
 
     public void setChildrenExpanded(boolean childrenExpanded) {
@@ -1739,7 +1788,11 @@ public class NotificationChildrenContainer extends ViewGroup
             }
             if (android.app.Flags.richOngoingImprovements()) {
                 child.requestRoundnessReset(
-                        NotificationSectionsManager.Companion.getGROUPING_DISABLED_SECTION());
+                        NotificationSectionsManager.getROUNDED_CLUSTERS_ENABLED_SECTION());
+            }
+            if (android.app.Flags.nmContextualDisplayLaunch()) {
+                child.requestRoundnessReset(NotificationSectionsManager.getPREVIOUS());
+                child.requestRoundnessReset(NotificationSectionsManager.getFOLLOWING());
             }
             child.requestRoundness(
                     /* top = */ 0f,
@@ -1846,18 +1899,9 @@ public class NotificationChildrenContainer extends ViewGroup
         }
     }
 
-    /** Propagates blur region suppression to the group's child rows. */
-    public void setBlurRegionSuppressed(boolean suppressed) {
+    public void setIsStackLayoutVisible(boolean isVisible) {
         for (ExpandableNotificationRow child : mAttachedChildren) {
-            child.setBlurRegionSuppressed(suppressed);
-        }
-    }
-
-    /** Passes the group row's alpha to the child rows, whose blur regions fade with it. */
-    public void setParentBlurAlpha(float alpha) {
-        mParentBlurAlpha = alpha;
-        for (ExpandableNotificationRow child : mAttachedChildren) {
-            child.setParentBlurAlpha(alpha);
+            child.setIsStackLayoutVisible(isVisible);
         }
     }
 

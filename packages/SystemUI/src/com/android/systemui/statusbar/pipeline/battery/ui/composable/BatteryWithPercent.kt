@@ -31,11 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
@@ -47,23 +51,19 @@ fun BatteryWithPercent(
     viewModel: BatteryViewModel,
     isDarkProvider: () -> IsAreaDark,
     modifier: Modifier = Modifier,
+    showIcon: Boolean = true,
     showPercent: Boolean = true,
     showEstimate: Boolean = false,
+    showProtection: Boolean = false,
+    textColor: Color = Color.Unspecified,
     /** When false (e.g. quick settings), do not apply accent tint even if setting is on */
     useAccentTintInContext: Boolean = true,
 ) {
-    val ctx = LocalContext.current
-    val themedIconHeightPx =
-        ctx.resources.getDimensionPixelSize(R.dimen.config_batterymeterIconHeight)
-    val batteryHeight =
-        with(LocalDensity.current) {
-            if (themedIconHeightPx > 0) themedIconHeightPx.toDp()
-            else BatteryViewModel.getStatusBarBatteryHeight(ctx).toDp()
-        }
+    val batteryHeight = statusBarBatteryHeight()
 
     val textStyle =
         with(LocalDensity.current) {
-            BatteryViewModel.getStatusBarBatteryTextStyle(LocalContext.current).copy(
+            BatteryViewModel.getStatusBarBatteryTextStyle().copy(
                 platformStyle = PlatformTextStyle(
                     includeFontPadding = false
                 ),
@@ -81,7 +81,9 @@ fun BatteryWithPercent(
 
     // Use same color profile as the battery icon so text is tinted with accent when enabled
     val colorProducer = {
-        if (isDarkProvider().isDarkTheme(bounds)) {
+        if (textColor.isSpecified) {
+            textColor
+        } else if (isDarkProvider().isDarkTheme(bounds)) {
             effectiveColorProfile.dark.fill
         } else {
             effectiveColorProfile.light.fill
@@ -98,11 +100,12 @@ fun BatteryWithPercent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val isTextStyle = viewModel.batteryIconStyle == BatteryRepository.ICON_STYLE_TEXT
-        if (!isTextStyle) {
+        if (showIcon && !isTextStyle) {
             UnifiedBattery(
                 viewModel = viewModel,
                 isDarkProvider = isDarkProvider,
                 modifier = Modifier.height(batteryHeight).wrapContentWidth(),
+                showProtection = showProtection,
                 useAccentTintInContext = useAccentTintInContext,
             )
         }
@@ -159,5 +162,19 @@ fun BatteryWithPercent(
                 )
             }
         }
+    }
+}
+
+/** Height of the battery icon, including the scale a themed battery overlay asks for. */
+@Composable
+internal fun statusBarBatteryHeight(): Dp {
+    val context = LocalContext.current
+    val themedIconHeightPx =
+        context.resources.getDimensionPixelSize(R.dimen.config_batterymeterIconHeight)
+    return if (themedIconHeightPx > 0) {
+        with(LocalDensity.current) { themedIconHeightPx.toDp() }
+    } else {
+        dimensionResource(R.dimen.status_bar_composable_battery_icon_height) *
+            BatteryViewModel.getBatteryHeightScale(context)
     }
 }

@@ -9,20 +9,20 @@ import com.android.compose.animation.scene.reveal.ContainerRevealHaptics
 import com.android.compose.animation.scene.transitions
 import com.android.internal.jank.Cuj
 import com.android.mechanics.behavior.VerticalExpandContainerSpec
+import com.android.systemui.Flags
 import com.android.systemui.keyguard.shared.model.KeyguardTransitionKeys
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.panels.ui.viewmodel.AnimateQsTilesViewModel
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
-import com.android.systemui.scene.shared.model.TransitionKeys
+import com.android.systemui.scene.shared.model.TransitionKeys.ClickTriggeredTransition
 import com.android.systemui.scene.shared.model.TransitionKeys.SlightlyFasterShadeTransition
 import com.android.systemui.scene.shared.model.TransitionKeys.SystemCommunalTransition
 import com.android.systemui.scene.shared.model.TransitionKeys.ToAlwaysOnDisplay
 import com.android.systemui.scene.shared.model.TransitionKeys.ToSplitShade
 import com.android.systemui.scene.ui.composable.transitions.aodToGoneTransition
 import com.android.systemui.scene.ui.composable.transitions.betweenShadePanelsTransition
-import com.android.systemui.scene.ui.composable.transitions.bouncerToGoneTransition
 import com.android.systemui.scene.ui.composable.transitions.bouncerToLockscreenTransition
 import com.android.systemui.scene.ui.composable.transitions.communalToGoneTransition
 import com.android.systemui.scene.ui.composable.transitions.communalToQuickSettingsTransition
@@ -53,14 +53,17 @@ import com.android.systemui.scene.ui.composable.transitions.lockscreenToQuickSet
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToQuickSettingsSceneTransition
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToSingleShadeTransition
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToSplitShadeTransition
+import com.android.systemui.scene.ui.composable.transitions.lockscreenToSupervisionTransition
 import com.android.systemui.scene.ui.composable.transitions.quickSettingsToAlwaysOnDisplayTransition
 import com.android.systemui.scene.ui.composable.transitions.quickSettingsToShadeTransition
 import com.android.systemui.scene.ui.composable.transitions.shadeToAlwaysOnDisplayTransition
 import com.android.systemui.scene.ui.composable.transitions.shadeToQuickSettingsTransition
 import com.android.systemui.scene.ui.composable.transitions.sharedBouncerTransitions
+import com.android.systemui.scene.ui.composable.transitions.supervisionToGoneTransition
 import com.android.systemui.scene.ui.composable.transitions.toBouncerTransition
+import com.android.systemui.scene.ui.composable.transitions.toGoneWithActivityLaunchTransition
 import com.android.systemui.scene.ui.composable.transitions.toNotificationsShadeTransition
-import com.android.systemui.scene.ui.composable.transitions.toQuickActionsTransition
+import com.android.systemui.scene.ui.composable.transitions.toQuickActionTransition
 import com.android.systemui.scene.ui.composable.transitions.toQuickSettingsShadeTransition
 import com.android.systemui.scene.ui.viewmodel.ToBouncerTransitionViewModel
 import com.android.systemui.shade.ui.composable.OverlayShade
@@ -94,6 +97,12 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
 
             val singleShadeMarginHorizontalPx =
                 resources.getDimension(R.dimen.notification_panel_margin_horizontal)
+
+            val isBlurredWallpaperOnShadeSupported =
+                resources.getBoolean(R.bool.config_supportBlurredWallpaper)
+
+            val communalHubEditModeTransitionDuration =
+                resources.getInteger(R.integer.hub_edit_mode_transition_duration_ms)
 
             // Scene transitions
 
@@ -202,7 +211,8 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                 cujTag = TAG_EXPAND,
             ) {
                 lockscreenToSplitShadeTransition(
-                    transitionDistancePx = lockscreenToShadeTransitionDistancePx
+                    transitionDistancePx = lockscreenToShadeTransitionDistancePx,
+                    hideLockscreenContents = isBlurredWallpaperOnShadeSupported,
                 )
                 sharedElement(Shade.Elements.BackgroundScrim, enabled = false)
             }
@@ -246,6 +256,12 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
             ) {
                 aodToGoneTransition()
             }
+            if (Flags.supervisionLockscreenScene()) {
+                from(Scenes.Lockscreen, to = Scenes.Supervision) {
+                    lockscreenToSupervisionTransition()
+                }
+                from(Scenes.Supervision, to = Scenes.Gone) { supervisionToGoneTransition() }
+            }
             from(
                 Scenes.QuickSettings,
                 to = Scenes.Gone,
@@ -253,6 +269,24 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                 cujTag = TAG_COLLAPSE,
             ) {
                 reversed { goneToQuickSettingsTransition() }
+            }
+            from(
+                Scenes.QuickSettings,
+                to = Scenes.Gone,
+                key = SlightlyFasterShadeTransition,
+                cuj = Cuj.CUJ_NOTIFICATION_SHADE_QS_EXPAND_COLLAPSE,
+                cujTag = TAG_COLLAPSE,
+            ) {
+                reversed { goneToQuickSettingsTransition(durationScale = 0.9) }
+            }
+            from(
+                Scenes.QuickSettings,
+                to = Scenes.Gone,
+                key = KeyguardTransitionKeys.WithAnimationOverLockscreen,
+                cuj = Cuj.CUJ_NOTIFICATION_SHADE_QS_EXPAND_COLLAPSE,
+                cujTag = TAG_COLLAPSE,
+            ) {
+                toGoneWithActivityLaunchTransition()
             }
             from(
                 Scenes.QuickSettings,
@@ -302,6 +336,13 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                     )
                 }
             }
+            from(
+                Scenes.Shade,
+                to = Scenes.Gone,
+                key = KeyguardTransitionKeys.WithAnimationOverLockscreen,
+            ) {
+                toGoneWithActivityLaunchTransition()
+            }
             from(Scenes.Occluded, to = Scenes.Shade) {
                 goneToSingleShadeTransition(
                     singleShadeMarginHorizontalPx = singleShadeMarginHorizontalPx
@@ -316,6 +357,7 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
             ) {
                 reversed { goneToSplitShadeTransition() }
             }
+
             from(
                 Scenes.Shade,
                 to = Scenes.Lockscreen,
@@ -329,10 +371,7 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                     )
                 }
                 sharedElement(Notifications.Elements.StackPlaceholder, enabled = false)
-                sharedElement(
-                    Notifications.Elements.HeadsUpNotificationPlaceholder,
-                    enabled = false,
-                )
+                sharedElement(Notifications.Elements.HeadsUpPlaceholder, enabled = false)
             }
             from(
                 Scenes.Shade,
@@ -343,7 +382,8 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
             ) {
                 reversed {
                     lockscreenToSplitShadeTransition(
-                        transitionDistancePx = lockscreenToShadeTransitionDistancePx
+                        transitionDistancePx = lockscreenToShadeTransitionDistancePx,
+                        hideLockscreenContents = isBlurredWallpaperOnShadeSupported,
                     )
                 }
                 sharedElement(Notifications.Elements.StackPlaceholder, enabled = false)
@@ -443,10 +483,49 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                 }
             }
 
-            to(Overlays.QuickActions) { toQuickActionsTransition() }
+            to(Overlays.QuickAction) { toQuickActionTransition() }
+
+            to(Overlays.QuickAction, key = ClickTriggeredTransition) { toQuickActionTransition() }
+
+            to(
+                Overlays.QuickSettingsShade,
+                key = ClickTriggeredTransition,
+                cuj = Cuj.CUJ_NOTIFICATION_SHADE_QS_EXPAND_COLLAPSE,
+                cujTag = TAG_EXPAND,
+            ) {
+                toQuickSettingsShadeTransition()
+            }
+
+            to(
+                Overlays.NotificationsShade,
+                key = ClickTriggeredTransition,
+                cuj = Cuj.CUJ_NOTIFICATION_SHADE_EXPAND_COLLAPSE,
+                cujTag = TAG_EXPAND,
+            ) {
+                toNotificationsShadeTransition()
+            }
+
+            from(Overlays.QuickAction, key = ClickTriggeredTransition) { toQuickActionTransition() }
+
+            from(
+                Overlays.QuickSettingsShade,
+                key = ClickTriggeredTransition,
+                cuj = Cuj.CUJ_NOTIFICATION_SHADE_QS_EXPAND_COLLAPSE,
+                cujTag = TAG_COLLAPSE,
+            ) {
+                toQuickSettingsShadeTransition()
+            }
+
+            from(
+                Overlays.NotificationsShade,
+                key = ClickTriggeredTransition,
+                cuj = Cuj.CUJ_NOTIFICATION_SHADE_EXPAND_COLLAPSE,
+                cujTag = TAG_COLLAPSE,
+            ) {
+                toNotificationsShadeTransition()
+            }
 
             sharedBouncerTransitions(toBouncerTransitionViewModel = toBouncerTransitionViewModel)
-            from(Overlays.Bouncer, to = Scenes.Gone) { bouncerToGoneTransition() }
             from(Scenes.Dream, to = Overlays.Bouncer) {
                 toBouncerTransition(viewModel = toBouncerTransitionViewModel)
             }
@@ -524,8 +603,8 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
             from(Scenes.Communal, to = Overlays.Bouncer) {
                 toBouncerTransition(viewModel = toBouncerTransitionViewModel)
             }
-            from(Scenes.Communal, to = Scenes.Gone, key = TransitionKeys.SwipeUpToGone) {
-                communalToGoneTransition()
+            from(Scenes.Communal, to = Scenes.Gone) {
+                communalToGoneTransition(durationMillis = communalHubEditModeTransitionDuration)
             }
             from(
                 Overlays.Bouncer,
@@ -634,6 +713,7 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                     useSharedElementTransitions = true,
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
+                    hideLockscreenContents = isBlurredWallpaperOnShadeSupported,
                 )
             }
             from(
@@ -648,6 +728,7 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                     useSharedElementTransitions = true,
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
+                    hideLockscreenContents = isBlurredWallpaperOnShadeSupported,
                 )
             }
             from(
@@ -659,6 +740,7 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                 lockscreenToQuickSettingsOverlayTransition(
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
+                    hideLockscreenContents = isBlurredWallpaperOnShadeSupported,
                 )
             }
             from(
@@ -672,6 +754,7 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                     durationScale = 0.9,
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
+                    hideLockscreenContents = isBlurredWallpaperOnShadeSupported,
                 )
             }
             from(
@@ -685,6 +768,7 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                         useSharedElementTransitions = false,
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
+                        hideLockscreenContents = isBlurredWallpaperOnShadeSupported,
                     )
                 }
             }
@@ -701,6 +785,7 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                         useSharedElementTransitions = false,
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
+                        hideLockscreenContents = isBlurredWallpaperOnShadeSupported,
                     )
                 }
             }
@@ -714,6 +799,7 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                     lockscreenToQuickSettingsOverlayTransition(
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
+                        hideLockscreenContents = isBlurredWallpaperOnShadeSupported,
                     )
                 }
             }
@@ -729,6 +815,7 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
                         durationScale = 0.9,
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
+                        hideLockscreenContents = isBlurredWallpaperOnShadeSupported,
                     )
                 }
             }

@@ -134,7 +134,8 @@
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="72dp">
+                        android:layout_height="wrap_content"
+                        android:minHeight="72dp">
 
                         <FrameLayout
                             android:layout_width="24dp"
@@ -164,6 +165,18 @@
                             <TextView
                                 android:id="@+id/mobile_summary"
                                 style="@style/InternetDialog.NetworkSummary"/>
+                            <TextView
+                                android:id="@+id/mobile_troubleshooting_entry"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="@dimen/min_clickable_item_size"
+                                android:gravity="left | center_vertical"
+                                style="@style/InternetDialog.NetworkSummary"
+                                android:textColor="@color/settingslib_materialColorPrimary"
+                                android:focusable="true"
+                                android:clickable="true"
+                                android:visibility="gone"
+                                android:filterTouchesWhenObscured="true" />
                             <TextView
                                 android:id="@+id/airplane_mode_summary"
                                 android:text="@string/airplane_mode"
@@ -373,13 +386,13 @@
                             android:layout_height="match_parent"
                             android:theme="@style/Theme.Material3.DynamicColors.DayNight"/>
                     </FrameLayout>
-
                 </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/wifi_connected_layout"
                     style="@style/InternetDialog.Network"
-                    android:layout_height="@dimen/internet_dialog_wifi_network_height"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/internet_dialog_wifi_network_height"
                     android:layout_marginTop="8dp"
                     android:paddingStart="20dp"
                     android:paddingEnd="24dp"
@@ -403,7 +416,8 @@
                         android:orientation="vertical"
                         android:clickable="false"
                         android:layout_width="wrap_content"
-                        android:layout_height="@dimen/internet_dialog_wifi_network_height"
+                        android:layout_height="wrap_content"
+                        android:minHeight="@dimen/internet_dialog_wifi_network_height"
                         android:layout_marginEnd="30dp"
                         android:layout_weight="1"
                         android:gravity="start|center_vertical">

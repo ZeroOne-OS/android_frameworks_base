@@ -26,9 +26,12 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -38,16 +41,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.android.compose.modifiers.clickableWithoutFocus
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.qs.ui.compose.qsGradientBrush
 import com.android.systemui.qs.ui.compose.rememberContrastColorOn
 import com.android.systemui.qs.ui.compose.rememberQsGradientColors
 import com.android.systemui.qs.ui.compose.rememberQsSystemBoolSetting
+import com.android.systemui.shade.ui.composable.ShadeHeader.Dimensions.ChipMinimumHeight
 import com.android.systemui.shade.ui.composable.ShadeHeader.Dimensions.ChipPaddingHorizontal
 import com.android.systemui.shade.ui.composable.ShadeHeader.Dimensions.ChipPaddingVertical
 
@@ -105,7 +116,7 @@ sealed interface ChipHighlightModel {
 
     data object Transparent : ChipHighlightModel {
         override val backgroundColor: Color
-            @Composable get() = Color.Transparent
+            @Composable get() = foregroundColor.copy(alpha = 0f)
 
         override val foregroundColor: Color
             @Composable get() = MaterialTheme.colorScheme.onSurface
@@ -168,15 +179,19 @@ fun ShadeHighlightChip(
     rippleColor: Color = Color.Unspecified,
     backgroundBrush: Brush? = null,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
-    includePadding: Boolean = true,
+    contentPadding: PaddingValues =
+        PaddingValues(horizontal = ChipPaddingHorizontal, vertical = ChipPaddingVertical),
     isClickable: Boolean = true,
     animateColorChanges: Boolean = true,
+    clipCircleShape: Boolean = true,
     onClick: () -> Unit = {},
     clickTargetModifier: Modifier = Modifier,
+    enableFocusIndication: Boolean = false,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable RowScope.() -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
+    val isWindowFocused = LocalWindowInfo.current.isWindowFocused
     val hoverProgress by
         animateFloatAsState(
             targetValue = if (isClickable && isHovered) 1f else 0f,
@@ -193,25 +208,48 @@ fun ShadeHighlightChip(
     // Wrapper for the rounded chip, intended to increase the click target.
     Box(
         modifier =
-            if (isClickable)
+            if (isClickable) {
                 Modifier.clickableWithoutFocus(
                         interactionSource = interactionSource,
                         indication = null, // The indication is applied in the Row below instead.
                         onClick = onClick,
                     )
+                    .onKeyEvent { keyEvent ->
+                        if (
+                            keyEvent.type == KeyEventType.KeyDown &&
+                                (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
+                        ) {
+                            onClick()
+                            true
+                        } else {
+                            false
+                        }
+                    }
                     .then(clickTargetModifier)
-            else clickTargetModifier
+            } else {
+                clickTargetModifier
+            }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = horizontalArrangement,
             modifier =
                 modifier
+                    .heightIn(min = ChipMinimumHeight)
                     .align(Alignment.CenterStart)
-                    .indication(
-                        interactionSource = interactionSource,
-                        indication = ripple(color = rippleColor),
-                    )
+                    .thenIf(isClickable && clipCircleShape) {
+                        Modifier.clip(CircleShape)
+                            .indication(
+                                interactionSource = interactionSource,
+                                indication =
+                                    ripple(
+                                        color = rippleColor,
+                                        enableFocusIndication =
+                                            enableFocusIndication && isWindowFocused,
+                                        focusRingShape = CircleShape,
+                                    ),
+                            )
+                    }
                     .drawBehind {
                         val corner = CornerRadius(size.minDimension / 2f)
                         if (backgroundBrush != null) {
@@ -230,12 +268,9 @@ fun ShadeHighlightChip(
                         }
                     }
                     .thenIf(backgroundColor != Color.Unspecified && includePadding) {
-                        Modifier.padding(
-                            horizontal = ChipPaddingHorizontal,
-                            vertical = ChipPaddingVertical,
-                        )
+                        Modifier.padding(contentPadding)
                     }
-                    .hoverable(interactionSource = interactionSource),
+                    .thenIf(isClickable) { Modifier.hoverable(interactionSource) },
             content = content,
         )
     }

@@ -18,223 +18,85 @@ package com.android.systemui.clock.domain.interactor
 
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.icu.text.DateFormat
 import android.icu.text.DisplayContext
-import android.os.UserHandle
+import android.icu.util.TimeZone as TimeZoneIcu
 import android.provider.AlarmClock
 import android.provider.Settings
-import androidx.annotation.VisibleForTesting
-import com.android.systemui.Flags
-import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.clock.data.repository.ClockRepository
 import com.android.systemui.dagger.SysUISingleton
-import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
-import com.android.systemui.tuner.TunerService
-import com.android.systemui.util.kotlin.emitOnStart
+import com.android.systemui.util.settings.repository.LineageSystemSettingsRepository
 import com.android.systemui.util.time.ChineseLunarCalendarUtil
-import com.android.systemui.util.time.SystemClock
-import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
+import com.android.systemui.util.time.DateFormatUtil
+import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import lineageos.providers.LineageSettings
 
 @SysUISingleton
 class ClockInteractor
 @Inject
 constructor(
-    @ShadeDisplayAware private val context: Context,
-    private val repository: ClockRepository,
+    @param:ShadeDisplayAware private val context: Context,
+    private val clockRepository: ClockRepository,
     private val activityStarter: ActivityStarter,
-    private val broadcastDispatcher: BroadcastDispatcher,
-    private val systemClock: SystemClock,
-    @Application private val applicationScope: CoroutineScope,
-    @Background private val backgroundScope: CoroutineScope,
-    private val tunerService: TunerService,
-    private val systemSettingsRepository: SystemSettingsRepository,
+    private val dateFormatUtil: DateFormatUtil,
+    @param:Background private val backgroundScope: CoroutineScope,
+    @param:Background private val backgroundDispatcher: CoroutineDispatcher,
+    lineageSystemSettingsRepository: LineageSystemSettingsRepository,
+    systemSettingsRepository: SystemSettingsRepository,
 ) {
-    /** [Flow] that emits `Unit` whenever the time settings have changed. */
-    val onTimeFormatChange: Flow<Unit> =
-        broadcastFlowForActions(
-                Intent.ACTION_TIMEZONE_CHANGED,
-                Intent.ACTION_LOCALE_CHANGED,
-                Intent.ACTION_TIME_CHANGED,
-                Intent.ACTION_CONFIGURATION_CHANGED,
-                Intent.ACTION_USER_SWITCHED,
-            )
-            .emitOnStart()
+    private val longerDateFormatString =
+        context.getString(R.string.abbrev_wday_month_day_no_year_alarm)
+    private val shorterDateFormatString = context.getString(R.string.abbrev_month_day_no_year)
 
-    /** [StateFlow] that emits whether the clock should show seconds. */
-    val showSeconds: StateFlow<Boolean> =
-        if (!Flags.clockModernization()) {
-            MutableStateFlow(false)
-        } else {
-            conflatedCallbackFlow {
-                    val tunable =
-                        TunerService.Tunable { key, newValue ->
-                            if (key == CLOCK_SECONDS_TUNER_KEY) {
-                                trySend(TunerService.parseIntegerSwitch(newValue, false))
-                            }
-                        }
-                    tunerService.addTunable(tunable, CLOCK_SECONDS_TUNER_KEY)
-                    awaitClose { tunerService.removeTunable(tunable) }
-                }
-                .stateIn(
-                    scope = applicationScope,
-                    started = SharingStarted.WhileSubscribed(),
-                    initialValue = false,
-                )
-        }
+    private val currentTimeZone: StateFlow<TimeZone> = clockRepository.currentTimeZone
 
-    /** [StateFlow] that emits whether hour and minute should be separated by a period. */
-    val usePeriodHourMinuteSeparator: StateFlow<Boolean> =
-        if (!Flags.clockModernization()) {
-            MutableStateFlow(false)
-        } else {
-            conflatedCallbackFlow {
-                    val tunable =
-                        TunerService.Tunable { key, newValue ->
-                            if (key == STATUS_BAR_CLOCK_PERIOD_SEPARATOR_TUNER_KEY) {
-                                trySend(TunerService.parseIntegerSwitch(newValue, false))
-                            }
-                        }
-                    tunerService.addTunable(tunable, STATUS_BAR_CLOCK_PERIOD_SEPARATOR_TUNER_KEY)
-                    awaitClose { tunerService.removeTunable(tunable) }
-                }
-                .stateIn(
-                    scope = applicationScope,
-                    started = SharingStarted.WhileSubscribed(),
-                    initialValue = false,
-                )
-        }
+    val onTimeFormatChange: Flow<Unit> = clockRepository.onTimeFormatChange
+    val currentTime: StateFlow<Date> = clockRepository.currentTime
+    val showSeconds: StateFlow<Boolean> = clockRepository.showSeconds
 
-    /** [StateFlow] that emits whether the status bar clock should use bold text. */
-    val useBoldStatusBarClock: StateFlow<Boolean> =
-        if (!Flags.clockModernization()) {
-            MutableStateFlow(false)
-        } else {
-            conflatedCallbackFlow {
-                    val tunable =
-                        TunerService.Tunable { key, newValue ->
-                            if (key == STATUS_BAR_CLOCK_BOLD_TUNER_KEY) {
-                                trySend(TunerService.parseIntegerSwitch(newValue, false))
-                            }
-                        }
-                    tunerService.addTunable(tunable, STATUS_BAR_CLOCK_BOLD_TUNER_KEY)
-                    awaitClose { tunerService.removeTunable(tunable) }
-                }
-                .stateIn(
-                    scope = applicationScope,
-                    started = SharingStarted.WhileSubscribed(),
-                    initialValue = false,
-                )
-        }
+    /** Whether hours, minutes and seconds are separated by a period instead of a colon. */
+    private val usePeriodHourMinuteSeparator: Flow<Boolean> =
+        systemSettingsRepository.boolSetting(
+            Settings.System.STATUS_BAR_CLOCK_PERIOD_SEPARATOR,
+            false,
+        )
 
-    /**
-     * [StateFlow] that emits the current `Date`.
-     *
-     * This flow is designed to be efficient. It ticks once per second only when seconds are being
-     * displayed, otherwise, it ticks once per minute. It will also emit a new value whenever the
-     * time is changed by the system.
-     */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val currentTime: StateFlow<Date> =
-        showSeconds
-            .flatMapLatest { show ->
-                val ticker =
-                    if (show) {
-                        // Flow that emits every second. minus a few milliseconds to dispatch the
-                        // delay.
-                        flow {
-                            val startTime = systemClock.currentTimeMillis()
-                            while (true) {
-                                emit(Unit)
+    /** Whether the status bar clock should use bold text. */
+    val useBoldStatusBarClock: Flow<Boolean> =
+        systemSettingsRepository.boolSetting(Settings.System.STATUS_BAR_CLOCK_BOLD, false)
 
-                                val delaySkewMillis =
-                                    (systemClock.currentTimeMillis() - startTime) % 1000L
-                                delay(1000L - delaySkewMillis)
-                            }
-                        }
-                    } else {
-                        // Flow that emits every minute.
-                        broadcastFlowForActions(Intent.ACTION_TIME_TICK)
-                    }
-
-                // A separate flow that emits when time is changed manually.
-                val manualOrTimezoneChanges = broadcastFlowForActions(Intent.ACTION_TIME_CHANGED)
-
-                merge(ticker, manualOrTimezoneChanges).emitOnStart()
-            }
-            .map { Date(systemClock.currentTimeMillis()) }
-            .stateIn(
-                scope = backgroundScope,
-                started = SharingStarted.Eagerly,
-                initialValue = Date(systemClock.currentTimeMillis()),
-            )
-
-    private val longerPattern = context.getString(R.string.abbrev_wday_month_day_no_year_alarm)
-    private val shorterPattern = context.getString(R.string.abbrev_month_day_no_year)
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val longerDateFormat: Flow<DateFormat> =
-        onTimeFormatChange.mapLatest { getFormatFromPattern(longerPattern) }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val shorterDateFormat: Flow<DateFormat> =
-        onTimeFormatChange.mapLatest { getFormatFromPattern(shorterPattern) }
-
-    /**
-     * Whether the Chinese lunar date should be appended in shade headers. Used by scene-container
-     * single shade, dual shade overlay headers, and desktop status bar date text.
-     */
-    val showLunarCalendar: Flow<Boolean> =
+    /** Whether the Chinese lunar date is appended to the date in the shade headers. */
+    private val showLunarCalendar: Flow<Boolean> =
         systemSettingsRepository.boolSetting(Settings.System.QS_SHOW_LUNAR_CALENDAR, false)
 
-    /** Formatted date for expanded / wide shade headers. */
-    val longerDateText: Flow<String> = dateText(longerDateFormat)
+    /** [LineageSettings.System.STATUS_BAR_AM_PM] of the current user. */
+    val statusBarAmPmStyle: Flow<Int> =
+        lineageSystemSettingsRepository.intSetting(
+            LineageSettings.System.STATUS_BAR_AM_PM,
+            AM_PM_STYLE_GONE,
+        )
 
-    /** Formatted date for compact headers (QQS, dual-shade chips, tight tile-shape layouts). */
-    val shorterDateText: Flow<String> = dateText(shorterDateFormat)
-
-    private fun dateText(formatFlow: Flow<DateFormat>): Flow<String> {
-        return combine(formatFlow, currentTime, showLunarCalendar) { format, time, showLunar ->
-            formatDateText(format.format(time), showLunar)
-        }
-    }
-
-    private fun formatDateText(baseText: String, showLunar: Boolean): String {
-        if (!showLunar) {
-            return baseText
-        }
-        val lunarText = ChineseLunarCalendarUtil.getLunarDateString()
-        return if (baseText.isEmpty()) lunarText else "$baseText $lunarText"
-    }
-
-    /** Launch the clock activity. */
     fun launchClockActivity() {
-        val nextAlarmIntent = repository.nextAlarmIntent
-        if (nextAlarmIntent != null) {
-            activityStarter.postStartActivityDismissingKeyguard(nextAlarmIntent)
+        val nextAlarmIntentValue = clockRepository.nextAlarmIntent.value
+        if (nextAlarmIntentValue != null) {
+            activityStarter.postStartActivityDismissingKeyguard(nextAlarmIntentValue)
         } else {
             activityStarter.postStartActivityDismissingKeyguard(
                 Intent(AlarmClock.ACTION_SHOW_ALARMS),
@@ -243,35 +105,176 @@ constructor(
         }
     }
 
-    /**
-     * Returns a `Flow` that, when collected, emits `Unit` whenever a broadcast matching one of the
-     * given [actionsToFilter] is received.
-     */
-    private fun broadcastFlowForActions(
-        vararg actionsToFilter: String,
-        user: UserHandle = UserHandle.SYSTEM,
-    ): Flow<Unit> {
-        return broadcastDispatcher.broadcastFlow(
-            filter = IntentFilter().apply { actionsToFilter.forEach(::addAction) },
-            user = user,
+    /** The current formatters that can turn a current time into texts to be used on the UI. */
+    private val formatters: StateFlow<ClockFormatters> =
+        combine(
+                onTimeFormatChange,
+                showSeconds,
+                currentTimeZone,
+                usePeriodHourMinuteSeparator,
+            ) { _, showSeconds, timeZone, usePeriod ->
+                createFormatters(showSeconds, timeZone, usePeriod)
+            }
+            .flowOn(backgroundDispatcher)
+            .stateIn(
+                scope = backgroundScope,
+                started = SharingStarted.Eagerly,
+                initialValue = createFormatters(showSeconds.value, currentTimeZone.value, false),
+            )
+
+    /** The current value of the texts to be used for the time on the UI. */
+    val formattedClockTexts: StateFlow<FormattedClockTexts> =
+        combine(formatters, currentTime) { formatters, currentTime ->
+                createFormattedClockTexts(formatters, currentTime)
+            }
+            .flowOn(backgroundDispatcher)
+            .stateIn(
+                scope = backgroundScope,
+                started = SharingStarted.Eagerly,
+                initialValue = createFormattedClockTexts(formatters.value, currentTime.value),
+            )
+
+    /** The current value of the texts to be used for the date on the UI. */
+    val formattedDateTexts: StateFlow<FormattedDateTexts> =
+        combine(formatters, currentTime, showLunarCalendar) { formatters, currentTime, showLunar ->
+                createFormattedDateTexts(formatters, currentTime, showLunar)
+            }
+            .flowOn(backgroundDispatcher)
+            .stateIn(
+                scope = backgroundScope,
+                started = SharingStarted.Eagerly,
+                initialValue = createFormattedDateTexts(formatters.value, currentTime.value, false),
+            )
+
+    // Formats [currentTime] with the formatters from [formatters] that output the current time.
+    // This function is not thread-safe because the formatters are not thread-safe.
+    private fun createFormattedClockTexts(
+        formatters: ClockFormatters,
+        currentTime: Date,
+    ): FormattedClockTexts {
+        return FormattedClockTexts(
+            clockTextAmPmShown = formatters.clockTextAmPmShown.format(currentTime),
+            clockTextAmPmGone = formatters.clockTextAmPmGone.format(currentTime),
         )
     }
 
-    private fun getFormatFromPattern(pattern: String?): DateFormat {
-        return DateFormat.getInstanceForSkeleton(pattern, Locale.getDefault()).apply {
+    // Formats [currentTime] with the formatters from [formatters] that output the current date.
+    // This function is not thread-safe because the formatters are not thread-safe.
+    private fun createFormattedDateTexts(
+        formatters: ClockFormatters,
+        currentTime: Date,
+        showLunar: Boolean,
+    ): FormattedDateTexts {
+        val res =
+            FormattedDateTexts(
+                longerDate = withLunarDate(formatters.longerDate.format(currentTime), showLunar),
+                shorterDate = withLunarDate(formatters.shorterDate.format(currentTime), showLunar),
+            )
+        return res
+    }
+
+    private fun withLunarDate(date: String, showLunar: Boolean): String {
+        if (!showLunar) {
+            return date
+        }
+        val lunarDate = ChineseLunarCalendarUtil.getLunarDateString()
+        return if (date.isEmpty()) lunarDate else "$date $lunarDate"
+    }
+
+    private fun createFormatters(
+        showSeconds: Boolean,
+        timeZone: TimeZone,
+        usePeriod: Boolean,
+    ): ClockFormatters {
+        val separator = if (usePeriod) "." else ":"
+        return ClockFormatters(
+            clockTextAmPmShown =
+                createSimpleDateFormat(
+                    getClockTextFormatString(showSeconds, amPmShown = true, separator),
+                    timeZone,
+                ),
+            clockTextAmPmGone =
+                createSimpleDateFormat(
+                    getClockTextFormatString(showSeconds, amPmShown = false, separator),
+                    timeZone,
+                ),
+            longerDate = createDateFormat(longerDateFormatString, timeZone),
+            shorterDate = createDateFormat(shorterDateFormatString, timeZone),
+        )
+    }
+
+    private fun getClockTextFormatString(
+        showSeconds: Boolean,
+        amPmShown: Boolean,
+        separator: String,
+    ): String {
+        var formatString =
+            if (dateFormatUtil.is24HourFormat) {
+                "H${separator}mm"
+            } else {
+                "h${separator}mm"
+            }
+
+        if (showSeconds) {
+            formatString += "${separator}ss"
+        }
+
+        if (amPmShown && !dateFormatUtil.is24HourFormat) {
+            // Note that we always put the AM/PM marker at the end of the string, and this could be
+            // wrong for certain languages.
+            formatString += "\u202Fa"
+        }
+
+        return formatString
+    }
+
+    private fun createSimpleDateFormat(formatString: String, timeZone: TimeZone): SimpleDateFormat {
+        return SimpleDateFormat(formatString, Locale.getDefault()).apply {
+            this.timeZone = timeZone
+        }
+    }
+
+    private fun createDateFormat(formatString: String?, timeZone: TimeZone): DateFormat {
+        val icuTimeZone =
+            TimeZoneIcu.getFrozenTimeZone(timeZone.id).takeIf { it != TimeZoneIcu.UNKNOWN_ZONE }
+                ?: TimeZoneIcu.getDefault()
+        return DateFormat.getInstanceForSkeleton(formatString, Locale.getDefault()).apply {
             setContext(DisplayContext.CAPITALIZATION_FOR_STANDALONE)
+            this.timeZone = icuTimeZone
         }
     }
 
     companion object {
-        @VisibleForTesting const val CLOCK_SECONDS_TUNER_KEY = "clock_seconds"
-
-        @VisibleForTesting
-        const val STATUS_BAR_CLOCK_PERIOD_SEPARATOR_TUNER_KEY =
-            "system:" + Settings.System.STATUS_BAR_CLOCK_PERIOD_SEPARATOR
-
-        @VisibleForTesting
-        const val STATUS_BAR_CLOCK_BOLD_TUNER_KEY =
-            "system:" + Settings.System.STATUS_BAR_CLOCK_BOLD
+        const val AM_PM_STYLE_NORMAL = 0
+        const val AM_PM_STYLE_SMALL = 1
+        const val AM_PM_STYLE_GONE = 2
     }
 }
+
+/**
+ * Holds the "formatter" objects that can be used to turn a current time instant into texts that
+ * should be used on the UI.
+ *
+ * Note that ALL OF THESE are not thread-safe:
+ * - https://developer.android.com/reference/kotlin/android/icu/text/DateFormat#synchronization
+ * - https://docs.oracle.com/javase/8/docs/api/java/text/SimpleDateFormat.html
+ */
+private data class ClockFormatters(
+    /** Formats the visible text on the clock, with AM/PM shown. */
+    val clockTextAmPmShown: SimpleDateFormat,
+
+    /** Formats the visible text on the clock, with AM/PM gone. */
+    val clockTextAmPmGone: SimpleDateFormat,
+
+    /** Formats a longer representation of the current date. */
+    val longerDate: DateFormat,
+
+    /** Formats a shorter representation of the current date. */
+    val shorterDate: DateFormat,
+)
+
+/** Holds texts to be used for the time on the UI. */
+data class FormattedClockTexts(val clockTextAmPmShown: String, val clockTextAmPmGone: String)
+
+/** Holds texts to be used for the date part on the UI. */
+data class FormattedDateTexts(val longerDate: String, val shorterDate: String)

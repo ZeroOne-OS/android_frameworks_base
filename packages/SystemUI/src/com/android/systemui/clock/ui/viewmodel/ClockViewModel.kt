@@ -16,24 +16,24 @@
 
 package com.android.systemui.clock.ui.viewmodel
 
-import android.icu.text.DateTimePatternGenerator
 import androidx.compose.runtime.getValue
 import com.android.systemui.clock.domain.interactor.ClockInteractor
+import com.android.systemui.clock.domain.interactor.FormattedClockTexts
+import com.android.systemui.clock.domain.interactor.FormattedDateTexts
+import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.lifecycle.HydratedActivatable
-import com.android.systemui.util.time.DateFormatUtil
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
-import java.text.DateFormat
-import java.text.SimpleDateFormat
-import java.util.Locale
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
 /** AM/PM styling for the clock UI */
 enum class AmPmStyle {
     Shown,
+    Small,
     Gone,
 }
 
@@ -42,105 +42,62 @@ enum class AmPmStyle {
 class ClockViewModel
 @AssistedInject
 constructor(
-    clockInteractor: ClockInteractor,
-    private val dateFormatUtil: DateFormatUtil,
+    private val clockInteractor: ClockInteractor,
+    @Background private val backgroundDispatcher: CoroutineDispatcher,
     @Assisted private val amPmStyle: AmPmStyle,
 ) : HydratedActivatable() {
-    // For content description, we use `DateTimePatternGenerator` to generate the best time format
-    // for all the locales. For clock time, since we want to utilize removing AM/PM marker for
-    // `AmPmStyle.Gone`, we will just use `SimpleDateFormat` instead.
-    private lateinit var dateTimePatternGenerator: DateTimePatternGenerator
+    /** The current value of the texts to be used for the time on the UI. */
+    val clockTexts: ClockTexts by
+        clockInteractor.formattedClockTexts
+            .map { formatted -> toClockTexts(formatted) }
+            .flowOn(backgroundDispatcher)
+            .hydratedStateOf(initialValue = toClockTexts(clockInteractor.formattedClockTexts.value))
 
-    private val contentDescriptionFormat: Flow<DateFormat> =
-        combine(clockInteractor.onTimeFormatChange, clockInteractor.showSeconds) { _, showSeconds ->
-            getSimpleDateFormat(getContentDescriptionFormatString(showSeconds))
-        }
-
-    private val _contentDescriptionText: Flow<String> =
-        combine(
-            contentDescriptionFormat,
-            clockInteractor.currentTime,
-            clockInteractor.usePeriodHourMinuteSeparator,
-        ) { contentDescriptionFormat, time, usePeriod ->
-            val raw = contentDescriptionFormat.format(time)
-            if (usePeriod) replaceTimeSeparatorsWithPeriod(raw) else raw
-        }
-
-    val contentDescriptionText: String by
-        _contentDescriptionText.hydratedStateOf(
-            initialValue = clockInteractor.currentTime.value.toString()
-        )
-
-    private val clockTextFormat: Flow<SimpleDateFormat> =
-        combine(
-            clockInteractor.onTimeFormatChange,
-            clockInteractor.showSeconds,
-            clockInteractor.usePeriodHourMinuteSeparator,
-        ) { _, showSeconds, usePeriod ->
-            getSimpleDateFormat(getClockTextFormatString(showSeconds, usePeriod))
-        }
-
-    private val _clockText: Flow<String> =
-        combine(clockTextFormat, clockInteractor.currentTime) { clockTextFormat, time ->
-            clockTextFormat.format(time)
-        }
-
-    val clockText: String by
-        _clockText.hydratedStateOf(initialValue = clockInteractor.currentTime.value.toString())
-
+    /** Whether the status bar clock should use bold text. */
     val useBoldClock: Boolean by
         clockInteractor.useBoldStatusBarClock.hydratedStateOf(initialValue = false)
 
-    val longerDateText: String by clockInteractor.longerDateText.hydratedStateOf(initialValue = "")
+    /** The current value of the texts to be used for the date on the UI. */
+    val dateTexts: DateTexts by
+        clockInteractor.formattedDateTexts
+            .map { formatted -> toDateTexts(formatted) }
+            .flowOn(backgroundDispatcher)
+            .hydratedStateOf(initialValue = toDateTexts(clockInteractor.formattedDateTexts.value))
 
-    val shorterDateText: String by clockInteractor.shorterDateText.hydratedStateOf(initialValue = "")
+    private fun toClockTexts(formatted: FormattedClockTexts): ClockTexts {
+        return when (amPmStyle) {
+            AmPmStyle.Shown -> ClockTexts(clockText = formatted.clockTextAmPmShown)
+            AmPmStyle.Small ->
+                ClockTexts(
+                    clockText = formatted.clockTextAmPmShown,
+                    smallSuffixLength = formatted.amPmSuffixLength(),
+                )
+            AmPmStyle.Gone -> ClockTexts(clockText = formatted.clockTextAmPmGone)
+        }
+    }
+
+    private fun FormattedClockTexts.amPmSuffixLength(): Int =
+        if (clockTextAmPmShown.startsWith(clockTextAmPmGone)) {
+            clockTextAmPmShown.length - clockTextAmPmGone.length
+        } else {
+            0
+        }
+
+    private fun toDateTexts(formatted: FormattedDateTexts): DateTexts {
+        return DateTexts(
+            longerDateText = formatted.longerDate,
+            shorterDateText = formatted.shorterDate,
+        )
+    }
 
     @AssistedFactory
     interface Factory {
         fun create(amPmStyle: AmPmStyle): ClockViewModel
     }
-
-    private fun getContentDescriptionFormatString(showSeconds: Boolean): String {
-        dateTimePatternGenerator = DateTimePatternGenerator.getInstance(Locale.getDefault())
-
-        var formatSkeleton = if (dateFormatUtil.is24HourFormat) "Hm" else "hm"
-        if (showSeconds) {
-            formatSkeleton += "s"
-        }
-
-        return dateTimePatternGenerator.getBestPattern(formatSkeleton)
-    }
-
-    private fun getClockTextFormatString(
-        showSeconds: Boolean,
-        usePeriodHourMinuteSeparator: Boolean,
-    ): String {
-        val hmSep = if (usePeriodHourMinuteSeparator) "." else ":"
-        var formatString =
-            if (dateFormatUtil.is24HourFormat) {
-                "H${hmSep}mm"
-            } else {
-                "h${hmSep}mm"
-            }
-
-        if (showSeconds) {
-            formatString += "${hmSep}ss"
-        }
-
-        if (amPmStyle == AmPmStyle.Shown && !dateFormatUtil.is24HourFormat) {
-            // Note that we always put the AM/PM marker at the end of the string, and this could be
-            // wrong for certain languages.
-            formatString += "\u202Fa"
-        }
-
-        return formatString
-    }
-
-    private fun getSimpleDateFormat(formatString: String): SimpleDateFormat {
-        return SimpleDateFormat(formatString, Locale.getDefault())
-    }
-
-    private fun replaceTimeSeparatorsWithPeriod(time: String): String {
-        return time.replace(':', '.').replace('\uFF1A', '.').replace('\u2236', '.')
-    }
 }
+
+/** Holds texts to be used for the time on the UI. */
+data class ClockTexts(val clockText: String, val smallSuffixLength: Int = 0)
+
+/** Holds texts to be used for the date part on the UI. */
+data class DateTexts(val longerDateText: String, val shorterDateText: String)

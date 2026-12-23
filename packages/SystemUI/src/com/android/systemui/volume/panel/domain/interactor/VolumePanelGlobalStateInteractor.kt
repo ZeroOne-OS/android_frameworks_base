@@ -19,18 +19,16 @@ package com.android.systemui.volume.panel.domain.interactor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
-import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.plugins.ActivityStarter
-import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.volume.panel.data.repository.VolumePanelGlobalStateRepository
 import com.android.systemui.volume.panel.shared.model.VolumePanelGlobalState
+import com.android.systemui.volume.panel.shared.model.VolumePanelGlobalStateChangedSource
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -42,19 +40,9 @@ class VolumePanelGlobalStateInteractor
 constructor(
     @param:Application private val coroutineScope: CoroutineScope,
     private val deviceEntryInteractor: DeviceEntryInteractor,
-    private val keyguardInteractor: KeyguardInteractor,
     private val repository: VolumePanelGlobalStateRepository,
     private val activityStarter: ActivityStarter,
 ) {
-
-    private val isDeviceEntered: StateFlow<Boolean> =
-        if (SceneContainerFlag.isEnabled) {
-            deviceEntryInteractor.isDeviceEntered
-        } else {
-            keyguardInteractor.isKeyguardShowing
-                .map { !it }
-                .stateIn(coroutineScope, SharingStarted.Eagerly, false)
-        }
 
     val globalState: StateFlow<VolumePanelGlobalState> =
         repository.globalState
@@ -67,20 +55,20 @@ constructor(
             .stateIn(coroutineScope, SharingStarted.Eagerly, VolumePanelGlobalState(false))
 
     init {
-        isDeviceEntered
+        deviceEntryInteractor.isDeviceEntered
             .onEach { isDeviceEntered ->
                 if (!isDeviceEntered) {
-                    setVisible(false)
+                    setVisible(false, VolumePanelGlobalStateChangedSource.DEVICE_LOCKED)
                 }
             }
             .launchIn(coroutineScope)
     }
 
-    fun setVisible(isVisible: Boolean) {
-        if (isVisible && !isDeviceEntered.value) {
+    fun setVisible(isVisible: Boolean, source: VolumePanelGlobalStateChangedSource) {
+        if (isVisible && !deviceEntryInteractor.isDeviceEntered.value) {
             return
         }
-        repository.updateVolumePanelState { it.copy(isVisible = isVisible) }
+        repository.updateVolumePanelState(source) { it.copy(isVisible = isVisible) }
     }
 
     private suspend fun awaitKeyguard() {

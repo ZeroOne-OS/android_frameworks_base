@@ -21,6 +21,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.UserHandle
 import com.android.internal.graphics.ColorUtils
+import com.android.systemui.common.shared.colors.BlurPanelColors.panelColor
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.SurfaceBlurSettings
 import lineageos.providers.LineageSettings
@@ -45,15 +46,17 @@ object ShadeColors {
         return if (blurSupported) {
             val base = if (withScrim) {
                 ColorUtils.compositeColors(
-                    shadePanelStandard(context),
+                    panelColor(context, true),
                     shadePanelScrimBehind(context),
                 )
             } else {
-                shadePanelStandard(context)
+                panelColor(context, true)
             }
             SurfaceBlurSettings.applyOpacity(base, opacityPct)
+        } else if (isBlackTheme(context)) {
+            Color.BLACK
         } else {
-            shadePanelFallback(context)
+            panelColor(context, false)
         }
     }
 
@@ -72,50 +75,6 @@ object ShadeColors {
             com.android.internal.R.color.shade_panel_scrim,
             context.theme,
         )
-    }
-
-    /**
-     * Background color of the rounded cornered rect behind Notifications in Single- or SplitShade.
-     */
-    @JvmStatic
-    fun classicShadeNotificationScrimBg(
-        context: Context,
-        blurSupported: Boolean,
-        composited: Boolean,
-    ): Int {
-        if (!blurSupported && isBlackTheme(context)) {
-            return Color.BLACK
-        }
-        val surfaceEffect0Color =
-            context.resources.getColor(
-                com.android.internal.R.color.customColorSurfaceEffect0,
-                context.theme,
-            )
-        if (!composited) {
-            // SplitShade (avoid adding the shade panel with scrim)
-            return surfaceEffect0Color
-        }
-        // SingleShade
-        val shadePanelWithScrim = shadePanel(context, blurSupported, withScrim = true)
-        return ColorUtils.compositeColors(surfaceEffect0Color, shadePanelWithScrim)
-    }
-
-    @JvmStatic
-    private fun shadePanelStandard(context: Context): Int {
-        val layerAbove =
-            context.resources.getColor(com.android.internal.R.color.shade_panel_fg, context.theme)
-        val layerBelow =
-            context.resources.getColor(com.android.internal.R.color.shade_panel_bg, context.theme)
-        return ColorUtils.compositeColors(layerAbove, layerBelow)
-    }
-
-    @JvmStatic
-    private fun shadePanelFallback(context: Context): Int {
-        return if (isBlackTheme(context)) {
-            Color.BLACK
-        } else {
-            context.getColor(R.color.shade_panel_fallback)
-        }
     }
 
     /** Whether the pitch black theme is in effect, which only applies in night mode. */

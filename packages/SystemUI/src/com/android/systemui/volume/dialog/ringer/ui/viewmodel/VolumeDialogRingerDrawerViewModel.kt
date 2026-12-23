@@ -82,10 +82,12 @@ constructor(
     private val expandedAudioTileDetailsFeatureInteractor: ExpandedAudioTileDetailsFeatureInteractor,
 ) {
 
+    private val isVolumeAndPowerBlurEnabled = isVolumeAndPowerBlurEnabled()
+
     val isVolumeDialogVertical = expandedAudioTileDetailsFeatureInteractor.isVolumeDialogVertical()
 
     // Show blur if the flag is enabled and the volume dialog is vertical
-    val showBlur = isVolumeAndPowerBlurEnabled() && isVolumeDialogVertical
+    val showBlur = isVolumeAndPowerBlurEnabled && isVolumeDialogVertical
 
     private val drawerState = MutableStateFlow<RingerDrawerState>(RingerDrawerState.Initial)
     private val orientation: StateFlow<Int> =
@@ -130,7 +132,9 @@ constructor(
                 when (viewModelState) {
                     is RingerViewModelState.Available ->
                         volumeDialogLogger.onRingerDrawerAvailable(
-                            viewModelState.uiModel.availableButtons.map { it.ringerMode }
+                            viewModelState.uiModel.availableButtons.map { it.ringerMode },
+                            viewModelState.uiModel.drawerState,
+                            viewModelState.uiModel.selectedButton.ringerMode,
                         )
                     is RingerViewModelState.Unavailable ->
                         volumeDialogLogger.onRingerDrawerUnavailable()

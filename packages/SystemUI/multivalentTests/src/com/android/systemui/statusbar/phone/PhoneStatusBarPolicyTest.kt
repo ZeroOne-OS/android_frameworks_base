@@ -22,6 +22,8 @@ import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
 import android.app.admin.DevicePolicyResourcesManager
 import android.content.SharedPreferences
+import android.content.packageManager
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.UserManager
 import android.provider.Settings
@@ -158,6 +160,8 @@ class PhoneStatusBarPolicyTest : SysuiTestCase() {
         )
         whenever(devicePolicyManager.resources).thenReturn(devicePolicyManagerResources)
         whenever(devicePolicyManagerResources.getString(anyString(), any())).thenReturn("")
+        whenever(kosmos.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_CALLING))
+            .thenReturn(true)
         statusBarPolicy = createStatusBarPolicy()
     }
 
@@ -369,6 +373,7 @@ class PhoneStatusBarPolicyTest : SysuiTestCase() {
     private fun createStatusBarPolicy(): PhoneStatusBarPolicy {
         return PhoneStatusBarPolicy(
             context,
+            kosmos.packageManager,
             iconController,
             commandQueue,
             broadcastDispatcher,

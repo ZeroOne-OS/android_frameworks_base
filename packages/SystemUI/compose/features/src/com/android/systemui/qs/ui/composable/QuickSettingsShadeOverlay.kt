@@ -17,6 +17,7 @@
 package com.android.systemui.qs.ui.composable
 
 import android.provider.Settings
+import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
@@ -48,23 +50,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
-import com.android.compose.animation.Expandable
-import com.android.systemui.common.ui.compose.Icon as SysUiIcon
-import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
-import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneCcStyleSpec
-import com.android.systemui.shade.ui.viewmodel.ShadeHeaderViewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -85,13 +77,22 @@ import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.compose.animation.Expandable
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.UserAction
@@ -101,9 +102,15 @@ import com.android.compose.gesture.gesturesDisabled
 import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.compose.modifiers.thenIf
+import com.android.compose.theme.LocalAndroidColorScheme
+import com.android.internal.jank.Cuj
+import com.android.internal.jank.InteractionJankMonitor
+import com.android.systemui.Flags
+import com.android.systemui.blur.ui.composable.blur
 import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
 import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
 import com.android.systemui.brightness.ui.compose.ContainerColors
+import com.android.systemui.common.ui.compose.Icon as SysUiIcon
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
@@ -111,11 +118,13 @@ import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
-import com.android.systemui.notifications.ui.composable.SnoozableHeadsUpNotificationPlaceholder
+import com.android.systemui.notifications.ui.composable.SnoozableHeadsUpPlaceholder
 import com.android.systemui.plugins.qs.TileDetailsViewModel
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.flags.QsDetailedView
+import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsDataUsageViewModel
+import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.LocalDeferQsTileContent
 import com.android.systemui.qs.panels.ui.compose.QsShadeComponentsColumn
@@ -124,8 +133,8 @@ import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterLayout
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneCcStyleSpec
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
-import com.android.systemui.qs.panels.ui.model.QsShadeComponent
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
 import com.android.systemui.qs.tiles.dialog.AudioDetailsViewModel
@@ -136,8 +145,8 @@ import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayActionsView
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayContentViewModel
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.model.Overlays
-import com.android.systemui.scene.ui.composable.LocalSceneContainerPreloadedResources
 import com.android.systemui.scene.ui.composable.Overlay
+import com.android.systemui.scene.ui.composable.ShadeDimens
 import com.android.systemui.shade.ui.composable.ChipHighlightModel
 import com.android.systemui.shade.ui.composable.DualShadePageIndicator
 import com.android.systemui.shade.ui.composable.OverlayShade
@@ -150,6 +159,7 @@ import com.android.systemui.shade.ui.composable.dualShadeControlGesture
 import com.android.systemui.shade.ui.composable.dualShadePart
 import com.android.systemui.shade.ui.composable.rememberDualShadeScrollState
 import com.android.systemui.shade.ui.composable.shadePanelSwipe
+import com.android.systemui.shade.ui.viewmodel.ShadeHeaderViewModel
 import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimBounds
 import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimShape
 import com.android.systemui.statusbar.notification.stack.ui.view.NotificationScrollView
@@ -220,7 +230,7 @@ constructor(
         LaunchedEffectWithLifecycle(isOverlayVisible) {
             if (!isOverlayVisible) {
                 quickSettingsContainerViewModel.brightnessSliderViewModel.setIsDragging(false)
-                if (quickSettingsContainerViewModel.editModeViewModel.isEditing.value) {
+                if (quickSettingsContainerViewModel.editModeViewModel.isEditing) {
                     quickSettingsContainerViewModel.editModeViewModel.stopEditing()
                 }
             }
@@ -243,27 +253,30 @@ constructor(
             }
         }
 
-        LaunchedEffectWithLifecycle(key1 = Unit) { contentViewModel.detectShadeModeChanges() }
+        DisposableEffectWithLifecycle(contentViewModel.isDualShade) {
+            // If Dual Shade got disabled while this overlay was shown, the overlay should be
+            // replaced. This can happen when the device is folded.
+            contentViewModel.replaceOverlayIfStale()
+
+            onDispose {}
+        }
 
         val zeroOnePreset = rememberZeroOneQsPreset()
         val tileDetailsOverlay =
             activeTileDetailsWhileVisible(quickSettingsContainerViewModel.detailsViewModel)
-        val isEditingOverlay by
-            quickSettingsContainerViewModel.editModeViewModel.isEditing
-                .collectAsStateWithLifecycle()
+        val isEditingOverlay = quickSettingsContainerViewModel.editModeViewModel.isEditing
         val isDualShadeMode = contentViewModel.shadeModeInteractor.isDualShade
-        val isFullWidthShade = LocalSceneContainerPreloadedResources.current.isFullWidthShade
+        val isFullWidthShade = ShadeDimens.IsFullWidth
         val useFullBleedBackdrop =
             tileDetailsOverlay == null &&
                 (zeroOnePreset != ZeroOneQsPreset.DEFAULT ||
                     (isDualShadeMode && isFullWidthShade))
 
-        val blurRadiusDp = with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }
         Box(
             modifier =
                 modifier
                     .graphicsLayer { alpha = contentAlphaFromBrightnessMirror }
-                    .thenIf(animatedBlurRadiusPx > 0.5f) { Modifier.blur(blurRadiusDp) }
+                    .blur("QS-Overlay") { animatedBlurRadiusPx }
                     .thenIf(showBrightnessMirror) { Modifier.gesturesDisabled() }
         ) {
             OverlayShade(
@@ -272,6 +285,7 @@ constructor(
                 alignmentOnWideScreens = Alignment.End,
                 statusBarHeightPx = contentViewModel.statusBarHeightPx,
                 enableTransparency = contentViewModel.isTransparencyEnabled,
+                addShadow = contentViewModel.addShadow && !useFullBleedBackdrop,
                 onScrimClicked = contentViewModel::onScrimClicked,
                 panelTopSpacing = 8.dp,
                 panelBackgroundColor = if (useFullBleedBackdrop) Color.Transparent else null,
@@ -298,7 +312,7 @@ constructor(
                                 activePage = 1,
                                 onTogglePage =
                                     quickSettingsContainerViewModel
-                                        .shadeHeaderViewModel::onNotificationIconChipClicked,
+                                        .shadeHeaderViewModel::onNotificationsChipClicked,
                                 glassStyle = zeroOnePreset == ZeroOneQsPreset.ZEROONE_GLASS,
                                 modifier = Modifier.shadePanelSwipe(enabled = true),
                             )
@@ -329,7 +343,7 @@ constructor(
                     scrollState = scrollState,
                 )
             }
-            SnoozableHeadsUpNotificationPlaceholder(
+            SnoozableHeadsUpPlaceholder(
                 tag = "QSShadeOverlay",
                 stackScrollView = notificationStackScrollView.get(),
                 viewModel = hunPlaceholderViewModel,
@@ -379,7 +393,7 @@ private fun ContentScope.QuickSettingsContainer(
     scrollState: ScrollState,
     modifier: Modifier = Modifier,
 ) {
-    val isEditing by containerViewModel.editModeViewModel.isEditing.collectAsStateWithLifecycle()
+    val isEditing = containerViewModel.editModeViewModel.isEditing
     val tileDetails = activeTileDetailsWhileVisible(containerViewModel.detailsViewModel)
 
     val accessibilityTitle =
@@ -400,6 +414,21 @@ private fun ContentScope.QuickSettingsContainer(
         focusRequester.requestFocus()
     }
 
+    LaunchedEffectWithLifecycle(Unit) { contentViewModel.detectIsShadeTouchable() }
+
+    val fadeInDelay =
+        LocalResources.current.getInteger(
+            R.integer.quick_settings_shade_overlay_content_transition_fade_in_delay
+        )
+    val fadeInDuration =
+        LocalResources.current.getInteger(
+            R.integer.quick_settings_shade_overlay_content_transition_fade_in_duration
+        )
+    val fadeOutDuration =
+        LocalResources.current.getInteger(
+            R.integer.quick_settings_shade_overlay_content_transition_fade_out_duration
+        )
+
     AnimatedContent(
         modifier =
             Modifier.focusRequester(focusRequester)
@@ -413,7 +442,10 @@ private fun ContentScope.QuickSettingsContainer(
                 tileDetails != null -> ShadeBodyState.TileDetails
                 else -> ShadeBodyState.Default
             },
-        transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
+        transitionSpec = {
+            fadeIn(tween(fadeInDuration, delayMillis = fadeInDelay)) togetherWith
+                fadeOut(tween(fadeOutDuration))
+        },
     ) { state ->
         when (state) {
             ShadeBodyState.Editing -> {
@@ -445,6 +477,7 @@ private fun ContentScope.QuickSettingsContainer(
             ShadeBodyState.Default -> {
                 QuickSettingsLayout(
                     qsContainerViewModel = containerViewModel,
+                    contentViewModel = contentViewModel,
                     toolbarViewModelFactory = contentViewModel.toolbarViewModelFactory,
                     buildNumberViewModelFactory = contentViewModel.buildNumberViewModelFactory,
                     dataUsageViewModel = contentViewModel.dataUsageViewModel,
@@ -464,6 +497,7 @@ private fun ContentScope.QuickSettingsContainer(
 @Composable
 private fun ContentScope.QuickSettingsLayout(
     qsContainerViewModel: QuickSettingsContainerViewModel,
+    contentViewModel: QuickSettingsShadeOverlayContentViewModel,
     toolbarViewModelFactory: ToolbarViewModel.Factory,
     buildNumberViewModelFactory: BuildNumberViewModel.Factory,
     dataUsageViewModel: FooterActionsDataUsageViewModel,
@@ -478,7 +512,7 @@ private fun ContentScope.QuickSettingsLayout(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding),
     ) {
-        if (LocalSceneContainerPreloadedResources.current.isFullWidthShade) {
+        if (ShadeDimens.IsFullWidth) {
             QuickSettingsOverlayPrivacyChip(
                 qsContainerViewModel.shadeHeaderViewModel,
                 modifier = Modifier.dualShadePart(rank = 0f, key = "privacy"),
@@ -512,7 +546,7 @@ private fun ContentScope.QuickSettingsLayout(
             VerticalSeparator(10.dp)
         } else if (
             isDualShade &&
-                LocalSceneContainerPreloadedResources.current.isFullWidthShade &&
+                ShadeDimens.IsFullWidth &&
                 toolbarViewModel.securityInfoShowCollapsed
         ) {
             ZeroOneM3DualShadeUtilityHeader(
@@ -530,7 +564,8 @@ private fun ContentScope.QuickSettingsLayout(
         } else {
             Toolbar(
                 modifier =
-                    Modifier.fillMaxWidth()
+                    Modifier.element(QuickSettingsShade.Elements.Toolbar)
+                        .fillMaxWidth()
                         .requiredHeight(QuickSettingsShade.Dimensions.ToolbarHeight)
                         .sysuiResTag("quick_settings_toolbar")
                         .shadePanelSwipe(enabled = isDualShade),
@@ -540,7 +575,7 @@ private fun ContentScope.QuickSettingsLayout(
 
             VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
 
-            if (LocalSceneContainerPreloadedResources.current.isFullWidthShade) {
+            if (ShadeDimens.IsFullWidth) {
                 QuickSettingsOverlayHeader(
                     viewModel = qsContainerViewModel.shadeHeaderViewModel,
                     modifier =
@@ -571,8 +606,12 @@ private fun ContentScope.QuickSettingsLayout(
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
+            val shadeComponentsViewModel =
+                rememberViewModel("QuickSettingsLayout") {
+                    qsContainerViewModel.shadeComponentsViewModelFactory.create(isDualShade = true)
+                }
             val shadeComponents =
-                qsContainerViewModel.shadeComponents.filter { component ->
+                shadeComponentsViewModel.qsShadeComponents.elements.filter { component ->
                     when (component) {
                         QsShadeComponent.BRIGHTNESS ->
                             qsContainerViewModel.isBrightnessSliderVisible
@@ -592,20 +631,29 @@ private fun ContentScope.QuickSettingsLayout(
                                     enabled = { layoutState.transitionState is TransitionState.Idle }
                                 )
                         ) {
-                            BrightnessSliderContainer(
-                                viewModel = qsContainerViewModel.brightnessSliderViewModel,
-                                containerColors =
-                                    ContainerColors(
-                                        idleColor = Color.Transparent,
-                                        mirrorColor =
-                                            OverlayShade.Colors.panelBackground(
-                                                isTransparencyEnabled
-                                            ),
-                                    ),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth(),
-                                dimensions =
-                                    QuickSettingsShade.Dimensions.brightnessSliderDimensions,
-                            )
+                            ) {
+                                BrightnessSliderContainer(
+                                    viewModel = qsContainerViewModel.brightnessSliderViewModel,
+                                    containerColors =
+                                        ContainerColors(
+                                            idleColor = Color.Transparent,
+                                            mirrorColor =
+                                                OverlayShade.Colors.panelBackground(
+                                                    isTransparencyEnabled
+                                                ),
+                                        ),
+                                    modifier = Modifier.weight(1f),
+                                    dimensions =
+                                        QuickSettingsShade.Dimensions.brightnessSliderDimensions,
+                                )
+                                if (contentViewModel.isNightLightButtonVisible) {
+                                    Spacer(Modifier.width(8.dp))
+                                    NightLightButton(viewModel = contentViewModel)
+                                }
+                            }
                         }
                     }
                 },
@@ -639,7 +687,7 @@ private fun ContentScope.QuickSettingsLayout(
                         TileGrid(
                             viewModel = qsContainerViewModel.tileGridViewModel,
                             modifier = Modifier.fillMaxWidth(),
-                            enableRevealEffect = TileRevealFlag.isEnabled,
+                            enableRevealEffect = TileRevealFlag.isEnabledInDualShade,
                         )
                     }
                 },
@@ -844,7 +892,7 @@ private fun ZeroOneOemShadeHeader(
     modifier: Modifier = Modifier,
 ) {
     val spec = rememberZeroOneCcStyleSpec(preset)
-    val dateText = headerViewModel.shorterDateText.ifBlank { headerViewModel.longerDateText }
+    val dateText = headerViewModel.clockViewModel.dateTexts.shorterDateText.ifBlank { headerViewModel.clockViewModel.dateTexts.longerDateText }
     val showEditInHeader = preset != ZeroOneQsPreset.HYPER_OS
     val chipBg = spec.footerPillBg
     val chipFg = spec.footerIconTint
@@ -958,8 +1006,31 @@ private fun ZeroOneOemHeaderActionButton(
 }
 
 @Composable
-private fun VerticalSeparator(height: Dp) {
-    Spacer(Modifier.height(height = height))
+private fun NightLightButton(
+    viewModel: QuickSettingsShadeOverlayContentViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val isNightLightActivated = viewModel.isNightLightActivated
+    IconToggleButton(
+        checked = isNightLightActivated,
+        onCheckedChange = { viewModel.toggleNightLight() },
+        modifier =
+            modifier.size(QuickSettingsShade.Dimensions.brightnessSliderDimensions.trackHeight),
+        colors =
+            IconButtonDefaults.iconToggleButtonColors(
+                containerColor = LocalAndroidColorScheme.current.surfaceEffect1,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                checkedContainerColor = MaterialTheme.colorScheme.primary,
+                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.vd_night_light),
+            contentDescription = stringResource(id = R.string.quick_settings_night_display_label),
+            modifier =
+                Modifier.size(QuickSettingsShade.Dimensions.brightnessSliderDimensions.iconSize),
+        )
+    }
 }
 
 object QuickSettingsShade {
@@ -967,6 +1038,7 @@ object QuickSettingsShade {
         val StatusBar = ElementKey("QuickSettingsShadeOverlayStatusBar")
         val Panel = ElementKey("QuickSettingsShadeOverlayPanel")
         val Header = ElementKey("QuickSettingsShadeOverlayHeader")
+        val Toolbar = ElementKey("QuickSettingsShadeOverlayToolbar")
     }
 
     object Dimensions {
@@ -988,7 +1060,12 @@ object QuickSettingsShade {
         val HorizontalPadding: Dp
             @Composable
             @ReadOnlyComposable
-            get() = dimensionResource(id = R.dimen.overlay_qs_layout_horizontal_padding)
+            get() =
+                if (Flags.unifiedShadeDimensions()) {
+                    ShadeDimens.QuickSettings.contentPaddingHorizontal
+                } else {
+                    dimensionResource(id = R.dimen.overlay_qs_layout_horizontal_padding)
+                }
 
         val VerticalPadding: Dp
             @Composable
@@ -1011,6 +1088,11 @@ object QuickSettingsShade {
             @Composable
             @ReadOnlyComposable
             get() = dimensionResource(id = R.dimen.toolbar_bottom_padding)
+
+        val VolumeSliderExtraPadding: Dp
+            @Composable
+            @ReadOnlyComposable
+            get() = dimensionResource(id = R.dimen.overlay_qs_layout_volume_extra_padding)
 
         val ToolbarHeight: Dp
             @Composable
@@ -1086,6 +1168,7 @@ object QuickSettingsShade {
      * right.
      */
     @Composable
+    @ReadOnlyComposable
     fun Modifier.systemGestureExclusionInShade(enabled: () -> Boolean): Modifier {
         val density = LocalDensity.current
         val padding = Dimensions.HorizontalPadding
@@ -1101,6 +1184,90 @@ object QuickSettingsShade {
                         ),
                 )
             }
+        }
+    }
+}
+
+/** Monitors the transition animation for jank using [InteractionJankMonitor]. */
+private class TransitionJankMonitor : RememberObserver {
+    private val jankMonitor = InteractionJankMonitor.getInstance()
+
+    /** The CUJ type of the currently running transition being tracked, or null if none. */
+    @Cuj.CujType private var activeCuj: Int? = null
+
+    override fun onRemembered() {}
+
+    override fun onAbandoned() {
+        maybeCancelCurrentMonitor()
+    }
+
+    override fun onForgotten() {
+        maybeCancelCurrentMonitor()
+    }
+
+    /**
+     * Tracks the transition animation states to manage the lifecycle of the jank monitor.
+     *
+     * It dynamically starts, ends, or cancels jank monitoring based on the animation's running
+     * status and changes in target state (which may map to different CUJs).
+     *
+     * @param view The Android [View] required to initialize the jank monitor.
+     * @param currentState The starting state of the current animation step.
+     * @param targetState The target state of the animation transition.
+     * @param isRunning True if the transition is currently animating.
+     */
+    fun track(
+        view: View,
+        currentState: ShadeBodyState,
+        targetState: ShadeBodyState,
+        isRunning: Boolean,
+    ) {
+        val cuj = calculateCujIfAny(currentState, targetState)
+
+        if (isRunning) {
+            // If the target state changes with a running transition, cancel the active jank
+            // monitor session to start tracking the new target state transition instead.
+            if (cuj != activeCuj) {
+                maybeCancelCurrentMonitor()
+            }
+
+            if (cuj != null && activeCuj == null) {
+                activeCuj = cuj
+                jankMonitor.begin(view, cuj)
+            }
+        } else if (activeCuj != null) {
+            jankMonitor.end(activeCuj!!)
+            activeCuj = null
+        }
+    }
+
+    /**
+     * Cancels the active jank monitor session if one is currently being observed, and resets the
+     * tracked active CUJ state.
+     */
+    private fun maybeCancelCurrentMonitor() {
+        activeCuj?.let { cuj ->
+            jankMonitor.cancel(cuj)
+            activeCuj = null
+        }
+    }
+
+    @Cuj.CujType
+    private fun calculateCujIfAny(from: ShadeBodyState, to: ShadeBodyState): Int? {
+        return when {
+            from == ShadeBodyState.Default && to == ShadeBodyState.Editing -> {
+                Cuj.CUJ_QS_SHADE_OVERLAY_FROM_DEFAULT_TO_EDIT
+            }
+            from == ShadeBodyState.Editing && to == ShadeBodyState.Default -> {
+                Cuj.CUJ_QS_SHADE_OVERLAY_FROM_EDIT_TO_DEFAULT
+            }
+            from == ShadeBodyState.Default && to == ShadeBodyState.TileDetails -> {
+                Cuj.CUJ_QS_SHADE_OVERLAY_FROM_DEFAULT_TO_TILE_DETAILS
+            }
+            from == ShadeBodyState.TileDetails && to == ShadeBodyState.Default -> {
+                Cuj.CUJ_QS_SHADE_OVERLAY_FROM_TILE_DETAILS_TO_DEFAULT
+            }
+            else -> null
         }
     }
 }

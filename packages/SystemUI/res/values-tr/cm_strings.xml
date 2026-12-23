@@ -68,7 +68,6 @@
     <string name="status_bar_firewall">Güvenlik Duvarı</string>
     <string name="battery_notification_channel_tv">Pil uyarısı</string>
     <string name="screenshot_delete_label">Sil</string>
-    <string name="screenshot_delete_description">Ekran görüntüsünü sil</string>
     <string name="screenrecord_lowquality_label">Daha düşük kalite</string>
     <string name="screenrecord_lowquality_summary">Daha küçük dosya boyutu için</string>
     <string name="screenrecord_longer_timeout_switch_label">Daha büyük dosya boyutu sınırı</string>

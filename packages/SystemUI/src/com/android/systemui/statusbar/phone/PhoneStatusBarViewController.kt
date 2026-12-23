@@ -30,7 +30,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import androidx.annotation.VisibleForTesting
 import com.android.systemui.Gefingerpoken
-import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayAware
+import com.android.systemui.display.dagger.DisplayAware
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -64,6 +64,7 @@ import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Provider
 import kotlin.math.abs
+import kotlinx.coroutines.DisposableHandle
 import lineageos.providers.LineageSettings
 
 private const val TAG = "PhoneStatusBarViewController"
@@ -99,7 +100,9 @@ private constructor(
     private lateinit var clockCenter: Clock
     private lateinit var clockRight: Clock
     private lateinit var startSideContainer: View
+    private var startSideHoverListenerDisposableHandle: DisposableHandle? = null
     private lateinit var endSideContainer: View
+    private var endSideHoverListenerDisposableHandle: DisposableHandle? = null
 
     private val powerManager: PowerManager? =
         view.context.getSystemService(PowerManager::class.java)
@@ -261,9 +264,11 @@ private constructor(
 
     private fun addCursorSupportToIconContainers() {
         endSideContainer = mView.requireViewById(R.id.system_icons)
-        endSideContainer.setOnHoverListener(
+        endSideHoverListenerDisposableHandle?.dispose()
+        val hoverListener =
             statusOverlayHoverListenerFactory.createDarkAwareListener(endSideContainer)
-        )
+        endSideHoverListenerDisposableHandle = hoverListener?.start()
+        endSideContainer.setOnHoverListener(hoverListener)
 
         if (statusBarTapToExpandShadeEnabled()) {
             endSideContainer.setOnTouchListener(
@@ -289,12 +294,14 @@ private constructor(
     private fun updateStartSideContainerHoverListener() {
         val iconContainerHeightPx =
             context.resources.getDimensionPixelSize(R.dimen.status_bar_icon_container_height)
-        startSideContainer.setOnHoverListener(
+        startSideHoverListenerDisposableHandle?.dispose()
+        val hoverListener =
             statusOverlayHoverListenerFactory.createDarkAwareListener(
                 startSideContainer,
                 customHeightPx = iconContainerHeightPx,
             )
-        )
+        startSideHoverListenerDisposableHandle = hoverListener?.start()
+        startSideContainer.setOnHoverListener(hoverListener)
     }
 
     private fun statusBarTapToExpandShadeEnabled(): Boolean {
@@ -316,6 +323,10 @@ private constructor(
         endSideContainer.setOnHoverListener(null)
         progressProvider?.setReadyToHandleTransition(false)
         configurationController.removeCallback(configurationListener)
+        startSideHoverListenerDisposableHandle?.dispose()
+        startSideHoverListenerDisposableHandle = null
+        endSideHoverListenerDisposableHandle?.dispose()
+        endSideHoverListenerDisposableHandle = null
         if (doubleTapObserverRegistered) {
             context.contentResolver.unregisterContentObserver(doubleTapToSleepObserver)
             doubleTapObserverRegistered = false

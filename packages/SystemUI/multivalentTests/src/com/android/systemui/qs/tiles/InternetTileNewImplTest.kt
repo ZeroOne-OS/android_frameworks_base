@@ -141,6 +141,7 @@ class InternetTileNewImplTest : SysuiTestCase() {
             )
 
         underTest.initialize()
+        underTest.setTileSpec(InternetTileNewImpl.TILE_SPEC)
 
         underTest.setListening(Object(), true)
 

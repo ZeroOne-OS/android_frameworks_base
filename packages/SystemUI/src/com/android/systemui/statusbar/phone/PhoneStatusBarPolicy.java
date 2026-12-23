@@ -38,7 +38,6 @@ import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
-import android.net.NetworkPolicyManager;
 import android.nfc.NfcAdapter;
 import android.os.Handler;
 import android.os.Looper;
@@ -176,14 +175,15 @@ public class PhoneStatusBarPolicy
     private final RingerModeTracker mRingerModeTracker;
     private final PrivacyLogger mPrivacyLogger;
     private final ZenModeInteractor mZenModeInteractor;
+    private final PackageManager mPackageManager;
     private final ConnectivityManager mConnectivityManager;
     private final TunerService mTunerService;
-    private final NetworkPolicyManager mNetworkPolicyManager;
 
     private boolean mZenVisible;
     private boolean mVibrateVisible;
     private boolean mMuteVisible;
     private boolean mCurrentUserSetup;
+    private boolean mHasCallingFeature;
 
     private boolean mProfileIconVisible = false;
     private boolean mFirewallVisible = false;
@@ -198,7 +198,8 @@ public class PhoneStatusBarPolicy
     private boolean mShowBluetoothBatteryLevel = true;
 
     @Inject
-    public PhoneStatusBarPolicy(Context context, StatusBarIconController iconController,
+    public PhoneStatusBarPolicy(Context context, PackageManager packageManager,
+            StatusBarIconController iconController,
             CommandQueue commandQueue, BroadcastDispatcher broadcastDispatcher,
             @Main Executor mainExecutor, @UiBackground Executor uiBgExecutor, @Main Looper looper,
             @Main Resources resources,
@@ -251,10 +252,10 @@ public class PhoneStatusBarPolicy
         mRingerModeTracker = ringerModeTracker;
         mPrivacyLogger = privacyLogger;
         mZenModeInteractor = zenModeInteractor;
+        mPackageManager = packageManager;
         mJavaAdapter = javaAdapter;
         mTunerService = tunerService;
         mConnectivityManager = context.getSystemService(ConnectivityManager.class);
-        mNetworkPolicyManager = context.getSystemService(NetworkPolicyManager.class);
 
         mSlotConnectedDisplay = resources.getString(
                 com.android.internal.R.string.status_bar_connected_display);
@@ -308,6 +309,9 @@ public class PhoneStatusBarPolicy
         mUserTracker.addCallback(mUserSwitchListener, mMainExecutor);
 
         // TTY status
+        mHasCallingFeature =
+            mPackageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_CALLING);
+
         updateTTY();
 
         // bluetooth status
@@ -558,7 +562,7 @@ public class PhoneStatusBarPolicy
     }
 
     private final void updateTTY() {
-        if (mTelecomManager == null) {
+        if (mTelecomManager == null || !mHasCallingFeature) {
             updateTTY(TelecomManager.TTY_MODE_OFF);
         } else {
             updateTTY(mTelecomManager.getCurrentTtyMode());
@@ -622,68 +626,6 @@ public class PhoneStatusBarPolicy
         });
     }
 
-    private boolean canShowFirewallIcon(int uid) {
-        PackageManager pm = mContext.getPackageManager();
-
-        boolean requestsInternet = false;
-        String[] packages = pm.getPackagesForUid(uid);
-        if (packages != null) {
-            for (String pkg : packages) {
-                try {
-                    PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS);
-                    if (pi != null && pi.requestedPermissions != null) {
-                        for (String permission : pi.requestedPermissions) {
-                            if (Manifest.permission.INTERNET.equals(permission)) {
-                                requestsInternet = true;
-                                break;
-                            }
-                        }
-                    }
-                } catch (PackageManager.NameNotFoundException e) {
-                    // Ignore
-                }
-                if (requestsInternet) {
-                    break;
-                }
-            }
-        }
-        if (!requestsInternet) {
-            return false;
-        }
-
-        List<ResolveInfo> homeActivities = pm.queryIntentActivitiesAsUser(
-                new Intent(Intent.ACTION_MAIN)
-                        .addCategory(Intent.CATEGORY_HOME)
-                        .addCategory(Intent.CATEGORY_DEFAULT),
-                PackageManager.ResolveInfoFlags.of(0),
-                UserHandle.getUserId(uid));
-        for (ResolveInfo homeActivity : homeActivities) {
-            if (uid == homeActivity.activityInfo.applicationInfo.uid) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private void showFirewallIcon(boolean show_icon) {
-        if (mFirewallVisible != show_icon) {
-            mIconController.setIconVisibility(mSlotFirewall, show_icon);
-            mFirewallVisible = show_icon;
-        }
-    }
-
-    private void updateFirewallIcon(int uid, boolean blocked) {
-        boolean show_icon = blocked && canShowFirewallIcon(uid);
-        if (DEBUG)  {
-            Log.d(TAG, "firewall updateFirewallIcon uid=" + uid + " blocked=" + blocked
-                    + " show=" + show_icon);
-        }
-        // Keep the icon off the lock screen, as before the upstream refactor.
-        mMainExecutor.execute(() -> showFirewallIcon(show_icon
-                && (!mKeyguardStateController.isShowing()
-                        || mKeyguardStateController.isOccluded())));
-    }
-
     private void registerBlockedStatusChangedCallbackForLastResumedActivityUid() {
         mUiBgExecutor.execute(() -> {
             try {
@@ -694,15 +636,6 @@ public class PhoneStatusBarPolicy
                         mConnectivityManager.unregisterNetworkCallback(mNetworkCallback);
                     } catch (IllegalArgumentException e) {
                         // Ignore
-                    }
-                    if (uid != Process.INVALID_UID
-                            && mConnectivityManager.getActiveNetwork() == null) {
-                        // Use Firewall rules using Denylist (if offline)
-                        updateFirewallIcon(uid,
-                                mNetworkPolicyManager.isUidNetworkingBlocked(uid, true));
-                    } else {
-                        // erase previous app icon and only update it if new app blocked (if online)
-                        mMainExecutor.execute(() -> showFirewallIcon(false));
                     }
                     mConnectivityManager.registerDefaultNetworkCallbackForUid(uid, mNetworkCallback,
                             mHandler);
@@ -715,15 +648,6 @@ public class PhoneStatusBarPolicy
 
     private final ConnectivityManager.NetworkCallback mNetworkCallback =
             new ConnectivityManager.NetworkCallback() {
-                @Override
-                public void onLost(@NonNull Network network) {
-                    mUiBgExecutor.execute(() -> {
-                        int uid = mLastResumedActivityUid;
-                        if (uid == Process.INVALID_UID) return;
-                        updateFirewallIcon(uid,
-                                mNetworkPolicyManager.isUidNetworkingBlocked(uid, true));
-                    });
-                }
 
                 @Override
                 public void onBlockedStatusChanged(@NonNull Network network, int blocked) {
@@ -734,8 +658,72 @@ public class PhoneStatusBarPolicy
                                 final int uid = ActivityTaskManager.getService()
                                         .getLastResumedActivityUid();
                                 if (uid != Process.INVALID_UID) {
-                                    updateFirewallIcon(uid,
-                                            blocked != ConnectivityManager.BLOCKED_REASON_NONE);
+                                    boolean requestsInternet = false;
+                                    PackageManager pm = mContext.getPackageManager();
+                                    String[] packages = pm.getPackagesForUid(uid);
+                                    if (packages != null) {
+                                        for (String pkg : packages) {
+                                            try {
+                                                PackageInfo pi = pm.getPackageInfo(
+                                                        pkg, PackageManager.GET_PERMISSIONS);
+                                                if (pi != null
+                                                        && pi.requestedPermissions != null) {
+                                                    for (String permission :
+                                                            pi.requestedPermissions) {
+                                                        if (Manifest.permission.INTERNET
+                                                                .equals(permission)) {
+                                                            requestsInternet = true;
+                                                            break;
+                                                        }
+                                                    }
+                                                }
+                                            } catch (PackageManager.NameNotFoundException e) {
+                                                // Ignore
+                                            }
+                                            if (requestsInternet) {
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    final boolean finalRequestsInternet = requestsInternet;
+                                    mMainExecutor.execute(() -> {
+                                        boolean isLauncher = false;
+                                        List<ResolveInfo> homeActivities = mContext
+                                                .getPackageManager().queryIntentActivitiesAsUser(
+                                                        new Intent(Intent.ACTION_MAIN)
+                                                                .addCategory(Intent.CATEGORY_HOME)
+                                                                .addCategory(
+                                                                        Intent.CATEGORY_DEFAULT),
+                                                        PackageManager.ResolveInfoFlags.of(0),
+                                                        UserHandle.getUserId(uid));
+                                        for (ResolveInfo homeActivity : homeActivities) {
+                                            int homeUid =
+                                                    homeActivity.activityInfo.applicationInfo.uid;
+                                            if (uid == homeUid) {
+                                                isLauncher = true;
+                                                break;
+                                            }
+                                        }
+                                        final boolean finalIsLauncher = isLauncher;
+                                        final boolean showIcon;
+                                        if (!finalIsLauncher
+                                                && finalRequestsInternet
+                                                && blocked
+                                                != ConnectivityManager.BLOCKED_REASON_NONE
+                                                && (!mKeyguardStateController.isShowing()
+                                                || mKeyguardStateController.isOccluded())) {
+                                            showIcon = true;
+                                            mIconController.setIcon(mSlotFirewall,
+                                                    R.drawable.stat_sys_firewall, null);
+                                        } else {
+                                            showIcon = false;
+                                        }
+                                        if (mFirewallVisible != showIcon) {
+                                            mIconController.setIconVisibility(mSlotFirewall,
+                                                    showIcon);
+                                            mFirewallVisible = showIcon;
+                                        }
+                                    });
                                 }
                             } catch (RemoteException e) {
                                 Log.w(TAG, "onBlockedStatusChanged", e);

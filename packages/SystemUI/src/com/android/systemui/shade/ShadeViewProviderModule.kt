@@ -20,7 +20,6 @@ import android.annotation.SuppressLint
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.ViewStub
-import android.widget.FrameLayout
 import androidx.constraintlayout.motion.widget.MotionLayout
 import com.android.compose.animation.scene.SceneKey
 import com.android.keyguard.logging.ScrimLogger
@@ -48,17 +47,22 @@ import com.android.systemui.statusbar.NotificationInsetsController
 import com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout
 import com.android.systemui.statusbar.notification.stack.ui.view.NotificationScrollView
 import com.android.systemui.statusbar.notification.stack.ui.view.SharedNotificationContainer
+import com.android.systemui.statusbar.notification.stack.ui.viewbinder.SharedNotificationContainerBinderNotifier
 import com.android.systemui.statusbar.phone.CentralSurfaces
 import com.android.systemui.statusbar.phone.StatusIconContainer
 import com.android.systemui.statusbar.phone.TapAgainView
 import com.android.systemui.statusbar.phone.ui.TintedIconManager
+import com.android.systemui.util.kotlin.ComposeRoot
 import com.android.systemui.window.ui.BlurChoreographerModule
+import com.android.tunable.TunableRegistry
 import dagger.Binds
 import dagger.Lazy
 import dagger.Module
 import dagger.Provides
+import java.util.Optional
 import javax.inject.Named
 import javax.inject.Provider
+import kotlinx.coroutines.Job
 
 /** Module for providing views related to the shade. */
 @Module(includes = [BlurChoreographerModule::class])
@@ -73,15 +77,16 @@ abstract class ShadeViewProviderModule {
 
     companion object {
         const val SHADE_HEADER = "large_screen_shade_header"
-        const val LOW_LIGHT_CONTAINER = "low_light_animation_container"
 
         @SuppressLint("InflateParams") // Root views don't have parents.
         @Provides
         @SysUISingleton
         fun providesWindowRootView(
+            @ComposeRoot composeRootJob: Job,
             @ShadeDisplayAware layoutInflater: LayoutInflater,
             viewModelFactory: SceneContainerViewModel.Factory,
             containerConfigProvider: Provider<SceneContainerConfig>,
+            sharedNotificationContainerBinderNotifier: SharedNotificationContainerBinderNotifier,
             scenesProvider: Provider<Set<@JvmSuppressWildcards Scene>>,
             overlaysProvider: Provider<Set<@JvmSuppressWildcards Overlay>>,
             layoutInsetController: NotificationInsetsController,
@@ -91,6 +96,7 @@ abstract class ShadeViewProviderModule {
             windowRootViewKeyEventHandler: WindowRootViewKeyEventHandler,
             tintedIconManagerFactory: TintedIconManager.Factory,
             authRippleViewModelFactory: AuthRippleScrimViewModel.Factory,
+            tunableRegistry: TunableRegistry,
             centralSurfaces: Lazy<CentralSurfaces>,
         ): WindowRootView {
             return if (SceneContainerFlag.isEnabled) {
@@ -98,10 +104,13 @@ abstract class ShadeViewProviderModule {
                 val sceneWindowRootView =
                     layoutInflater.inflate(R.layout.scene_window_root, null) as SceneWindowRootView
                 sceneWindowRootView.init(
+                    composeCoroutineContext = composeRootJob,
                     viewModelFactory = viewModelFactory,
                     containerConfig = containerConfigProvider.get(),
                     sharedNotificationContainer =
                         sceneWindowRootView.requireViewById(R.id.shared_notification_container),
+                    sharedNotificationContainerBinderNotifier =
+                        sharedNotificationContainerBinderNotifier,
                     scenes = scenesProvider.get(),
                     overlays = overlaysProvider.get(),
                     layoutInsetController = layoutInsetController,
@@ -111,6 +120,7 @@ abstract class ShadeViewProviderModule {
                     windowRootViewKeyEventHandler = windowRootViewKeyEventHandler,
                     tintedIconManagerFactory = tintedIconManagerFactory,
                     authRippleViewModelFactory = authRippleViewModelFactory,
+                    tunableRegistry = tunableRegistry,
                 )
                 sceneWindowRootView.setStatusBarBrightnessTouchHandler { event ->
                     centralSurfaces.get().handleStatusBarBrightnessTouch(event)
@@ -159,13 +169,19 @@ abstract class ShadeViewProviderModule {
         fun providesLightRevealScrim(
             notificationShadeWindowView: NotificationShadeWindowView,
             scrimLogger: ScrimLogger,
-        ): LightRevealScrim {
+        ): Optional<LightRevealScrim> {
             val scrim =
                 notificationShadeWindowView.requireViewById<LightRevealScrim>(
                     R.id.light_reveal_scrim
                 )
-            scrim.scrimLogger = scrimLogger
-            return scrim
+
+            return if (SceneContainerFlag.isEnabled) {
+                (scrim.parent as? ViewGroup)?.removeView(scrim)
+                Optional.empty()
+            } else {
+                scrim.scrimLogger = scrimLogger
+                Optional.of(scrim)
+            }
         }
 
         @Provides
@@ -182,15 +198,6 @@ abstract class ShadeViewProviderModule {
             notificationShadeWindowView: NotificationShadeWindowView
         ): SharedNotificationContainer {
             return notificationShadeWindowView.requireViewById(R.id.shared_notification_container)
-        }
-
-        @Provides
-        @Named(LOW_LIGHT_CONTAINER)
-        @SysUISingleton
-        fun providesLowLightAnimationContainer(
-            notificationShadeWindowView: NotificationShadeWindowView
-        ): FrameLayout {
-            return notificationShadeWindowView.requireViewById(R.id.low_light_animation_container)
         }
 
         // TODO(b/277762009): Only allow this view's controller to inject the view. See above.

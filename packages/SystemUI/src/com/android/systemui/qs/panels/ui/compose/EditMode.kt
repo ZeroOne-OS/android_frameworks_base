@@ -16,21 +16,21 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
+import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterEditMode
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 
 @Composable
 fun EditMode(viewModel: EditModeViewModel, modifier: Modifier = Modifier) {
-    val gridLayout by viewModel.gridLayout.collectAsStateWithLifecycle()
     val tiles by viewModel.tiles.collectAsStateWithLifecycle(emptyList())
 
     // Scene container disables its own Back action while customizing so the shade is not
@@ -40,7 +40,7 @@ fun EditMode(viewModel: EditModeViewModel, modifier: Modifier = Modifier) {
         viewModel.stopEditing()
     }
 
-    DisposableEffect(Unit) { onDispose { viewModel.stopEditing() } }
+    DisposableEffectWithLifecycle(Unit) { onDispose { viewModel.stopEditing() } }
 
     val preset = rememberZeroOneQsPreset()
     if (preset != ZeroOneQsPreset.DEFAULT) {
@@ -55,7 +55,7 @@ fun EditMode(viewModel: EditModeViewModel, modifier: Modifier = Modifier) {
         )
     } else {
         Column(modifier) {
-            gridLayout.EditTileGrid(
+            viewModel.gridLayout.EditTileGrid(
                 tiles,
                 Modifier,
                 viewModel::addTile,

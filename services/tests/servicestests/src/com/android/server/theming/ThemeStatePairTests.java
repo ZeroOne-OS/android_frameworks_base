@@ -39,15 +39,14 @@ import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-import java.util.List;
-
 @RunWith(AndroidJUnit4.class)
 public class ThemeStatePairTests {
     private static final float CONTRAST_DEFAULT = 0.0f;
     private static final float CONTRAST_MEDIUM = 0.5f;
 
-    private static final List<Integer> SEED_COLORS_VALID = List.of(Color.BLUE, Color.CYAN);
-    private static final List<Integer> SEED_COLORS_RED = List.of(Color.RED);
+    private static final ThemeSeeds SEED_COLORS_VALID = ThemeSeeds.of(Color.valueOf(Color.BLUE),
+            Color.valueOf(Color.CYAN));
+    private static final ThemeSeeds SEED_COLORS_RED = ThemeSeeds.of(Color.valueOf(Color.RED));
 
     private static final int STYLE_VALID = ThemeStyle.TONAL_SPOT;
 
@@ -75,7 +74,7 @@ public class ThemeStatePairTests {
         mEnvironment = new ThemeEnvironment(context, (key, def) -> def);
         mEnvironment.setBootingComplete(mThemeUserLifecycle); // Ensure not booting by default
         mStatePair = new ThemeStatePair(USER_ID, true, SEED_COLORS_VALID,
-                CONTRAST_DEFAULT, STYLE_VALID, mEnvironment);
+                CONTRAST_DEFAULT, STYLE_VALID, false, mEnvironment);
     }
 
     @Test
@@ -108,6 +107,16 @@ public class ThemeStatePairTests {
     }
 
     @Test
+    public void testShouldUpdateOverlays_blackThemeChanges() {
+        mStatePair.applyBlackTheme(true);
+        assertTrue(mStatePair.shouldUpdateOverlays());
+
+        ThemeStatePair.OverlaySnapshot snapshot = mStatePair.commitAndGetOverlayData();
+        assertTrue(snapshot.blackTheme());
+        assertTrue(snapshot.contentChanged());
+    }
+
+    @Test
     public void testShouldUpdateOverlays_everythingChanges() {
         mStatePair.applyStyle(ThemeStyle.EXPRESSIVE);
         mStatePair.applyContrast(CONTRAST_MEDIUM);
@@ -126,6 +135,16 @@ public class ThemeStatePairTests {
     }
 
     @Test
+    public void testRemoveProfile() {
+        mStatePair.addProfile(10);
+        mStatePair.addProfile(11);
+
+        mStatePair.removeProfile(10);
+        assertTrue(mStatePair.getPendingChildProfiles().contains(11));
+        assertFalse(mStatePair.getPendingChildProfiles().contains(10));
+    }
+
+    @Test
     public void testCommitAndGetSnapshot_updatesStateAndReturnsOverlayData() {
         // Initial state
         ColorScheme initialDark = mStatePair.getDarkScheme();
@@ -139,14 +158,16 @@ public class ThemeStatePairTests {
         ThemeStatePair.OverlaySnapshot snapshot = mStatePair.commitAndGetOverlayData();
 
         // Verify state is updated
-        assertEquals(SEED_COLORS_RED, mStatePair.getCurrentState().seedColors());
+        assertEquals(SEED_COLORS_RED, mStatePair.getCurrentState().seeds());
         assertFalse(mStatePair.shouldUpdateOverlays());
 
         // Verify snapshot contains new schemes
         assertNotEquals(initialDark, snapshot.darkScheme());
         assertNotEquals(initialLight, snapshot.lightScheme());
-        assertEquals((int) SEED_COLORS_RED.get(0), snapshot.darkScheme().getSeed());
-        assertEquals((int) SEED_COLORS_RED.get(0), snapshot.lightScheme().getSeed());
+        assertEquals(SEED_COLORS_RED.getAllSeeds().get(0).toArgb(),
+                snapshot.darkScheme().getSeed());
+        assertEquals(SEED_COLORS_RED.getAllSeeds().get(0).toArgb(),
+                snapshot.lightScheme().getSeed());
     }
 
     @Test
@@ -184,7 +205,7 @@ public class ThemeStatePairTests {
     @Test
     public void testShouldUpdate_userNotSetup_shouldNotUpdate() {
         mStatePair = new ThemeStatePair(USER_ID, false, SEED_COLORS_VALID, CONTRAST_DEFAULT,
-                STYLE_VALID, mEnvironment);
+                STYLE_VALID, false, mEnvironment);
         assertFalse(mStatePair.shouldUpdate());
     }
 
@@ -223,7 +244,7 @@ public class ThemeStatePairTests {
 
         mStatePair = new ThemeStatePair(USER_ID, false /* isSetup */, SEED_COLORS_VALID,
                 CONTRAST_DEFAULT,
-                STYLE_VALID, bootingEnv);
+                STYLE_VALID, false, bootingEnv);
         // Apply a change so pending != current, but do NOT use forceUpdate() because
         // that bypasses the setup check.
         mStatePair.applySeedColors(SEED_COLORS_RED);

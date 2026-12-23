@@ -37,10 +37,16 @@ object QuickSettings {
             ElementKey("BrightnessSlider", contentPicker = SharedQsTileContentPicker)
         val VolumeSlider = ElementKey("VolumeSlider", contentPicker = SharedQsTileContentPicker)
 
-        fun TileSpec.toElementKey() =
-            ElementKey(this.spec, TileIdentity(this), contentPicker = SharedQsTileContentPicker)
+        fun TileSpec.toElementKey(enableRevealEffect: Boolean) =
+            ElementKey(
+                debugName = this.spec,
+                identity = TileIdentity(this, enableRevealEffect),
+                contentPicker = SharedQsTileContentPicker,
+            )
 
         val TileElementMatcher = ElementKey.withIdentity { it is TileIdentity }
+        val TileElementNoRevealMatcher =
+            ElementKey.withIdentity { it is TileIdentity && !it.enableRevealEffect }
 
         val QuickQuickSettingsAndMedia = ElementKey("QuickQuickSettingsAndMedia")
         val SplitShadeQuickSettings = ElementKey("SplitShadeQuickSettings")
@@ -89,4 +95,4 @@ object QuickSettings {
     }
 }
 
-private data class TileIdentity(val spec: TileSpec)
+private data class TileIdentity(val spec: TileSpec, val enableRevealEffect: Boolean)

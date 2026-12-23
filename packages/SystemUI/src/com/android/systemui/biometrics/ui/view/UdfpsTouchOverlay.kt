@@ -21,7 +21,7 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.Surface
 import android.widget.FrameLayout
-import com.android.systemui.biometrics.UdfpsDisplayModeProvider
+import com.android.systemui.auth.biometrics.fingerprint.udfps.UdfpsDisplayModeProvider
 import com.android.systemui.biometrics.UdfpsSurfaceView
 import com.android.systemui.res.R
 
@@ -55,7 +55,7 @@ class UdfpsTouchOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(co
         val gView = ghbmView
         if (gView != null) {
             gView.setGhbmIlluminationListener(this::doIlluminate)
-            gView.visibility = VISIBLE
+            gView.post { gView.visibility = VISIBLE }
             gView.startGhbmIllumination(onDisplayConfigured)
         } else {
             doIlluminate(null /* surface */, onDisplayConfigured)
@@ -70,7 +70,9 @@ class UdfpsTouchOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(co
         }
         udfpsDisplayMode?.enable {
             onDisplayConfigured?.run()
-            ghbmView?.drawIlluminationDot(RectF(sensorRect))
+            ghbmView?.let { view ->
+                view.post { view.drawIlluminationDot(RectF(sensorRect)) }
+            }
         }
         if (ghbmView != null && ghbmView!!.visibility == VISIBLE) {
             ghbmView?.post {
@@ -85,7 +87,7 @@ class UdfpsTouchOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(co
         isDisplayConfigured = false
         ghbmView?.let { view ->
             view.setGhbmIlluminationListener(null)
-            view.visibility = INVISIBLE
+            view.post { view.visibility = INVISIBLE }
         }
         udfpsDisplayMode?.disable(null /* onDisabled */)
     }

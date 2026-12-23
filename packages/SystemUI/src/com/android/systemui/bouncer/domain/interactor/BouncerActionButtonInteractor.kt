@@ -105,7 +105,7 @@ constructor(
 
     /** The bouncer action button. If `null`, the button should not be shown. */
     val actionButton: Flow<BouncerActionButtonModel?> =
-        if (telecomManager == null || !telephonyInteractor.hasTelephonyRadio) {
+        if (telecomManager == null || !telephonyInteractor.hasTelephonyCalling) {
             flowOf(null)
         } else {
             merge(
@@ -135,7 +135,7 @@ constructor(
     val currentActionButton: BouncerActionButtonModel?
         get() =
             when {
-                telecomManager == null || !telephonyInteractor.hasTelephonyRadio -> null
+                telecomManager == null || !telephonyInteractor.hasTelephonyCalling -> null
                 isReturnToCallButton() ->
                     BouncerActionButtonModel.ReturnToCallButtonModel(
                         labelResourceId = R.string.lockscreen_return_to_call

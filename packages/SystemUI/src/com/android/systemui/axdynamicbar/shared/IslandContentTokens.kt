@@ -507,12 +507,12 @@ internal val ObsidianCapsuleCorner: Dp
 internal val ObsidianCapsuleShape: RoundedCornerShape
     @Composable get() = RoundedCornerShape(ObsidianCapsuleCorner)
 /**
- * Cohesive max width matching Quick Settings (`R.dimen.shade_panel_width`) so Dynamic Island
+ * Cohesive max width matching Quick Settings (`R.dimen.overlay_panel_width`) so Dynamic Island
  * expanded panels and heads-up alerts stay aligned with QS at any DPI / Smallest Width while
  * staying bounded in landscape and tablet layouts.
  */
 internal val ObsidianMaxWidth: Dp
-    @Composable get() = dimensionResource(R.dimen.shade_panel_width)
+    @Composable get() = dimensionResource(R.dimen.overlay_panel_width)
 internal val ObsidianEmerald = Color(0xFF4ADE80)
 internal val ObsidianAmber = Color(0xFFFBBF24)
 internal val ObsidianCrimson = Color(0xFFEF4444)
@@ -520,7 +520,7 @@ internal val ObsidianCoral = Color(0xFFFB7185)
 internal val ObsidianSky = Color(0xFF38BDF8)
 
 internal val ExpandedMaxWidth: Dp
-    @Composable get() = dimensionResource(R.dimen.shade_panel_width)
+    @Composable get() = dimensionResource(R.dimen.overlay_panel_width)
 
 internal val IslandPanelHorizontalPadding: Dp
     @Composable get() = dimensionResource(R.dimen.overlay_qs_layout_horizontal_padding)

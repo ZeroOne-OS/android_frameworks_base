@@ -32,6 +32,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
+import androidx.annotation.StyleRes
 import androidx.compose.ui.platform.ComposeView
 import com.android.app.tracing.coroutines.coroutineScopeTraced
 import com.android.systemui.dagger.qualifiers.Application
@@ -49,6 +50,16 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import lineageos.providers.LineageSettings
 
+sealed interface VolumeDialogAnimation {
+
+    data object Spring : VolumeDialogAnimation
+
+    data class Window(@param:StyleRes @field:StyleRes val windowAnimationStyle: Int) :
+        VolumeDialogAnimation
+
+    data object Disabled : VolumeDialogAnimation
+}
+
 class VolumeDialog
 @AssistedInject
 constructor(
@@ -56,13 +67,8 @@ constructor(
     private val componentFactory: VolumeDialogComponentFactory,
     private val visibilityInteractor: VolumeDialogVisibilityInteractor,
     @Assisted private val isVolumeDialogVertical: Boolean,
+    @Assisted private val animation: VolumeDialogAnimation,
 ) : ComponentDialog(context, R.style.Theme_SystemUI_Dialog_Volume) {
-
-    @AssistedFactory
-    interface Factory {
-        fun create(isVolumeDialogVertical: Boolean): VolumeDialog
-    }
-
     private var volumePanelOnLeft: Boolean = false
     private val volumePanelOnLeftFlow = MutableStateFlow(false)
     private var activeStyle: ZeroOneVolumePanelStyle = ZeroOneVolumePanelStyle.STOCK
@@ -144,7 +150,9 @@ constructor(
             )
             addPrivateFlags(WindowManager.LayoutParams.PRIVATE_FLAG_TRUSTED_OVERLAY)
             setType(WindowManager.LayoutParams.TYPE_VOLUME_OVERLAY)
-            setWindowAnimations(-1)
+            setWindowAnimations(
+                (animation as? VolumeDialogAnimation.Window)?.windowAnimationStyle ?: -1
+            )
 
             attributes =
                 attributes.apply {
@@ -212,7 +220,11 @@ constructor(
             coroutineScopeTraced("[Volume]dialog") {
                 val component = componentFactory.create(this)
                 with(component.volumeDialogViewBinder()) {
-                    bind(this@VolumeDialog, isVolumeDialogVertical)
+                    bind(
+                        dialog = this@VolumeDialog,
+                        isVolumeDialogVertical = isVolumeDialogVertical,
+                        shouldAnimateVisibility = animation is VolumeDialogAnimation.Spring,
+                    )
                 }
 
                 awaitCancellation()
@@ -261,5 +273,10 @@ constructor(
             }
         }
         return false
+    }
+
+    @AssistedFactory
+    interface Factory {
+        fun create(isVolumeDialogVertical: Boolean, animation: VolumeDialogAnimation): VolumeDialog
     }
 }

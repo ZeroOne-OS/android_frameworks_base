@@ -18,6 +18,7 @@ package com.android.systemui.statusbar.pipeline.shared.ui.viewmodel
 
 import android.annotation.ColorInt
 import android.content.res.Resources
+import android.graphics.Insets
 import android.graphics.Rect
 import android.graphics.RectF
 import android.provider.Settings
@@ -25,13 +26,23 @@ import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.android.app.tracing.FlowTracing.traceEach
 import com.android.app.tracing.TrackGroupUtils.trackGroup
 import com.android.systemui.Flags
+import com.android.systemui.LauncherProxyService
+import com.android.systemui.SysUICutoutProvider
+import com.android.systemui.agenticon.domain.interactor.AgentIconInteractor
+import com.android.systemui.agenticon.shared.StatusBarAgentIcon
+import com.android.systemui.agenticon.ui.viewmodel.AgentIconSuppressionViewModel
+import com.android.systemui.clock.domain.interactor.ClockInteractor
+import com.android.systemui.clock.ui.viewmodel.AmPmStyle
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.desktop.domain.interactor.DesktopInteractor
-import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayAware
-import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayId
+import com.android.systemui.display.dagger.DisplayAware
+import com.android.systemui.display.dagger.DisplayId
+import com.android.systemui.headline.shared.StatusBarHeadline
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.Edge
@@ -49,8 +60,7 @@ import com.android.systemui.log.core.MessagePrinter
 import com.android.systemui.log.table.TableLogBufferFactory
 import com.android.systemui.log.table.logDiffsForTable
 import com.android.systemui.plugins.DarkIconDispatcher
-import com.android.systemui.res.R
-import com.android.systemui.scene.domain.interactor.SceneInteractor
+import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.display.domain.interactor.ShadeExpansionTargetDisplayInteractor
@@ -59,6 +69,7 @@ import com.android.systemui.shade.domain.interactor.NotificationShadeElement
 import com.android.systemui.shade.domain.interactor.QSShadeElement
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
+import com.android.systemui.shared.notifications.domain.interactor.NotificationSettingsInteractor
 import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.statusbar.chips.mediaprojection.domain.model.MediaProjectionStopDialogModel
 import com.android.systemui.statusbar.chips.sharetoapp.ui.viewmodel.ShareToAppChipViewModel
@@ -68,39 +79,49 @@ import com.android.systemui.statusbar.chips.uievents.StatusBarChipsUiEventLogger
 import com.android.systemui.statusbar.domain.interactor.ScrollToTopInteractor
 import com.android.systemui.statusbar.events.domain.interactor.SystemStatusEventAnimationInteractor
 import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationState.Idle
+import com.android.systemui.statusbar.layout.StatusBarContentInsetsChangedListener
+import com.android.systemui.statusbar.layout.StatusBarContentInsetsProvider
 import com.android.systemui.statusbar.layout.ui.viewmodel.AppHandlesViewModel
 import com.android.systemui.statusbar.layout.ui.viewmodel.StatusBarBoundsViewModel
 import com.android.systemui.statusbar.layout.ui.viewmodel.StatusBarContentInsetsViewModel
 import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor
-import com.android.systemui.statusbar.notification.icon.domain.interactor.StatusBarNotificationIconsInteractor
-import com.android.systemui.statusbar.notification.shared.StatusBarHeadline
 import com.android.systemui.statusbar.notification.domain.model.TopPinnedState
+import com.android.systemui.statusbar.notification.icon.domain.interactor.StatusBarNotificationIconsInteractor
 import com.android.systemui.statusbar.phone.domain.interactor.DarkIconInteractor
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
 import com.android.systemui.statusbar.phone.domain.interactor.LightsOutInteractor
 import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel
 import com.android.systemui.statusbar.pipeline.shared.domain.interactor.HomeStatusBarIconBlockListInteractor
 import com.android.systemui.statusbar.pipeline.shared.domain.interactor.HomeStatusBarInteractor
-import com.android.systemui.statusbar.pipeline.shared.domain.interactor.StatusBarVisibilityInteractor
+import com.android.systemui.statusbar.pipeline.shared.domain.interactor.HomeStatusBarVisibilityInteractor
+import com.android.systemui.statusbar.pipeline.shared.domain.interactor.StatusBarClockAutoHideInteractor
+import com.android.systemui.statusbar.pipeline.shared.domain.interactor.StatusBarClockPositionInteractor
+import com.android.systemui.statusbar.pipeline.shared.domain.model.ClockPosition
+import com.android.systemui.statusbar.pipeline.shared.domain.model.StatusBarDisableFlagsVisibilityModel
 import com.android.systemui.statusbar.pipeline.shared.ui.model.ChipsVisibilityModel
 import com.android.systemui.statusbar.pipeline.shared.ui.model.SystemInfoCombinedVisibilityModel
 import com.android.systemui.statusbar.pipeline.shared.ui.model.VisibilityModel
 import com.android.systemui.statusbar.policy.domain.interactor.DeviceProvisioningInteractor
+import com.android.systemui.statusbar.quickactions.StatusBarQuickActionChips
 import com.android.systemui.statusbar.quickactions.ime.domain.interactor.ImeIndicatorChipInteractor
 import com.android.systemui.statusbar.quickactions.island.ui.model.PopupChipModel
 import com.android.systemui.statusbar.quickactions.island.ui.viewmodel.DynamicIslandViewModel
-import com.android.systemui.statusbar.quickactions.popups.StatusBarPopupChips
-import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.StatusBarPopupChipsViewModel
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
+import com.android.systemui.statusbar.quickactions.ui.viewmodel.QuickActionChipsViewModel
 import com.android.systemui.statusbar.systemstatusicons.domain.interactor.SystemStatusIconBlocklistInteractor
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatusIconsViewModel
+import com.android.systemui.user.domain.interactor.SelectedUserInteractor
 import com.android.systemui.user.domain.interactor.UserLogoutInteractor
+import com.android.systemui.util.kotlin.pairwise
+import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
+import com.android.wm.shell.sysui.ShellInterface
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -126,6 +147,9 @@ import kotlinx.coroutines.launch
  * so that it's all in one place and easily testable outside of the fragment.
  */
 interface HomeStatusBarViewModel : Activatable {
+    /** [LogBuffer] for the status bar */
+    val logBuffer: LogBuffer
+
     /** Factory for the unified (percent embedded) battery view model */
     val unifiedBatteryViewModel: BatteryViewModel.BasedOnUserSetting.Factory
 
@@ -170,6 +194,9 @@ interface HomeStatusBarViewModel : Activatable {
      */
     fun onChipBoundsChanged(key: String, bounds: RectF)
 
+    /** Invoked each time the agent icon's width changes. */
+    fun onAgentIconWidthChanged(width: Dp)
+
     /** Invoked when the centered dynamic island's on-screen bounds change. */
     fun onIslandBoundsChanged(bounds: Rect)
 
@@ -178,6 +205,9 @@ interface HomeStatusBarViewModel : Activatable {
 
     /** Notifies that the status bar was tapped. */
     fun onStatusBarTap(eventX: Float)
+
+    /** Closes the Launcher All Apps panel. */
+    fun closeLauncherSystemDialogs()
 
     /** Notifies that there was a long press on the status bar. */
     fun onStatusBarLongPressed()
@@ -195,7 +225,7 @@ interface HomeStatusBarViewModel : Activatable {
     fun onNotificationIconChipClicked()
 
     /** Notifies that there is an intent to start expansion of a shade */
-    fun onShadeExpansionIntent(eventX: Float, statusBarWidth: Int, isConsumed: Boolean)
+    fun onShadeExpansionIntent(eventX: Float, statusBarWidth: Int)
 
     /** Whether the QS Chip should be highlighted. */
     val isQuickSettingsChipHighlighted: Boolean
@@ -206,8 +236,8 @@ interface HomeStatusBarViewModel : Activatable {
     /** View model for the carrier name that may show in the status bar based on carrier config */
     val operatorNameViewModel: StatusBarOperatorNameViewModel
 
-    /** The popup chips that should be shown on the right-hand side of the status bar. */
-    val popupChips: List<QuickActionChipModel>
+    /** The quick action chips that should be shown on the right-hand side of the status bar. */
+    val quickActionChips: List<QuickActionChipModel>
 
     /** Centered dynamic island pages shown on phones when the setting is enabled. */
     val dynamicIslandChips: List<PopupChipModel.Shown>
@@ -222,14 +252,33 @@ interface HomeStatusBarViewModel : Activatable {
 
     /** True if the operator name view is not hidden due to HUN or other visibility state */
     val shouldShowOperatorNameView: Flow<Boolean>
-    val isClockVisible: Flow<VisibilityModel>
 
     /**
-     * [isClockVisible] as compose state, for the clock that [ClockModernization] renders in the
-     * status bar's compose hierarchy instead of the legacy clock view.
+     * Whether the feature is supported by this device and build. This is not expected to change
+     * during runtime.
      */
-    val isComposeClockVisible: Boolean
-    val isNotificationIconContainerVisible: Flow<VisibilityModel>
+    val isAgentIconSupported: Boolean
+
+    /** True if the agent icon can be shown, false otherwise. Backed by snapshot state. */
+    val isAgentIconVisible: Boolean
+
+    val isClockVisible: Flow<VisibilityModel>
+
+    /** Where the clock is shown, moved to the start side over a centered cutout. */
+    val clockPosition: Flow<ClockPosition>
+
+    /** The AM/PM style of the clock chosen by the user. Backed by snapshot state. */
+    val clockAmPmStyle: AmPmStyle
+
+    /**
+     * The amount of start padding that should be applied to the clock. Backed by snapshot state.
+     */
+    val clockPaddingStart: Dp
+
+    val isNotificationIconContainerVisibleFlow: Flow<VisibilityModel>
+
+    val isNotificationIconContainerVisible: VisibilityModel
+
     val hideStartSideContentForHeadsUp: Flow<Boolean>
     val isLyricVisible: Flow<VisibilityModel>
     val isLyricEnabled: Flow<Boolean>
@@ -253,11 +302,17 @@ interface HomeStatusBarViewModel : Activatable {
     /** Which icons to block from the home status bar */
     val iconBlockList: Flow<List<String>>
 
+    /** False if the user hid the battery icon. */
+    val isBatteryVisible: Flow<Boolean>
+
     /** Interactor that provides the set of blocked icon slots */
     val systemStatusIconBlockListInteractor: SystemStatusIconBlocklistInteractor
 
-    /** This status bar's current content area for the given rotation in absolute bounds. */
-    val contentArea: Flow<Rect>
+    /**
+     * This status bar's current content insets for the current rotation in absolute bounds. Backed
+     * by snapshot state.
+     */
+    val contentInsets: Insets
 
     /**
      * Apps can request a low profile mode [android.view.View.SYSTEM_UI_FLAG_LOW_PROFILE] where
@@ -288,14 +343,23 @@ interface HomeStatusBarViewModel : Activatable {
     /** True if the user can click on the notifications chip. */
     val isNotificationsChipClickable: Boolean
 
+    /** True if the notifications chip should be visible. */
+    val isNotificationsChipVisible: Boolean
+
     /** True if the user can click on the quick settings chip. */
     val isQuickSettingsChipClickable: Boolean
 
     /** True if the sign out button is currently visible. */
     val isSignOutButtonVisible: Boolean
 
+    /** True if the current user is a guest. */
+    val isGuestUser: Boolean
+
     /** Notifies that the current user should be signed out. */
     fun onSignOut()
+
+    /** Notifies that the hover state of the status bar has changed. */
+    fun onStatusBarHoverChanged(isHovering: Boolean, x: Float, y: Float)
 
     /** Interface for the assisted factory, to allow for providing a fake in tests */
     interface HomeStatusBarViewModelFactory {
@@ -303,6 +367,7 @@ interface HomeStatusBarViewModel : Activatable {
     }
 }
 
+/** TODO: b/496325387 - Use hydrated states instead of Flows for visibility flags. */
 class HomeStatusBarViewModelImpl
 @AssistedInject
 constructor(
@@ -321,11 +386,11 @@ constructor(
     desktopInteractor: DesktopInteractor,
     darkIconInteractor: DarkIconInteractor,
     keyguardTransitionInteractor: KeyguardTransitionInteractor,
-    keyguardInteractor: KeyguardInteractor,
+    private val keyguardInteractor: KeyguardInteractor,
     statusBarNotificationIconsInteractor: StatusBarNotificationIconsInteractor,
-    @DisplayAware statusBarVisibilityInteractor: StatusBarVisibilityInteractor,
+    @DisplayAware homeStatusBarVisibilityInteractor: HomeStatusBarVisibilityInteractor,
     override val operatorNameViewModel: StatusBarOperatorNameViewModel,
-    sceneInteractor: SceneInteractor,
+    sceneInteractor: LegacySceneInteractor,
     private val shadeInteractor: ShadeInteractor,
     private val shadeModeInteractor: ShadeModeInteractor,
     private val shadeExpansionTargetDisplayInteractor: ShadeExpansionTargetDisplayInteractor,
@@ -335,26 +400,39 @@ constructor(
     private val imeIndicatorChipInteractor: ImeIndicatorChipInteractor,
     shareToAppChipViewModel: ShareToAppChipViewModel,
     @DisplayAware private val ongoingActivityChipsViewModel: OngoingActivityChipsViewModel,
-    statusBarPopupChipsViewModelFactory: StatusBarPopupChipsViewModel.Factory,
+    quickActionChipsViewModelFactory: QuickActionChipsViewModel.Factory,
     dynamicIslandViewModelFactory: DynamicIslandViewModel.Factory,
     @DisplayAware animations: SystemStatusEventAnimationInteractor,
-    @DisplayAware statusBarContentInsetsViewModel: StatusBarContentInsetsViewModel,
+    @DisplayAware private val statusBarContentInsetsViewModel: StatusBarContentInsetsViewModel,
     @DisplayAware bgDisplayScope: CoroutineScope,
     @Background bgDispatcher: CoroutineDispatcher,
     private val uiEventLogger: StatusBarChipsUiEventLogger,
     deviceProvisioningInteractor: DeviceProvisioningInteractor,
     private val userLogoutInteractor: UserLogoutInteractor,
+    private val selectedUserInteractor: SelectedUserInteractor,
     private val scrollToTopInteractor: ScrollToTopInteractor,
+    private val shellInterface: ShellInterface,
+    private val launcherProxyService: LauncherProxyService,
+    private val notificationSettingsInteractor: NotificationSettingsInteractor,
+    private val agentIconInteractor: AgentIconInteractor,
+    @DisplayAware private val agentIconSuppressionViewModel: AgentIconSuppressionViewModel,
     private val headsUpNotificationInteractor: HeadsUpNotificationInteractor,
+    clockPositionInteractor: StatusBarClockPositionInteractor,
+    @DisplayAware private val statusBarContentInsetsProvider: StatusBarContentInsetsProvider,
+    @DisplayAware private val sysUICutoutProvider: SysUICutoutProvider,
+    clockInteractor: ClockInteractor,
+    clockAutoHideInteractor: StatusBarClockAutoHideInteractor,
     private val secureSettingsRepository: SecureSettingsRepository,
 ) : HomeStatusBarViewModel, HydratedActivatable(enableEnqueuedActivations = true) {
 
-    val logger = loggerFactory.getOrCreate(logBufferName(thisDisplayId), 60)
+    override val logBuffer = loggerFactory.getOrCreate(logBufferName(thisDisplayId), 60)
     val tableLogger = tableLoggerFactory.getOrCreate(tableLogBufferName(thisDisplayId), 200)
 
-    private val statusBarPopupChips by lazy {
-        statusBarPopupChipsViewModelFactory.create(thisDisplayId)
+    private val quickActionChipsViewModel by lazy {
+        quickActionChipsViewModelFactory.create(thisDisplayId)
     }
+
+    private var agentIconWidth by mutableStateOf(0.dp)
 
     private val dynamicIsland by lazy { dynamicIslandViewModelFactory.create() }
 
@@ -386,8 +464,8 @@ constructor(
     override val mediaProjectionStopDialogDueToCallEndedState =
         shareToAppChipViewModel.stopDialogToShow
 
-    override val popupChips
-        get() = statusBarPopupChips.shownQuickActionChips
+    override val quickActionChips
+        get() = quickActionChipsViewModel.shownQuickActionChips
 
     override val dynamicIslandChips
         get() = dynamicIsland.shownPopupChips
@@ -439,7 +517,7 @@ constructor(
     override val isQuickSettingsChipHighlighted: Boolean by
         combine(
                 shadeInteractor.isQsExpanded,
-                statusBarVisibilityInteractor.isShadeWindowOnThisDisplay,
+                homeStatusBarVisibilityInteractor.isShadeWindowOnThisDisplay,
             ) { isQsExpanded, isShadeOnThisDisplay ->
                 isQsExpanded && isShadeOnThisDisplay
             }
@@ -448,7 +526,7 @@ constructor(
     override val isNotificationsChipHighlighted: Boolean by
         combine(
                 shadeInteractor.isNotificationsExpanded,
-                statusBarVisibilityInteractor.isShadeWindowOnThisDisplay,
+                homeStatusBarVisibilityInteractor.isShadeWindowOnThisDisplay,
             ) { isNotificationsExpanded, isShadeOnThisDisplay ->
                 isNotificationsExpanded && isShadeOnThisDisplay
             }
@@ -459,20 +537,38 @@ constructor(
             initialValue = false
         )
 
+    override val isNotificationsChipVisible: Boolean by
+        if (SceneContainerFlag.isEnabled) {
+                combine(
+                    desktopInteractor.useDesktopStatusBar,
+                    sceneInteractor.currentScene.map { it == Scenes.Gone },
+                    notificationSettingsInteractor.isShowNotificationsOnLockScreenEnabled(),
+                ) { useDesktop, isSceneGone, isShowNotificationsOnLockScreenEnabled ->
+                    if (useDesktop) {
+                        isSceneGone || isShowNotificationsOnLockScreenEnabled
+                    } else {
+                        true
+                    }
+                }
+            } else {
+                flowOf(true)
+            }
+            .hydratedStateOf(initialValue = true)
+
     override val isNotificationsChipClickable: Boolean by
         deviceProvisioningInteractor.isDeviceProvisioned.hydratedStateOf(initialValue = false)
 
     override val isQuickSettingsChipClickable: Boolean by
         deviceProvisioningInteractor.isDeviceProvisioned.hydratedStateOf(initialValue = false)
 
-    override val isHomeStatusBarAllowed = statusBarVisibilityInteractor.isHomeStatusBarAllowed
+    override val isHomeStatusBarAllowed = homeStatusBarVisibilityInteractor.isHomeStatusBarAllowed
 
     private val shadeInvocationSplitRatio: Float
-        get() = shadeModeInteractor.dualShadeGestureSplitRatio.value
+        get() = shadeModeInteractor.dualShadeGestureSplitRatio
 
     override val shouldShowOperatorNameView: Flow<Boolean> =
         combine(
-                statusBarVisibilityInteractor.shouldHomeStatusBarBeVisible,
+                homeStatusBarVisibilityInteractor.shouldHomeStatusBarBeVisible,
                 homeStatusBarInteractor.visibilityViaDisableFlags,
                 homeStatusBarInteractor.shouldShowOperatorName,
             ) { shouldStatusBarBeVisible, visibilityViaDisableFlags, shouldShowOperator ->
@@ -489,23 +585,20 @@ constructor(
             .flowOn(bgDispatcher)
 
     private val chipsVisibilityModel: StateFlow<ChipsVisibilityModel> =
-        if (StatusBarHeadline.isEnabled) {
-                flowOf(
-                    ChipsVisibilityModel(
-                        chips = MultipleOngoingActivityChipsModel(),
-                        areChipsAllowed = false,
-                    )
+        combine(
+                ongoingActivityChipsViewModel.chips,
+                homeStatusBarVisibilityInteractor.canShowOngoingActivityChips,
+                agentIconSuppressionViewModel.isAgentWhispering,
+            ) { chips, canShow, isSuppressed ->
+                ChipsVisibilityModel(
+                    chips = chips,
+                    areChipsAllowed = canShow,
+                    isSuppressed = isSuppressed,
                 )
-            } else {
-                combine(
-                        ongoingActivityChipsViewModel.chips,
-                        statusBarVisibilityInteractor.canShowOngoingActivityChips,
-                    ) { chips, canShow ->
-                        ChipsVisibilityModel(chips, areChipsAllowed = canShow)
-                    }
-                    .traceEach(trackGroup(TRACK_GROUP, "chips"), logcat = true) {
-                        "Chips[allowed=${it.areChipsAllowed} numChips=${it.chips.active.size}]"
-                    }
+            }
+            .traceEach(trackGroup(TRACK_GROUP, "chips"), logcat = true) {
+                "Chips[allowed=${it.areChipsAllowed} isSuppressed=${it.isSuppressed} " +
+                    "numChips=${it.chips.active.size}]"
             }
             .stateIn(
                 bgDisplayScope,
@@ -529,6 +622,10 @@ constructor(
         ongoingActivityChipsViewModel.onChipBoundsChanged(key, bounds)
     }
 
+    override fun onAgentIconWidthChanged(width: Dp) {
+        agentIconWidth = width
+    }
+
     override fun onIslandBoundsChanged(bounds: Rect) {
         if (islandBoundsState != bounds) {
             islandBoundsState = Rect(bounds)
@@ -536,8 +633,12 @@ constructor(
     }
 
     override fun onStatusBarTap(eventX: Float) {
-        logger.d({ double1 = eventX.toDouble() }, { "Statusbar Tap at x=$double1" })
+        logBuffer.d({ double1 = eventX.toDouble() }, { "Statusbar Tap at x=$double1" })
         scrollToTopInteractor.onScrollToTop(thisDisplayId, eventX.toInt())
+    }
+
+    override fun closeLauncherSystemDialogs() {
+        launcherProxyService.proxy?.closeSystemDialogs(thisDisplayId)
     }
 
     override fun onClockClicked() {
@@ -547,8 +648,8 @@ constructor(
         // StatusBar popups. In particular, click on StatusBar clock should hide InputMethodPicker
         // for consistency, like how they currently trigger the open StatusBar popup (if any) to
         // dismiss (by virtue of the click falling outside the bounds of that popup).
-        // TODO: b/478352392 - Consider achieving the same effect by hiding InputMethodPicker upon
-        // "out-of-bounds click" instead, via SceneContainerViewModel.onEmptySpaceMotionEvent().
+        // TODO(b/518638459): Migrate ImeIndicator chip to become a PopupChip embedding
+        // InputMethodPicker once the latter is embeddable, then dismantle this workaround.
         imeIndicatorChipInteractor.hideInputMethodPicker(thisDisplayId)
     }
 
@@ -559,12 +660,15 @@ constructor(
         // StatusBar popups. In particular, click on StatusBar spacer should hide InputMethodPicker
         // for consistency, like how they currently trigger the open StatusBar popup (if any) to
         // dismiss (by virtue of the click falling outside the bounds of that popup).
-        // TODO: b/478352392 - Consider achieving the same effect by hiding InputMethodPicker upon
-        // "out-of-bounds click" instead, via SceneContainerViewModel.onEmptySpaceMotionEvent().
+        // TODO(b/518638459): Migrate ImeIndicator chip to become a PopupChip embedding
+        // InputMethodPicker once the latter is embeddable, then dismantle this workaround.
         imeIndicatorChipInteractor.hideInputMethodPicker(thisDisplayId)
     }
 
     override fun onStatusBarLongPressed() {
+        if (keyguardInteractor.primaryBouncerShowing.value) {
+            return
+        }
         shadeInteractor.expandNotificationsShade(
             loggingReason = "HomeStatusBarViewModel.onStatusBarLongPressed"
         )
@@ -581,15 +685,7 @@ constructor(
         )
     }
 
-    override fun onShadeExpansionIntent(eventX: Float, statusBarWidth: Int, isConsumed: Boolean) {
-        // The event was already consumed by a child (like a chip). So we don't want to expand the
-        // shade, but we still update the target display to ensure the shade window becomes
-        // available on the active display.
-        if (isConsumed) {
-            shadeExpansionTargetDisplayInteractor.updateShadeDisplayIfNeeded(thisDisplayId)
-            return
-        }
-
+    override fun onShadeExpansionIntent(eventX: Float, statusBarWidth: Int) {
         val isRtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
         shadeExpansionTargetDisplayInteractor.setExpansionIntentFromStatusBarEvent(
             eventX = eventX,
@@ -600,64 +696,163 @@ constructor(
         )
     }
 
-    private val hasOngoingActivityChips =
-        chipsVisibilityModel.map { it.chips.active.any { chip -> !chip.isHidden } }
+    private val hasOngoingActivityChips = chipsVisibilityModel.map {
+        it.chips.active.any { chip -> !chip.isHidden }
+    }
 
     private val isAnyChipVisible =
         combine(
             hasOngoingActivityChips,
-            statusBarVisibilityInteractor.canShowOngoingActivityChips,
+            homeStatusBarVisibilityInteractor.canShowOngoingActivityChips,
         ) { hasChips, canShowChips ->
             hasChips && canShowChips
         }
+
+    private val isAgentIconVisibleFlow: Flow<Boolean> =
+        if (StatusBarAgentIcon.isEnabled) {
+            combine(
+                    homeStatusBarVisibilityInteractor.shouldHomeStatusBarBeVisible,
+                    homeStatusBarInteractor.visibilityViaDisableFlags,
+                ) { shouldStatusBarBeVisible, visibilityViaDisableFlags ->
+                    shouldStatusBarBeVisible &&
+                        visibilityViaDisableFlags.isSystemInfoAllowed &&
+                        visibilityViaDisableFlags.areNotificationIconsAllowed
+                }
+                .distinctUntilChanged()
+                .logDiffsForTable(
+                    tableLogBuffer = tableLogger,
+                    columnName = COL_NAME_AGENT_ICON,
+                    initialValue = false,
+                )
+                .flowOn(bgDispatcher)
+        } else {
+            flowOf(false)
+        }
+
+    override val isAgentIconVisible: Boolean by
+        isAgentIconVisibleFlow.hydratedStateOf(
+            traceName = "isAgentIconVisible",
+            initialValue = false,
+        )
+
+    override val isAgentIconSupported: Boolean
+        get() = agentIconInteractor.isFeatureSupported
+
+    private val hasCenteredCutout: Flow<Boolean> =
+        conflatedCallbackFlow {
+                val listener =
+                    object : StatusBarContentInsetsChangedListener {
+                        override fun onStatusBarContentInsetsChanged() {
+                            trySend(currentRotationHasCenteredCutout())
+                        }
+                    }
+                statusBarContentInsetsProvider.addCallback(listener)
+                trySend(currentRotationHasCenteredCutout())
+                awaitClose { statusBarContentInsetsProvider.removeCallback(listener) }
+            }
+            .distinctUntilChanged()
+
+    override val clockPosition: Flow<ClockPosition> =
+        combine(clockPositionInteractor.clockPosition, hasCenteredCutout) {
+                position,
+                hasCenteredCutout ->
+                if (position == ClockPosition.Center && hasCenteredCutout) {
+                    ClockPosition.Start
+                } else {
+                    position
+                }
+            }
+            .distinctUntilChanged()
 
     override val hideStartSideContentForHeadsUp: Flow<Boolean> =
         headsUpNotificationInteractor.statusBarHeadsUpState.map {
             it is TopPinnedState.Pinned
         }
 
+    private val isClockForceHidden: Flow<Boolean> =
+        combine(
+            homeStatusBarIconBlockListInteractor.userHiddenIconSlots.map { CLOCK_SLOT in it },
+            clockAutoHideInteractor.isClockAutoHidden,
+        ) { isDenyListed, isAutoHidden ->
+            isDenyListed || isAutoHidden
+        }
+
     override val isClockVisible: Flow<VisibilityModel> =
         combine(
-                statusBarVisibilityInteractor.shouldHomeStatusBarBeVisible,
+                homeStatusBarVisibilityInteractor.shouldHomeStatusBarBeVisible,
+                agentIconSuppressionViewModel.isAgentWhispering,
                 homeStatusBarInteractor.visibilityViaDisableFlags,
-            ) { shouldStatusBarBeVisible, visibilityViaDisableFlags ->
-                val showClock = shouldStatusBarBeVisible && visibilityViaDisableFlags.isClockAllowed
+                isClockForceHidden,
+            ) {
+                shouldStatusBarBeVisible,
+                isSuppressedByAgentIcon,
+                visibilityViaDisableFlags,
+                isForceHidden ->
+                val showClock =
+                    shouldStatusBarBeVisible &&
+                        !isSuppressedByAgentIcon &&
+                        visibilityViaDisableFlags.isClockAllowed &&
+                        !isForceHidden
                 // Always use View.GONE here, so that we do not get stray spaces
-                VisibilityModel(showClock.toVisibleOrGone(), visibilityViaDisableFlags.animate)
+                VisibilityInputs(
+                    visibility = showClock.toVisibleOrGone(),
+                    allowedByPolicy = shouldStatusBarBeVisible,
+                    disableFlags = visibilityViaDisableFlags,
+                    isSuppressed = isSuppressedByAgentIcon,
+                )
             }
-            .distinctUntilChanged()
+            .toVisibilityModel()
             .logDiffsForTable(
                 tableLogBuffer = tableLogger,
                 columnPrefix = COL_PREFIX_CLOCK,
-                initialValue = VisibilityModel(false.toVisibleOrGone(), false),
+                initialValue = VisibilityModel(true.toVisibleOrGone(), false),
             )
             .flowOn(bgDispatcher)
 
-    override val isComposeClockVisible: Boolean by
-        isClockVisible
-            .map { it.visibility == View.VISIBLE }
-            .distinctUntilChanged()
-            .hydratedStateOf(initialValue = false)
+    override val clockAmPmStyle: AmPmStyle by
+        clockInteractor.statusBarAmPmStyle
+            .map { style ->
+                when (style) {
+                    ClockInteractor.AM_PM_STYLE_NORMAL -> AmPmStyle.Shown
+                    ClockInteractor.AM_PM_STYLE_SMALL -> AmPmStyle.Small
+                    else -> AmPmStyle.Gone
+                }
+            }
+            .hydratedStateOf(traceName = "clockAmPmStyle", initialValue = AmPmStyle.Gone)
 
-    override val isNotificationIconContainerVisible: Flow<VisibilityModel> =
+    override val clockPaddingStart: Dp
+        get() {
+            return if (StatusBarAgentIcon.isEnabled) {
+                agentIconWidth
+            } else {
+                0.dp
+            }
+        }
+
+    override val isNotificationIconContainerVisibleFlow: Flow<VisibilityModel> =
         combine(
-                statusBarVisibilityInteractor.shouldHomeStatusBarBeVisible,
+                homeStatusBarVisibilityInteractor.shouldHomeStatusBarBeVisible,
                 isAnyChipVisible,
+                agentIconSuppressionViewModel.isAgentWhispering,
                 homeStatusBarInteractor.visibilityViaDisableFlags,
-            ) { shouldStatusBarBeVisible, anyChipVisible, visibilityViaDisableFlags ->
+            ) {
+                shouldStatusBarBeVisible,
+                anyChipVisible,
+                isSuppressedByAgentIcon,
+                visibilityViaDisableFlags ->
+                val allowedByPolicy = shouldStatusBarBeVisible && !anyChipVisible
                 val showNotificationIconContainer =
-                    if (anyChipVisible) {
-                        false
-                    } else {
-                        shouldStatusBarBeVisible &&
-                            visibilityViaDisableFlags.areNotificationIconsAllowed
-                    }
-                VisibilityModel(
-                    showNotificationIconContainer.toVisibleOrGone(),
-                    visibilityViaDisableFlags.animate,
+                    allowedByPolicy &&
+                        !isSuppressedByAgentIcon &&
+                        visibilityViaDisableFlags.areNotificationIconsAllowed
+                VisibilityInputs(
+                    visibility = showNotificationIconContainer.toVisibleOrGone(),
+                    allowedByPolicy = allowedByPolicy,
+                    disableFlags = visibilityViaDisableFlags,
+                    isSuppressed = isSuppressedByAgentIcon,
                 )
             }
-            .distinctUntilChanged()
+            .toVisibilityModel()
             .logDiffsForTable(
                 tableLogBuffer = tableLogger,
                 columnPrefix = COL_PREFIX_NOTIF_CONTAINER,
@@ -665,8 +860,14 @@ constructor(
             )
             .flowOn(bgDispatcher)
 
+    override val isNotificationIconContainerVisible: VisibilityModel by
+        isNotificationIconContainerVisibleFlow.hydratedStateOf(
+            traceName = "isNotificationIconContainerVisible",
+            initialValue = VisibilityModel(false.toVisibleOrInvisible(), false),
+        )
+
     override val isLyricVisible: Flow<VisibilityModel> =
-        isNotificationIconContainerVisible
+        isNotificationIconContainerVisibleFlow
             .map { VisibilityModel(it.visibility, false) }
             .distinctUntilChanged()
             .flowOn(bgDispatcher)
@@ -712,13 +913,18 @@ constructor(
 
     private val isSystemInfoVisible =
         combine(
-            statusBarVisibilityInteractor.shouldHomeStatusBarBeVisible,
-            homeStatusBarInteractor.visibilityViaDisableFlags,
-        ) { shouldStatusBarBeVisible, visibilityViaDisableFlags ->
-            val showSystemInfo =
-                shouldStatusBarBeVisible && visibilityViaDisableFlags.isSystemInfoAllowed
-            VisibilityModel(showSystemInfo.toVisibleOrGone(), visibilityViaDisableFlags.animate)
-        }
+                homeStatusBarVisibilityInteractor.shouldHomeStatusBarBeVisible,
+                homeStatusBarInteractor.visibilityViaDisableFlags,
+            ) { shouldStatusBarBeVisible, visibilityViaDisableFlags ->
+                val showSystemInfo =
+                    shouldStatusBarBeVisible && visibilityViaDisableFlags.isSystemInfoAllowed
+                VisibilityInputs(
+                    visibility = showSystemInfo.toVisibleOrGone(),
+                    allowedByPolicy = shouldStatusBarBeVisible,
+                    disableFlags = visibilityViaDisableFlags,
+                )
+            }
+            .toVisibilityModel()
 
     override val systemInfoCombinedVis =
         combine(isSystemInfoVisible, animations.animationState) { sysInfoVisible, animationState ->
@@ -740,8 +946,19 @@ constructor(
     override val iconBlockList: Flow<List<String>> =
         homeStatusBarIconBlockListInteractor.iconBlockList.flowOn(bgDispatcher)
 
-    override val contentArea: Flow<Rect> =
-        statusBarContentInsetsViewModel.contentArea.flowOn(bgDispatcher)
+    override val isBatteryVisible: Flow<Boolean> =
+        homeStatusBarIconBlockListInteractor.userHiddenIconSlots
+            .map { BATTERY_SLOT !in it }
+            .distinctUntilChanged()
+            .flowOn(bgDispatcher)
+
+    override val contentInsets: Insets
+        get() =
+            if (StatusBarAgentIcon.isEnabled || StatusBarHeadline.isEnabled) {
+                statusBarContentInsetsViewModel.contentInsets
+            } else {
+                Insets.of(0, 0, 0, 0)
+            }
 
     override val isSignOutButtonVisible: Boolean by
         if (
@@ -763,9 +980,22 @@ constructor(
             }
             .hydratedStateOf(initialValue = false)
 
+    override val isGuestUser: Boolean by
+        selectedUserInteractor.selectedUserInfo
+            .map { it.isGuest }
+            .hydratedStateOf(initialValue = selectedUserInteractor.isGuestUser())
+
     override fun onSignOut() {
-        logger.d { "onSignOut" }
+        logBuffer.d { "onSignOut" }
         enqueueOnActivatedScope { userLogoutInteractor.logOutToSystemUser() }
+    }
+
+    private fun currentRotationHasCenteredCutout(): Boolean {
+        val topCutout =
+            sysUICutoutProvider.cutoutInfoForCurrentDisplayAndRotation()?.cutout?.boundingRectTop
+        return topCutout != null &&
+            !topCutout.isEmpty &&
+            !statusBarContentInsetsProvider.currentRotationHasCornerCutout()
     }
 
     @View.Visibility
@@ -779,13 +1009,20 @@ constructor(
 
     override suspend fun onActivated() {
         coroutineScope {
-            if (StatusBarPopupChips.isEnabled) {
-                launch { statusBarPopupChips.activate() }
+            if (StatusBarQuickActionChips.isEnabled) {
+                launch { quickActionChipsViewModel.activate() }
+            }
+            if (StatusBarAgentIcon.isEnabled) {
+                launch { statusBarContentInsetsViewModel.activate() }
             }
             launch { dynamicIsland.activate() }
             launch { uiEventLogger.hydrateUiEventLogging(chipsFlow = chipsVisibilityModel) }
             awaitCancellation()
         }
+    }
+
+    override fun onStatusBarHoverChanged(isHovering: Boolean, x: Float, y: Float) {
+        shellInterface.onStatusBarHoverChanged(thisDisplayId, isHovering, x, y)
     }
 
     /** Inject this to create the display-dependent view model */
@@ -799,9 +1036,13 @@ constructor(
         private const val COL_LOCK_TO_OCCLUDED = "Lock->Occluded"
         private const val COL_NOTIF_LIGHTS_OUT = "notifLightsOut"
         private const val COL_SHOW_OPERATOR_NAME = "showOperatorName"
+        private const val COL_NAME_AGENT_ICON = "agentIcon"
         private const val COL_PREFIX_CLOCK = "clock"
         private const val COL_PREFIX_NOTIF_CONTAINER = "notifContainer"
         private const val COL_PREFIX_SYSTEM_INFO = "systemInfo"
+
+        private const val CLOCK_SLOT = "clock"
+        private const val BATTERY_SLOT = "battery"
 
         private const val TAG = "HomeStatusBarViewModel"
 
@@ -821,3 +1062,38 @@ constructor(
 fun interface StatusBarTintColor {
     @ColorInt fun tint(viewBounds: Rect): Int
 }
+
+/**
+ * Extension to convert a flow of visibility inputs into a flow of [VisibilityModel].
+ *
+ * It uses [pairwise] to keep track of the previous state and determine if the visibility change
+ * should be animated. Specifically:
+ * - We do NOT animate if the change was triggered by a policy change (e.g. shade open/close).
+ * - We DO animate if the change was triggered only by disable flags changes, and the flags request
+ *   animation.
+ * - We DO animate if the change was triggered by agent icon whisper suppression.
+ */
+private fun Flow<VisibilityInputs>.toVisibilityModel(): Flow<VisibilityModel> {
+    return this.pairwise(initialValue = null)
+        .map { (previous, current) ->
+            if (previous == null) {
+                VisibilityModel(current.visibility, shouldAnimateChange = false)
+            } else {
+                val policyChanged = current.allowedByPolicy != previous.allowedByPolicy
+                val disableFlagsChanged = current.disableFlags != previous.disableFlags
+                val isSuppressedChanged = current.isSuppressed != previous.isSuppressed
+                val animate =
+                    isSuppressedChanged ||
+                        (!policyChanged && disableFlagsChanged && current.disableFlags.animate)
+                VisibilityModel(current.visibility, animate)
+            }
+        }
+        .distinctUntilChanged()
+}
+
+private data class VisibilityInputs(
+    val visibility: Int,
+    val allowedByPolicy: Boolean,
+    val disableFlags: StatusBarDisableFlagsVisibilityModel,
+    val isSuppressed: Boolean = false,
+)

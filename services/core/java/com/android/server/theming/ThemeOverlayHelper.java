@@ -18,26 +18,31 @@ package com.android.server.theming;
 
 import static android.util.TypedValue.TYPE_INT_COLOR_ARGB8;
 
+import android.annotation.Hide;
 import android.content.Context;
 import android.content.om.FabricatedOverlay;
 import android.content.om.OverlayIdentifier;
 import android.content.om.OverlayInfo;
 import android.content.om.OverlayManagerTransaction;
+import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.os.Trace;
 import android.os.UserHandle;
-import android.util.Pair;
 import android.util.Slog;
 
 import com.android.internal.R;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.LocalServices;
 import com.android.server.om.OverlayManagerInternal;
+import com.android.systemui.monet.BlackTheme;
 import com.android.systemui.monet.ColorScheme;
 import com.android.systemui.monet.DynamicColors;
 
 import com.google.ux.material.libmonet.dynamiccolor.DynamicColor;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 
@@ -46,9 +51,8 @@ import java.util.concurrent.CancellationException;
  * <p>
  * This class encapsulates the logic for generating {@link FabricatedOverlay} instances
  * from a {@link ColorScheme} and committing them to the {@link OverlayManagerInternal}.
- *
- * @hide
  */
+@Hide
 @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
 public class ThemeOverlayHelper {
     private static final String TAG = "ThemeOverlayHelper";
@@ -72,10 +76,15 @@ public class ThemeOverlayHelper {
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     public void applyCurrentStateOverlays(ThemeStatePair.OverlaySnapshot snapshot,
             boolean applyToSystem, boolean shouldRegister) throws CancellationException {
-        if (shouldRegister || areOverlaysMissing(snapshot.userId())) {
-            registerAndEnableOverlays(snapshot, applyToSystem);
-        } else if (applyToSystem) {
-            enableOverlaysOnly(snapshot);
+        Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: applyCurrentStateOverlays");
+        try {
+            if (shouldRegister || areOverlaysMissing(snapshot.userId())) {
+                registerAndEnableOverlays(snapshot, applyToSystem);
+            } else if (applyToSystem) {
+                enableOverlaysOnly(snapshot);
+            }
+        } finally {
+            Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
         }
     }
 
@@ -127,46 +136,59 @@ public class ThemeOverlayHelper {
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     public boolean isColorSchemeApplied(Context context, int userId, ColorScheme darkScheme,
             ColorScheme lightScheme) {
-        Resources res = context.createContextAsUser(UserHandle.of(userId), 0).getResources();
+        // The night-only pure black values would otherwise mismatch the dark scheme in dark mode.
+        final Configuration dayConfig = new Configuration();
+        dayConfig.uiMode = Configuration.UI_MODE_NIGHT_NO;
+        Resources res = context.createContextAsUser(UserHandle.of(userId), 0)
+                .createConfigurationContext(dayConfig).getResources();
 
         try {
-            return res.getColor(R.color.system_accent1_500_dark)
-                    == darkScheme.getAccent1().getS500()
-                    && res.getColor(R.color.system_accent1_500_light)
-                    == lightScheme.getAccent1().getS500()
+            boolean result = checkColorMatch(res, R.color.system_accent1_500_dark,
+                    darkScheme.getAccent1().getS500()) && checkColorMatch(res,
+                    R.color.system_accent1_500_light, lightScheme.getAccent1().getS500())
 
-                    && res.getColor(com.android.internal.R.color.system_accent2_500_dark)
-                    == darkScheme.getAccent2().getS500()
-                    && res.getColor(R.color.system_accent2_500_light)
-                    == lightScheme.getAccent2().getS500()
+                    && checkColorMatch(res, R.color.system_accent2_500_dark,
+                    darkScheme.getAccent2().getS500()) && checkColorMatch(res,
+                    R.color.system_accent2_500_light, lightScheme.getAccent2().getS500())
 
-                    && res.getColor(com.android.internal.R.color.system_accent3_500_dark)
-                    == darkScheme.getAccent3().getS500()
-                    && res.getColor(R.color.system_accent3_500_light)
-                    == lightScheme.getAccent3().getS500()
+                    && checkColorMatch(res, R.color.system_accent3_500_dark,
+                    darkScheme.getAccent3().getS500()) && checkColorMatch(res,
+                    R.color.system_accent3_500_light, lightScheme.getAccent3().getS500())
 
-                    && res.getColor(com.android.internal.R.color.system_neutral1_500_dark)
-                    == darkScheme.getNeutral1().getS500()
-                    && res.getColor(R.color.system_neutral1_500_light)
-                    == lightScheme.getNeutral1().getS500()
+                    && checkColorMatch(res, R.color.system_neutral1_500_dark,
+                    darkScheme.getNeutral1().getS500()) && checkColorMatch(res,
+                    R.color.system_neutral1_500_light, lightScheme.getNeutral1().getS500())
 
-                    && res.getColor(com.android.internal.R.color.system_neutral2_500_dark)
-                    == darkScheme.getNeutral2().getS500()
-                    && res.getColor(R.color.system_neutral2_500_light)
-                    == lightScheme.getNeutral2().getS500()
+                    && checkColorMatch(res, R.color.system_neutral2_500_dark,
+                    darkScheme.getNeutral2().getS500()) && checkColorMatch(res,
+                    R.color.system_neutral2_500_light, lightScheme.getNeutral2().getS500())
 
-                    && res.getColor(android.R.color.system_outline_variant_dark)
-                    == darkScheme.getMaterialScheme().getOutlineVariant()
-                    && res.getColor(android.R.color.system_outline_variant_light)
-                    == lightScheme.getMaterialScheme().getOutlineVariant()
+                    && checkColorMatch(res, android.R.color.system_outline_variant_dark,
+                    darkScheme.getMaterialScheme().getOutlineVariant()) && checkColorMatch(res,
+                    android.R.color.system_outline_variant_light,
+                    lightScheme.getMaterialScheme().getOutlineVariant())
 
-                    && res.getColor(android.R.color.system_primary_container_dark)
-                    == darkScheme.getMaterialScheme().getPrimaryContainer()
-                    && res.getColor(android.R.color.system_primary_container_light)
-                    == lightScheme.getMaterialScheme().getPrimaryContainer();
+                    && checkColorMatch(res, android.R.color.system_primary_container_dark,
+                    darkScheme.getMaterialScheme().getPrimaryContainer()) && checkColorMatch(res,
+                    android.R.color.system_primary_container_light,
+                    lightScheme.getMaterialScheme().getPrimaryContainer());
+
+            return result;
         } catch (Resources.NotFoundException e) {
+            Slog.w(TAG, "Resource not found while checking if ColorScheme is applied", e);
             return false;
         }
+    }
+
+    private boolean checkColorMatch(Resources res, int resId, int schemeValue) {
+        int resValue = res.getColor(resId);
+        boolean matches = resValue == schemeValue;
+        if (!matches) {
+            Slog.d(TAG, "Color mismatch for " + res.getResourceName(resId) + ": resValue=0x"
+                    + Integer.toHexString(resValue) + ", schemeValue=0x" + Integer.toHexString(
+                    schemeValue));
+        }
+        return matches;
     }
 
     /**
@@ -187,23 +209,28 @@ public class ThemeOverlayHelper {
      * Avoids expensive color calculation and object allocation.
      */
     private void enableOverlaysOnly(ThemeStatePair.OverlaySnapshot snapshot) {
-        final int userId = snapshot.userId();
+        Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: enableOverlaysOnly");
+        try {
+            final int userId = snapshot.userId();
 
-        Slog.d(TAG, "Enabling existing overlays for user " + userId);
-        if (userId != UserHandle.SYSTEM.getIdentifier()) {
-            Slog.d(TAG, "Enabling existing overlays for System User");
+            Slog.d(TAG, "Enabling existing overlays for user " + userId);
+            if (userId != UserHandle.SYSTEM.getIdentifier()) {
+                Slog.d(TAG, "Enabling existing overlays for System User");
+            }
+
+            final OverlayManagerTransaction.Builder transaction =
+                    new OverlayManagerTransaction.Builder();
+
+            final OverlayIdentifier identifier = new OverlayIdentifier(ANDROID_PACKAGE,
+                    OVERLAY_NAME_DYNAMIC + "_" + userId);
+            addToTransaction(transaction, identifier, userId, /* applyToSystem */ true,
+                    snapshot.profiles());
+            checkCancellation();
+
+            commitTransaction(transaction);
+        } finally {
+            Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
         }
-
-        final OverlayManagerTransaction.Builder transaction =
-                new OverlayManagerTransaction.Builder();
-
-        final OverlayIdentifier identifier = new OverlayIdentifier(ANDROID_PACKAGE,
-                OVERLAY_NAME_DYNAMIC + "_" + userId);
-        addToTransaction(transaction, identifier, userId, /* applyToSystem */ true,
-                snapshot.profiles());
-        checkCancellation();
-
-        commitTransaction(transaction);
     }
 
     /**
@@ -211,22 +238,27 @@ public class ThemeOverlayHelper {
      */
     private void registerAndEnableOverlays(ThemeStatePair.OverlaySnapshot snapshot,
             boolean applyToSystem) {
-        final int userId = snapshot.userId();
-        final FabricatedOverlay overlay = createDynamicOverlay(snapshot.lightScheme(),
-                snapshot.darkScheme(), userId);
+        Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: registerAndEnableOverlays");
+        try {
+            final int userId = snapshot.userId();
+            final FabricatedOverlay overlay = createDynamicOverlay(snapshot.lightScheme(),
+                    snapshot.darkScheme(), snapshot.blackTheme(), userId);
 
-        Slog.d(TAG, "Registering and Enabling overlay " + OVERLAY_NAME_DYNAMIC + " for user "
-                + userId);
+            Slog.d(TAG, "Registering and Enabling overlay " + OVERLAY_NAME_DYNAMIC + " for user "
+                    + userId);
 
-        final OverlayManagerTransaction.Builder transaction =
-                new OverlayManagerTransaction.Builder();
+            final OverlayManagerTransaction.Builder transaction =
+                    new OverlayManagerTransaction.Builder();
 
-        transaction.registerFabricatedOverlay(overlay);
-        addToTransaction(transaction, overlay.getIdentifier(), userId, applyToSystem,
-                snapshot.profiles());
-        checkCancellation();
+            transaction.registerFabricatedOverlay(overlay);
+            addToTransaction(transaction, overlay.getIdentifier(), userId, applyToSystem,
+                    snapshot.profiles());
+            checkCancellation();
 
-        commitTransaction(transaction);
+            commitTransaction(transaction);
+        } finally {
+            Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
+        }
     }
 
     private void addToTransaction(OverlayManagerTransaction.Builder transaction,
@@ -246,12 +278,15 @@ public class ThemeOverlayHelper {
     }
 
     private boolean commitTransaction(OverlayManagerTransaction.Builder transaction) {
+        Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: commitTransaction");
         try {
             mOverlayManager.commit(transaction.build());
             return true;
         } catch (SecurityException | IllegalStateException e) {
             Slog.w(TAG, "Could not commit overlays to OverlayManager");
             return false;
+        } finally {
+            Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
         }
     }
 
@@ -304,47 +339,71 @@ public class ThemeOverlayHelper {
      *
      * @param lightColorScheme The color scheme for light theme.
      * @param darkColorScheme  The color scheme for dark theme.
+     * @param blackTheme       Whether to add the night-only pure black dark values.
      * @return A fabricated overlay containing dynamic colors.
      */
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     public FabricatedOverlay createDynamicOverlay(ColorScheme lightColorScheme,
-            ColorScheme darkColorScheme, int userId) {
-        FabricatedOverlay overlay = new FabricatedOverlay.Builder(ANDROID_PACKAGE,
-                OVERLAY_NAME_DYNAMIC + "_" + userId, ANDROID_PACKAGE).build();
+            ColorScheme darkColorScheme, boolean blackTheme, int userId) {
+        Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: createDynamicOverlay");
+        try {
+            FabricatedOverlay overlay = new FabricatedOverlay.Builder(ANDROID_PACKAGE,
+                    OVERLAY_NAME_DYNAMIC + "_" + userId, ANDROID_PACKAGE).build();
 
-        // Neutral palette
-        assignColorsToOverlay(overlay, DynamicColors.getAllNeutralPalette(),
-                lightColorScheme, darkColorScheme);
+            // Neutral palette
+            assignColorsToOverlay(overlay, DynamicColors.getAllNeutralPalette(),
+                    lightColorScheme, darkColorScheme, blackTheme, "neutral");
 
-        // Accent palette
-        assignColorsToOverlay(overlay, DynamicColors.getAllAccentPalette(),
-                lightColorScheme, darkColorScheme);
+            // Accent palette
+            assignColorsToOverlay(overlay, DynamicColors.getAllAccentPalette(),
+                    lightColorScheme, darkColorScheme, blackTheme, "accent");
 
-        //Themed Colors
-        assignColorsToOverlay(overlay, DynamicColors.getAllDynamicColorsMapped(),
-                lightColorScheme, darkColorScheme);
+            //Themed Colors
+            assignColorsToOverlay(overlay, DynamicColors.getAllDynamicColorsMapped(),
+                    lightColorScheme, darkColorScheme, blackTheme, "dynamic");
 
-        //Fixed Colors
-        assignColorsToOverlay(overlay, DynamicColors.getFixedColorsMapped(),
-                lightColorScheme, darkColorScheme);
+            //Custom Colors
+            assignColorsToOverlay(overlay, DynamicColors.getCustomColorsMapped(),
+                    lightColorScheme, darkColorScheme, blackTheme, "custom");
 
-        //Custom Colors
-        assignColorsToOverlay(overlay, DynamicColors.getCustomColorsMapped(),
-                lightColorScheme, darkColorScheme);
-
-        return overlay;
+            return overlay;
+        } finally {
+            Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
+        }
     }
 
     private void assignColorsToOverlay(FabricatedOverlay overlay,
-            List<Pair<String, DynamicColor>> colors, ColorScheme lightColorScheme,
-            ColorScheme darkColorScheme) {
-        for (Pair<String, DynamicColor> p : colors) {
-            String prefix = "android:color/system_" + p.first;
-            overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
-                    p.second.getArgb(lightColorScheme.getMaterialScheme()), null);
-            overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8,
-                    p.second.getArgb(darkColorScheme.getMaterialScheme()), null);
-        }
+            Map<String, DynamicColor> colors, ColorScheme lightColorScheme,
+            ColorScheme darkColorScheme, boolean blackTheme, String category) {
+        final Map<String, int[]> resolvedColors = new HashMap<>(colors.size());
+        final Map<String, Integer> blackColors = new HashMap<>();
+
+        // 1. Calculate all Monet values
+        Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: calculate_" + category);
+        colors.forEach((name, color) -> {
+            int lightArgb = color.getArgb(lightColorScheme.getMaterialScheme());
+            int darkArgb = color.getArgb(darkColorScheme.getMaterialScheme());
+            resolvedColors.put(name, new int[]{lightArgb, darkArgb});
+
+            Integer blackArgb = blackTheme
+                    ? BlackTheme.getNightDarkColor(name, color, darkColorScheme) : null;
+            if (blackArgb != null) {
+                blackColors.put(name, blackArgb);
+            }
+        });
+        Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
+
+        // 2. Assign values to the FabricatedOverlay
+        Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: assign_" + category);
+        resolvedColors.forEach((name, argbs) -> {
+            String prefix = "android:color/system_" + name;
+            overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8, argbs[0], null);
+            overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8, argbs[1], null);
+        });
+        blackColors.forEach((name, argb) -> overlay.setResourceValue(
+                "android:color/system_" + name + "_dark", TYPE_INT_COLOR_ARGB8, argb,
+                BlackTheme.NIGHT_CONFIGURATION));
+        Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
     }
 
     private void checkCancellation() throws CancellationException {

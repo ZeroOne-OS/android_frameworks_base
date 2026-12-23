@@ -42,9 +42,11 @@ import com.android.systemui.qs.panels.ui.viewmodel.EditModeLayoutTabViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeLayoutTabViewModel.DragState
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeTabsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.detailsViewModel
+import com.android.systemui.qs.panels.ui.viewmodel.editModeHapticsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.iconTilesViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.infiniteGridViewModelFactory
 import com.android.systemui.qs.panels.ui.viewmodel.textFeedbackContentViewModelFactory
+import com.android.systemui.shade.domain.interactor.fakeShadeModeInteractor
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.audioStreamSliderViewModelFactory
 
 object NoOpEditModeTabs : EditModeTabs {
@@ -118,6 +120,8 @@ val Kosmos.infiniteGridLayout by
             infiniteGridViewModelFactory,
             textFeedbackContentViewModelFactory,
             tileHapticsViewModelFactory,
+            fakeShadeModeInteractor,
+            editModeHapticsViewModel,
             NoOpEditModeTabs,
             NoOpEditModeLayoutTab,
             FakeEditModeLayoutTabViewModel(),

@@ -68,7 +68,6 @@
     <string name="status_bar_firewall">தீயரண்</string>
     <string name="battery_notification_channel_tv">மின்கல எச்சரிக்கை</string>
     <string name="screenshot_delete_label">நீக்குக</string>
-    <string name="screenshot_delete_description">திரைப்பிடிப்பை நீக்குக</string>
     <string name="screenrecord_lowquality_label">குறைந்த தரம்</string>
     <string name="screenrecord_lowquality_summary">சிறிய கோப்பு அளவிற்கு</string>
     <string name="screenrecord_longer_timeout_switch_label">பெரிய கோப்பு அளவு வரம்பு</string>

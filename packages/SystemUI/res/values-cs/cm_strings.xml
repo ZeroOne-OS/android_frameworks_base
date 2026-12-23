@@ -67,7 +67,6 @@
     <string name="status_bar_firewall">Firewall</string>
     <string name="battery_notification_channel_tv">Upozornění na stav baterie</string>
     <string name="screenshot_delete_label">Smazat</string>
-    <string name="screenshot_delete_description">Smazat snímky obrazovky</string>
     <string name="screenrecord_lowquality_label">Nižší kvalita</string>
     <string name="screenrecord_lowquality_summary">Pro menší velikost souboru</string>
     <string name="screenrecord_longer_timeout_switch_label">Omezení větší velikosti souborů</string>

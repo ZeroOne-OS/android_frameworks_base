@@ -15,23 +15,24 @@
 
 package com.android.systemui.statusbar.notification.icon.domain.interactor
 
-import android.content.Context
 import android.graphics.drawable.Icon
-import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryBypassInteractor
 import com.android.systemui.kairos.util.Either
 import com.android.systemui.kairos.util.mergeSecond
+import com.android.systemui.notifications.data.model.ActiveBundleModel
+import com.android.systemui.notifications.data.model.ActiveNotificationEntryModel
+import com.android.systemui.notifications.data.model.ActiveNotificationGroupModel
+import com.android.systemui.notifications.data.model.ActiveNotificationModel
+import com.android.systemui.notifications.data.repository.ActiveNotificationListRepository
+import com.android.systemui.notifications.data.repository.ActiveNotificationsStore
+import com.android.systemui.notifications.data.repository.get
+import com.android.systemui.qs.flags.StatusBarSettings
 import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
+import com.android.systemui.statusbar.data.model.NotificationClutterModel
 import com.android.systemui.statusbar.data.repository.NotificationListenerSettingsRepository
-import com.android.systemui.statusbar.notification.data.repository.ActiveNotificationListRepository
-import com.android.systemui.statusbar.notification.data.repository.ActiveNotificationsStore
 import com.android.systemui.statusbar.notification.data.repository.NotificationsKeyguardViewStateRepository
 import com.android.systemui.statusbar.notification.promoted.domain.interactor.AODPromotedNotificationInteractor
-import com.android.systemui.statusbar.notification.shared.ActiveBundleModel
-import com.android.systemui.statusbar.notification.shared.ActiveNotificationEntryModel
-import com.android.systemui.statusbar.notification.shared.ActiveNotificationGroupModel
-import com.android.systemui.statusbar.notification.shared.ActiveNotificationModel
 import com.android.wm.shell.bubbles.Bubbles
 import java.util.Optional
 import javax.inject.Inject
@@ -40,6 +41,7 @@ import kotlin.jvm.optionals.getOrNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -54,7 +56,6 @@ constructor(
     private val bubbles: Optional<Bubbles>,
     aodPromotedNotificationInteractor: AODPromotedNotificationInteractor,
     private val keyguardViewStateRepository: NotificationsKeyguardViewStateRepository,
-    @Application private val appContext: Context,
 ) {
     private val aodPromotedKeyToHide: Flow<String?> =
         combine(
@@ -76,6 +77,7 @@ constructor(
         showRepliedMessages: Boolean = true,
         showPulsing: Boolean = true,
         showAodPromoted: Boolean = true,
+        showAgentTask: Boolean = true,
     ): Flow<Set<ActiveNotificationIconModel>> {
         return combine(
             activeNotificationsRepository.activeNotifications,
@@ -113,6 +115,7 @@ constructor(
                                         showRepliedMessages = showRepliedMessages,
                                         showPulsing = showPulsing,
                                         aodPromotedKeyToHide = aodPromotedKeyToHide,
+                                        showAgentTask = showAgentTask,
                                         notifsFullyHidden = notifsFullyHidden,
                                     )
                                 }
@@ -149,6 +152,7 @@ constructor(
         showDismissed: Boolean,
         showRepliedMessages: Boolean,
         showPulsing: Boolean,
+        showAgentTask: Boolean,
         aodPromotedKeyToHide: String?,
         notifsFullyHidden: Boolean,
     ): Boolean {
@@ -159,6 +163,7 @@ constructor(
             !showRepliedMessages && model.isLastMessageFromReply -> false
             !showAmbient && model.isSuppressedFromStatusBar -> false
             !showPulsing && model.isPulsing && !notifsFullyHidden -> false
+            !showAgentTask && model.isAgentTaskHidingStatusBarIcon -> false
             model.key == aodPromotedKeyToHide -> false
             bubbles.getOrNull()?.isBubbleExpanded(model.key) == true -> false
             else -> true
@@ -177,7 +182,7 @@ constructor(
 }
 
 private fun ActiveNotificationModel.toIconModel(): ActiveNotificationIconModel? =
-    groupKey?.let {
+    groupKey?.let { groupKey ->
         ActiveNotificationIconModel(
             notifKey = key,
             groupKey = groupKey,
@@ -254,7 +259,7 @@ class StatusBarNotificationIconsInteractor
 @Inject
 constructor(
     @Background bgContext: CoroutineContext,
-    iconsInteractor: NotificationIconsInteractor,
+    private val iconsInteractor: NotificationIconsInteractor,
     settingsRepository: NotificationListenerSettingsRepository,
     systemSettingsRepository: SystemSettingsRepository,
 ) {
@@ -269,44 +274,69 @@ constructor(
                         showLowPriority = showSilentIcons,
                         showDismissed = false,
                         showRepliedMessages = false,
+                        showAgentTask = false,
                     )
                     .map { notifs -> notifs.count { it.statusBarIcon != null } }
             }
             .onStart { emit(0) }
             .flowOn(bgContext)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val statusBarNotifs: Flow<Set<ActiveNotificationIconModel>> =
+    /** With the combined count or the hidden mode there are no individual icons. */
+    private val hidesIndividualIcons: Flow<Boolean> =
         combine(
-            settingsRepository.showSilentStatusIcons,
-            systemSettingsRepository.intSetting("statusbar_combined_notif_count", 0),
-            systemSettingsRepository.intSetting("statusbar_notification_icon_mode", -1),
-        ) { showSilentIcons, combinedCountEnabled, iconMode ->
-            Triple(showSilentIcons, combinedCountEnabled == 1, iconMode)
-        }
-            .flatMapLatest { (showSilentIcons, isCombinedCountEnabled, iconMode) ->
-                val hideIndividualIcons = iconMode == 1 || iconMode == 2
-                        || (iconMode < 0 && isCombinedCountEnabled)
-                // Combined count or hidden mode: do not show individual icons.
-                if (hideIndividualIcons) {
-                    flowOf(emptySet())
-                } else {
-                    iconsInteractor
-                        .filteredNotifSet(
-                            showAmbient = false,
-                            showLowPriority = showSilentIcons,
-                            showDismissed = false,
-                            showRepliedMessages = false,
-                        )
-                        .map { notifs ->
-                            notifs
-                                .filter { it.statusBarIcon != null }
-                                .distinctBy { it.statusBarIcon!!.toString() }
-                                .toSet()
-                        }
+                systemSettingsRepository.intSetting("statusbar_combined_notif_count", 0),
+                systemSettingsRepository.intSetting("statusbar_notification_icon_mode", -1),
+            ) { combinedCount, iconMode ->
+                iconMode == 1 || iconMode == 2 || (iconMode < 0 && combinedCount == 1)
+            }
+            .distinctUntilChanged()
+
+    private val visibleNotifs: Flow<Set<ActiveNotificationIconModel>> =
+        if (StatusBarSettings.isEnabled) {
+                settingsRepository.notificationIconsStatus.flatMapLatest { status ->
+                    when (status) {
+                        is NotificationClutterModel.ShowAll ->
+                            getFilteredNotifs(iconsInteractor, showLowPriority = true)
+                        is NotificationClutterModel.HideSilent ->
+                            getFilteredNotifs(iconsInteractor, showLowPriority = false)
+                        is NotificationClutterModel.ShowNone -> flowOf(emptySet())
+                    }
+                }
+            } else {
+                settingsRepository.showSilentStatusIcons.flatMapLatest { showSilentIcons ->
+                    getFilteredNotifs(iconsInteractor, showLowPriority = showSilentIcons)
                 }
             }
             .flowOn(bgContext)
+
+    val statusBarNotifs: Flow<Set<ActiveNotificationIconModel>> =
+        hidesIndividualIcons
+            .flatMapLatest { hidden ->
+                if (hidden) {
+                    flowOf(emptySet())
+                } else {
+                    visibleNotifs.map { notifs ->
+                        notifs
+                            .filter { it.statusBarIcon != null }
+                            .distinctBy { it.statusBarIcon!!.toString() }
+                            .toSet()
+                    }
+                }
+            }
+            .flowOn(bgContext)
+
+    private fun getFilteredNotifs(
+        interactor: NotificationIconsInteractor,
+        showLowPriority: Boolean,
+    ): Flow<Set<ActiveNotificationIconModel>> {
+        return interactor.filteredNotifSet(
+            showAmbient = false,
+            showLowPriority = showLowPriority,
+            showDismissed = false,
+            showRepliedMessages = false,
+            showAgentTask = false,
+        )
+    }
 
     /** Emits `true` whenever there is at least one status bar notification. */
     val hasStatusBarNotifications: Flow<Boolean> =

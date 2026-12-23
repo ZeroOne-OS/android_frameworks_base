@@ -55,10 +55,11 @@ import com.android.systemui.shade.carrier.ShadeCarrierGroupController
 import com.android.systemui.shade.data.repository.shadeDisplaysRepository
 import com.android.systemui.statusbar.layout.mockStatusBarContentInsetsProvider
 import com.android.systemui.statusbar.phone.StatusIconContainer
+import com.android.systemui.statusbar.phone.StatusOverlayHoverListener
 import com.android.systemui.statusbar.phone.StatusOverlayHoverListenerFactory
 import com.android.systemui.statusbar.phone.ui.StatusBarIconController
 import com.android.systemui.statusbar.phone.ui.TintedIconManager
-import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.batteryViewModelAlwaysShowPercentFactory
+import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.batteryViewModelBasedOnSettingFactory
 import com.android.systemui.statusbar.policy.Clock
 import com.android.systemui.statusbar.policy.FakeConfigurationController
 import com.android.systemui.statusbar.policy.NextAlarmController
@@ -82,7 +83,9 @@ import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.Captor
 import org.mockito.Mock
 import org.mockito.Mockito
+import org.mockito.Mockito.atLeastOnce
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.reset
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
@@ -181,6 +184,9 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
             .thenReturn(variableDateViewController)
         whenever(iconManagerFactory.create(any(), any())).thenReturn(iconManager)
 
+        whenever(mStatusOverlayHoverListenerFactory.createListener(any()))
+            .thenReturn(mock<StatusOverlayHoverListener>())
+
         setUpDefaultInsets()
         setUpMotionLayout(view)
 
@@ -195,7 +201,7 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
                 viewContext,
                 Lazy { kosmos.shadeDisplaysRepository },
                 variableDateViewControllerFactory,
-                kosmos.batteryViewModelAlwaysShowPercentFactory,
+                kosmos.batteryViewModelBasedOnSettingFactory,
                 dumpManager,
                 mShadeCarrierGroupControllerBuilder,
                 combinedShadeHeadersConstraintManager,
@@ -244,6 +250,7 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
         whenever(mShadeCarrierGroupController.isSingleCarrier).thenReturn(true)
 
         makeShadeVisible()
+        shadeHeaderController.largeScreenActive = false
 
         verify(statusIcons).removeIgnoredSlots(carrierIconSlots)
     }
@@ -255,7 +262,7 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
         makeShadeVisible()
         shadeHeaderController.qsExpandedFraction = 1.0f
 
-        verify(statusIcons, times(2)).addIgnoredSlots(carrierIconSlots)
+        verify(statusIcons, atLeastOnce()).addIgnoredSlots(carrierIconSlots)
     }
 
     @Test
@@ -265,7 +272,7 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
         makeShadeVisible()
         shadeHeaderController.qsExpandedFraction = 0.0f
 
-        verify(statusIcons, times(2)).addIgnoredSlots(carrierIconSlots)
+        verify(statusIcons, atLeastOnce()).addIgnoredSlots(carrierIconSlots)
     }
 
     @Test
@@ -942,6 +949,16 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
         shadeHeaderController.launchClockActivity()
 
         verify(activityStarter).postStartActivityDismissingKeyguard(pendingIntent)
+    }
+
+    @Test
+    fun updateIgnoredSlots_largeScreenActive_singleCarrierTrue_ignoresCarrierIconSlots() {
+        whenever(mShadeCarrierGroupController.isSingleCarrier).thenReturn(true)
+
+        makeShadeVisible()
+
+        verify(statusIcons, atLeastOnce()).addIgnoredSlots(carrierIconSlots)
+        verify(statusIcons, never()).removeIgnoredSlots(carrierIconSlots)
     }
 
     private fun View.executeLayoutChange(

@@ -43,15 +43,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.approachLayout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -64,20 +69,23 @@ import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.LowestZIndexContentPicker
 import com.android.compose.gesture.NestedScrollableBound
+import com.android.compose.modifiers.surfaceShadow
 import com.android.compose.modifiers.thenIf
 import com.android.compose.settings.rememberSystemIntSetting
 import com.android.mechanics.behavior.VerticalExpandContainerSpec
 import com.android.mechanics.behavior.verticalExpandContainerBackground
 import com.android.mechanics.compose.modifier.motionDriver
+import com.android.mechanics.compose.modifier.rememberMotionDriverState
 import com.android.systemui.qs.ui.composable.TileRevealFlag
 import com.android.systemui.res.R
-import com.android.systemui.scene.ui.composable.LocalSceneContainerPreloadedResources
+import com.android.systemui.scene.ui.composable.ShadeDimens
 import com.android.systemui.shade.ui.ShadeColors.shadePanel
 import com.android.systemui.shade.ui.ShadeColors.shadePanelScrimBehind
-import com.android.systemui.statusbar.SurfaceBlurSettings
 import com.android.systemui.shade.ui.composable.OverlayShade.Colors
 import com.android.systemui.shade.ui.composable.OverlayShade.Dimensions
 import com.android.systemui.shade.ui.composable.OverlayShade.rememberShadeExpansionMotion
+import com.android.systemui.shared.Flags.enableSurfaceShadow
+import com.android.systemui.statusbar.SurfaceBlurSettings
 import kotlin.math.min
 
 /** Renders a lightweight shade UI container, as an overlay. */
@@ -88,6 +96,7 @@ fun ContentScope.OverlayShade(
     alignmentOnWideScreens: Alignment.Horizontal,
     statusBarHeightPx: Int,
     enableTransparency: Boolean,
+    addShadow: Boolean = false,
     onScrimClicked: () -> Unit,
     modifier: Modifier = Modifier,
     panelTopSpacing: Dp = 0.dp,
@@ -100,7 +109,7 @@ fun ContentScope.OverlayShade(
     header: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val isFullWidth = LocalSceneContainerPreloadedResources.current.isFullWidthShade
+    val isFullWidth = ShadeDimens.IsFullWidth
     val panelSpec = rememberShadeExpansionMotion(isFullWidth)
     val panelCornerRadiusPx = with(LocalDensity.current) { panelSpec.radius.toPx() }
     val panelAlignment =
@@ -143,12 +152,37 @@ fun ContentScope.OverlayShade(
                         modifier =
                             Modifier.overscroll(verticalOverscrollEffect)
                                 .element(panelElement)
-                                .thenIf(TileRevealFlag.isEnabled) {
-                                    Modifier.motionDriver(
-                                        contentScope = this@OverlayShade,
-                                        label = "OverlayShade",
-                                    )
+                                .thenIf(addShadow) {
+                                    if (enableSurfaceShadow()) {
+                                        Modifier.surfaceShadow(
+                                            shape = RoundedCornerShape(panelSpec.radius)
+                                        )
+                                    } else {
+                                        Modifier.shadow(
+                                            elevation = 6.dp,
+                                            shape = RoundedCornerShape(panelSpec.radius),
+                                        )
+                                    }
                                 }
+                                .then(
+                                    if (TileRevealFlag.isEnabledInDualShade) {
+                                        var containerHeight by remember {
+                                            mutableFloatStateOf(Float.NaN)
+                                        }
+                                        Modifier.onSizeChanged {
+                                                containerHeight = it.height.toFloat()
+                                            }
+                                            .motionDriver(
+                                                state =
+                                                    rememberMotionDriverState(
+                                                        input = { containerHeight }
+                                                    ),
+                                                label = "OverlayShade",
+                                            )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .width(Dimensions.PanelWidth)
                                 // TODO(440566878): Investigate if this can be optimized by replacing
                                 // with onLayoutRectChanged.
@@ -401,15 +435,15 @@ object OverlayShade {
         val PanelCornerRadius: Dp
             @Composable
             @ReadOnlyComposable
-            get() = dimensionResource(R.dimen.overlay_shade_panel_shape_radius)
+            get() = dimensionResource(R.dimen.overlay_panel_shape_radius)
 
         val PanelPaddingHorizontal: Dp
             @Composable
             @ReadOnlyComposable
-            get() = dimensionResource(R.dimen.shade_panel_margin_horizontal)
+            get() = dimensionResource(R.dimen.overlay_panel_margin_horizontal)
 
         val PanelWidth: Dp
-            @Composable @ReadOnlyComposable get() = dimensionResource(R.dimen.shade_panel_width)
+            @Composable @ReadOnlyComposable get() = dimensionResource(R.dimen.overlay_panel_width)
     }
 
     @Composable

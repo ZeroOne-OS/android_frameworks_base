@@ -18,6 +18,7 @@ package android.hardware.display;
 
 import static android.provider.Settings.Secure.SCREEN_OFF_UNLOCK_UDFPS_ENABLED;
 
+import android.annotation.Hide;
 import android.annotation.TestApi;
 import android.content.Context;
 import android.content.Intent;
@@ -37,8 +38,6 @@ import java.util.Map;
 
 /**
  * AmbientDisplayConfiguration encapsulates reading access to the configuration of ambient display.
- *
- * @hide
  */
 @TestApi
 public class AmbientDisplayConfiguration {
@@ -75,7 +74,6 @@ public class AmbientDisplayConfiguration {
 
     final SparseArray<Map<String, String>> mUsersInitialValues = new SparseArray<>();
 
-    /** @hide */
     @TestApi
     public AmbientDisplayConfiguration(Context context) {
         mContext = context;
@@ -84,19 +82,14 @@ public class AmbientDisplayConfiguration {
                 mContext.getResources().getBoolean(R.bool.config_dozePickupGestureEnabled);
         mScreenOffUdfpsAvailable =
                 mContext.getResources().getBoolean(R.bool.config_screen_off_udfps_enabled);
-        mDozeEnabledByDefault =
-                !com.android.server.display.feature.flags.Flags.configurableDefaultDozeValues()
-                        || mContext.getResources().getBoolean(R.bool.config_dozeEnabled);
-        mTapGestureEnabledByDefault =
-                !com.android.server.display.feature.flags.Flags.configurableDefaultDozeValues()
-                        || mContext.getResources().getBoolean(R.bool.config_dozeTapGestureEnabled);
-        mDoubleTapGestureEnabledByDefault =
-                !com.android.server.display.feature.flags.Flags.configurableDefaultDozeValues()
-                        || mContext.getResources().getBoolean(
-                        R.bool.config_dozeDoubleTapGestureEnabled);
+        mDozeEnabledByDefault = mContext.getResources().getBoolean(R.bool.config_dozeEnabled);
+        mTapGestureEnabledByDefault = mContext.getResources().getBoolean(
+                R.bool.config_dozeTapGestureEnabled);
+        mDoubleTapGestureEnabledByDefault = mContext.getResources().getBoolean(
+                R.bool.config_dozeDoubleTapGestureEnabled);
     }
 
-    /** @hide */
+    @Hide
     public boolean enabled(int user) {
         return pulseOnNotificationEnabled(user)
                 || pulseOnLongPressEnabled(user)
@@ -115,20 +108,20 @@ public class AmbientDisplayConfiguration {
                 || screenOffUdfpsEnabled(user);
     }
 
-    /** @hide */
+    @Hide
     public boolean pulseOnNotificationEnabled(int user) {
         return boolSetting(Settings.Secure.DOZE_ENABLED, user,
                 mDozeEnabledByDefault ? 1 : 0)
                 && pulseOnNotificationAvailable();
     }
 
-    /** @hide */
+    @Hide
     public boolean pulseOnNotificationAvailable() {
         return mContext.getResources().getBoolean(R.bool.config_pulseOnNotificationsAvailable)
                 && ambientDisplayAvailable();
     }
 
-    /** @hide */
+    @Hide
     public boolean isAmbientTickerEnabled(int user) {
         return boolSettingDefaultOff(Settings.Secure.PULSE_ON_NEW_TRACKS, user);
     }
@@ -140,7 +133,7 @@ public class AmbientDisplayConfiguration {
                 && dozePickupSensorAvailable();
     }
 
-    /** @hide */
+    @Hide
     public boolean pickupGestureAmbient(int user) {
         return boolSettingDefaultOff(Settings.Secure.DOZE_PICK_UP_GESTURE_AMBIENT, user)
                 && pickupGestureEnabled(user) && pulseOnNotificationEnabled(user);
@@ -157,7 +150,7 @@ public class AmbientDisplayConfiguration {
         return mContext.getResources().getBoolean(R.bool.config_dozePulsePickup);
     }
 
-    /** @hide */
+    @Hide
     public boolean tiltGestureEnabled(int user) {
         return boolSettingDefaultOff(Settings.Secure.DOZE_TILT_GESTURE, user)
                 && dozeTiltSensorAvailable();
@@ -198,7 +191,7 @@ public class AmbientDisplayConfiguration {
                 && tapSensorAvailable();
     }
 
-    /** @hide */
+    @Hide
     public boolean tapGestureAmbient(int user) {
         return boolSettingDefaultOn(Settings.Secure.DOZE_TAP_GESTURE_AMBIENT, user)
                 && tapGestureEnabled(user);
@@ -220,19 +213,19 @@ public class AmbientDisplayConfiguration {
         return false;
     }
 
-    /** @hide */
+    @Hide
     public boolean doubleTapGestureEnabled(int user) {
         return boolSetting(Settings.Secure.DOZE_DOUBLE_TAP_GESTURE, user,
                 mDoubleTapGestureEnabledByDefault ? 1 : 0)
                 && doubleTapSensorAvailable();
     }
 
-    /** @hide */
+    @Hide
     public boolean doubleTapSensorAvailable() {
         return !TextUtils.isEmpty(doubleTapSensorType());
     }
 
-    /** @hide */
+    @Hide
     public boolean doubleTapGestureVibrate(int user) {
         return boolSettingDefaultOff(Settings.Secure.DOZE_DOUBLE_TAP_GESTURE_VIBRATE, user)
                 && doubleTapGestureEnabled(user);
@@ -246,7 +239,7 @@ public class AmbientDisplayConfiguration {
                 && !alwaysOnEnabled(user);
     }
 
-    /** @hide */
+    @Hide
     public boolean screenOffUdfpsEnabled(int user) {
         if (!mScreenOffUdfpsAvailable) return false;
         return mContext.getResources().getBoolean(R.bool.config_screen_off_udfps_default_on)
@@ -254,37 +247,38 @@ public class AmbientDisplayConfiguration {
                 : boolSettingDefaultOff(SCREEN_OFF_UNLOCK_UDFPS_ENABLED, user);
     }
 
-    /** @hide */
+    @Hide
     public boolean wakeScreenGestureAvailable() {
         return mContext.getResources()
                 .getBoolean(R.bool.config_dozeWakeLockScreenSensorAvailable);
     }
 
-    /** @hide */
+    @Hide
     public boolean wakeLockScreenGestureEnabled(int user) {
         return boolSettingDefaultOn(Settings.Secure.DOZE_WAKE_LOCK_SCREEN_GESTURE, user)
                 && wakeScreenGestureAvailable();
     }
 
-    /** @hide */
+    @Hide
     public boolean wakeDisplayGestureEnabled(int user) {
         return boolSettingDefaultOn(Settings.Secure.DOZE_WAKE_DISPLAY_GESTURE, user)
                 && wakeScreenGestureAvailable();
     }
 
-    /** @hide */
+    @Hide
     public long getWakeLockScreenDebounce() {
         return mContext.getResources().getInteger(R.integer.config_dozeWakeLockScreenDebounce);
     }
 
-    /** @hide */
+    @Hide
     public String doubleTapSensorType() {
         return mContext.getResources().getString(R.string.config_dozeDoubleTapSensorType);
     }
 
-    /** @hide
+    /**
      * May support multiple postures.
      */
+    @Hide
     public String[] tapSensorTypeMapping() {
         String[] postureMapping =
                 mContext.getResources().getStringArray(R.array.config_dozeTapSensorPostureMapping);
@@ -296,22 +290,22 @@ public class AmbientDisplayConfiguration {
         return postureMapping;
     }
 
-    /** @hide */
+    @Hide
     public String longPressSensorType() {
         return mContext.getResources().getString(R.string.config_dozeLongPressSensorType);
     }
 
-    /** @hide */
+    @Hide
     public String udfpsLongPressSensorType() {
         return mContext.getResources().getString(R.string.config_dozeUdfpsLongPressSensorType);
     }
 
-    /** @hide */
+    @Hide
     public String quickPickupSensorType() {
         return mContext.getResources().getString(R.string.config_quickPickupSensorType);
     }
 
-    /** @hide */
+    @Hide
     public boolean pulseOnLongPressEnabled(int user) {
         return pulseOnLongPressAvailable() && boolSettingDefaultOff(
                 Settings.Secure.DOZE_PULSE_ON_LONG_PRESS, user);
@@ -323,8 +317,6 @@ public class AmbientDisplayConfiguration {
 
     /**
      * Returns if Always-on-Display functionality is enabled on the display for a specified user.
-     *
-     * @hide
      */
     @TestApi
     public boolean alwaysOnEnabled(int user) {
@@ -364,8 +356,6 @@ public class AmbientDisplayConfiguration {
 
     /**
      * Returns if Always-on-Display functionality is available on the display.
-     *
-     * @hide
      */
     @TestApi
     public boolean alwaysOnAvailable() {
@@ -375,30 +365,28 @@ public class AmbientDisplayConfiguration {
 
     /**
      * Returns if Always-on-Display functionality is available on the display for a specified user.
-     *
-     *  @hide
      */
     @TestApi
     public boolean alwaysOnAvailableForUser(int user) {
         return alwaysOnAvailable() && !accessibilityInversionEnabled(user);
     }
 
-    /** @hide */
+    @Hide
     public String ambientDisplayComponent() {
         return mContext.getResources().getString(R.string.config_dozeComponent);
     }
 
-    /** @hide */
+    @Hide
     public boolean accessibilityInversionEnabled(int user) {
         return boolSettingDefaultOff(Settings.Secure.ACCESSIBILITY_DISPLAY_INVERSION_ENABLED, user);
     }
 
-    /** @hide */
+    @Hide
     public boolean ambientDisplayAvailable() {
         return !TextUtils.isEmpty(ambientDisplayComponent());
     }
 
-    /** @hide */
+    @Hide
     public boolean dozeSuppressed(int user) {
         return boolSettingDefaultOff(Settings.Secure.SUPPRESS_DOZE, user);
     }
@@ -423,13 +411,11 @@ public class AmbientDisplayConfiguration {
         return Settings.Secure.getIntForUser(mContext.getContentResolver(), name, def, user) != 0;
     }
 
-    /** @hide */
     @TestApi
     public void disableDozeSettings(int userId) {
         disableDozeSettings(false /* shouldDisableNonUserConfigurable */, userId);
     }
 
-    /** @hide */
     @TestApi
     public void disableDozeSettings(boolean shouldDisableNonUserConfigurable, int userId) {
         Map<String, String> initialValues = mUsersInitialValues.get(userId);
@@ -451,7 +437,6 @@ public class AmbientDisplayConfiguration {
         mUsersInitialValues.put(userId, initialValues);
     }
 
-    /** @hide */
     @TestApi
     public void restoreDozeSettings(int userId) {
         final Map<String, String> initialValues = mUsersInitialValues.get(userId);

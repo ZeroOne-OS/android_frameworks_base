@@ -17,11 +17,10 @@
 package com.android.systemui.scene.domain.startable
 
 import android.content.applicationContext
+import android.service.dream.dreamManager
 import com.android.systemui.animation.activityTransitionAnimator
-import com.android.systemui.authentication.domain.interactor.authenticationInteractor
 import com.android.systemui.bouncer.domain.interactor.alternateBouncerInteractor
 import com.android.systemui.bouncer.domain.interactor.bouncerInteractor
-import com.android.systemui.bouncer.domain.interactor.simBouncerInteractor
 import com.android.systemui.classifier.falsingCollector
 import com.android.systemui.classifier.falsingManager
 import com.android.systemui.deviceentry.domain.interactor.deviceEntryFaceAuthInteractor
@@ -29,27 +28,23 @@ import com.android.systemui.deviceentry.domain.interactor.deviceEntryHapticsInte
 import com.android.systemui.deviceentry.domain.interactor.deviceEntryInteractor
 import com.android.systemui.deviceentry.domain.interactor.deviceUnlockedInteractor
 import com.android.systemui.haptics.msdl.msdlPlayer
-import com.android.systemui.haptics.vibratorHelper
-import com.android.systemui.keyguard.data.windowManagerLockscreenVisibilityManager
-import com.android.systemui.keyguard.dismissCallbackRegistry
 import com.android.systemui.keyguard.domain.interactor.keyguardEnabledInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardOcclusionInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardShowWhileAwakeInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardSurfaceBehindInteractor
-import com.android.systemui.keyguard.domain.interactor.keyguardWakeDirectlyToGoneInteractor
-import com.android.systemui.keyguard.domain.interactor.trustInteractor
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.Kosmos.Fixture
+import com.android.systemui.kosmos.testDispatcher
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.model.sysuiStateInteractor
 import com.android.systemui.plugins.statusbar.statusBarStateController
 import com.android.systemui.power.domain.interactor.powerInteractor
 import com.android.systemui.scene.domain.interactor.disabledContentInteractor
-import com.android.systemui.scene.domain.interactor.onBootTransitionInteractor
 import com.android.systemui.scene.domain.interactor.sceneBackInteractor
 import com.android.systemui.scene.domain.interactor.sceneInteractor
+import com.android.systemui.scene.domain.interactor.sharedSceneContainerStartableInteractor
 import com.android.systemui.scene.session.shared.shadeSessionStorage
 import com.android.systemui.scene.shared.logger.sceneLogger
 import com.android.systemui.shade.domain.interactor.shadeDisplaysInteractor
@@ -60,6 +55,7 @@ import com.android.systemui.statusbar.notificationLockscreenUserManager
 import com.android.systemui.statusbar.notificationShadeWindowController
 import com.android.systemui.statusbar.phone.centralSurfacesOptional
 import com.android.systemui.statusbar.policy.domain.interactor.deviceProvisioningInteractor
+import com.android.systemui.user.domain.interactor.selectedUserInteractor
 
 val Kosmos.sceneContainerStartable by Fixture {
     SceneContainerStartable(
@@ -68,8 +64,7 @@ val Kosmos.sceneContainerStartable by Fixture {
         alternateBouncerInteractor = alternateBouncerInteractor,
         applicationContext = applicationContext,
         applicationScope = testScope.backgroundScope,
-        authenticationInteractor = { authenticationInteractor },
-        bootInteractor = onBootTransitionInteractor,
+        backgroundDispatcher = testDispatcher,
         bouncerInteractor = bouncerInteractor,
         centralSurfacesOptLazy = { centralSurfacesOptional },
         deviceEntryHapticsInteractor = deviceEntryHapticsInteractor,
@@ -77,7 +72,7 @@ val Kosmos.sceneContainerStartable by Fixture {
         deviceProvisioningInteractor = deviceProvisioningInteractor,
         deviceUnlockedInteractor = deviceUnlockedInteractor,
         disabledContentInteractor = disabledContentInteractor,
-        dismissCallbackRegistry = dismissCallbackRegistry,
+        dreamManager = dreamManager,
         faceUnlockInteractor = deviceEntryFaceAuthInteractor,
         falsingCollector = falsingCollector,
         falsingManager = falsingManager,
@@ -92,20 +87,17 @@ val Kosmos.sceneContainerStartable by Fixture {
         sceneBackInteractor = sceneBackInteractor,
         sceneInteractor = sceneInteractor,
         sceneLogger = sceneLogger,
+        selectedUserInteractor = selectedUserInteractor,
         shadeDisplaysInteractor = { shadeDisplaysInteractor },
         shadeInteractor = shadeInteractor,
         shadeModeInteractor = shadeModeInteractor,
         shadeSessionStorage = shadeSessionStorage,
-        simBouncerInteractor = { simBouncerInteractor },
+        sharedSceneContainerInteractor = sharedSceneContainerStartableInteractor,
         statusBarStateController = statusBarStateController,
         surfaceBehindInteractor = keyguardSurfaceBehindInteractor,
         sysuiStateInteractor = sysuiStateInteractor,
         tableLogBuffer = logcatTableLogBuffer(this, "sceneFrameworkTableLogBuffer"),
-        trustInteractor = trustInteractor,
-        vibratorHelper = vibratorHelper,
-        wakeDirectlyToGoneInteractor = keyguardWakeDirectlyToGoneInteractor,
         windowController = notificationShadeWindowController,
-        windowManagerLockscreenVisibilityManager = windowManagerLockscreenVisibilityManager,
         // go/keep-sorted end
     )
 }

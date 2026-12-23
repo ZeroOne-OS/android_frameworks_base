@@ -68,7 +68,6 @@
     <string name="status_bar_firewall">Tường lửa</string>
     <string name="battery_notification_channel_tv">Cảnh báo pin</string>
     <string name="screenshot_delete_label">Xóa</string>
-    <string name="screenshot_delete_description">Xóa ảnh chụp màn hình</string>
     <string name="screenrecord_lowquality_label">Chất lượng thấp hơn</string>
     <string name="screenrecord_lowquality_summary">Để có kích thước tệp nhỏ hơn</string>
     <string name="screenrecord_longer_timeout_switch_label">Giới hạn kích thước tệp lớn hơn</string>
@@ -77,11 +76,4 @@
     <string name="screenrecord_skip_time_summary">Loại bỏ 3 giây đếm ngược</string>
     <string name="screenrecord_hevc_switch_label">Mã hóa HEVC</string>
     <string name="screenrecord_hevc_switch_summary">Sử dụng bộ mã hóa HEVC hiệu quả hơn</string>
-    <string name="accessory_popup_connected">Đã kết nối</string>
-    <string name="accessory_popup_charging">Đang sạc</string>
-    <string name="accessory_popup_fully_charged">Đã sạc đầy</string>
-    <string name="accessory_popup_battery_low">Pin yếu</string>
-    <string name="accessory_popup_connecting">Đang kết nối\u2026</string>
-    <string name="accessory_popup_pairing_failed">Không thể kết nối \u00b7 Nhấn để thử lại</string>
-    <string name="accessory_popup_bluetooth_disabled">Nhấn để bật Bluetooth</string>
 </resources>

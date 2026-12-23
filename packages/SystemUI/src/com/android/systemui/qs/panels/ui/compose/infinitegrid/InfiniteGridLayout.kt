@@ -17,10 +17,15 @@
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
 import android.media.AudioManager
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -30,16 +35,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.integerResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
@@ -51,13 +56,9 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.grid.ui.compose.VerticalSpannedGrid
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
-import com.android.systemui.qs.flags.QsLayoutMode
 import com.android.systemui.qs.panels.data.repository.QSColumnsRepository
-import com.android.systemui.qs.panels.domain.interactor.QSPreferencesInteractor
 import com.android.systemui.qs.panels.domain.interactor.QsBrightnessSliderVisibilityInteractor
 import com.android.systemui.qs.panels.domain.interactor.QsVolumeSliderVisibilityInteractor
-import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
-import com.android.systemui.shade.shared.model.ShadeMode
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
 import com.android.systemui.qs.panels.ui.compose.EditTileListState
 import com.android.systemui.qs.panels.ui.compose.LocalDeferQsTileContent
@@ -66,8 +67,7 @@ import com.android.systemui.qs.panels.ui.compose.TileListener
 import com.android.systemui.qs.panels.ui.compose.bounceableInfo
 import com.android.systemui.qs.panels.ui.viewmodel.BounceableTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
-import com.android.systemui.qs.panels.ui.viewmodel.EditModeLayoutTabViewModel
-import com.android.systemui.qs.panels.ui.viewmodel.EditModeTabsViewModel
+import com.android.systemui.qs.panels.ui.viewmodel.EditModeHapticsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.IconTilesViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.InfiniteGridViewModel
@@ -76,7 +76,9 @@ import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.qs.ui.composable.QsVolumeSliderRow
+import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.res.R
+import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.flag.DualShadeFlag
 import com.android.systemui.shade.ui.composable.DualShadeMotion
 import com.android.systemui.shade.ui.composable.LocalDualShadeMotion
@@ -95,16 +97,13 @@ constructor(
     override val viewModelFactory: InfiniteGridViewModel.Factory,
     private val textFeedbackContentViewModelFactory: TextFeedbackContentViewModel.Factory,
     private val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
-    private val editModeTabs: EditModeTabs,
-    private val editModeLayoutTab: EditModeLayoutTab,
-    private val editModeLayoutTabViewModel: EditModeLayoutTabViewModel,
-    private val qsPreferencesInteractor: QSPreferencesInteractor,
     private val brightnessSliderVisibilityInteractor: QsBrightnessSliderVisibilityInteractor,
     private val volumeSliderVisibilityInteractor: QsVolumeSliderVisibilityInteractor,
-    private val shadeModeInteractor: ShadeModeInteractor,
     private val brightnessSliderViewModelFactory: BrightnessSliderViewModel.Factory,
     private val audioStreamSliderViewModelFactory: AudioStreamSliderViewModel.Factory,
     private val qsColumnsRepository: QSColumnsRepository,
+    private val shadeModeInteractor: ShadeModeInteractor,
+    private val editModeHapticsViewModel: EditModeHapticsViewModel,
 ) : PaginatableGridLayout {
 
     @Composable
@@ -207,7 +206,7 @@ constructor(
             val it = sizedTiles[spanIndex]
 
             // Scene coordinates describe the resting tile; only its contents carry the effect.
-            Element(it.tile.spec.toElementKey(), Modifier) {
+            Element(it.tile.spec.toElementKey(enableRevealEffect), Modifier) {
                 if (!deferTileContent || spanIndex < readyTileCount) {
                     Tile(
                         tile = it.tile,
@@ -256,6 +255,52 @@ constructor(
             rememberViewModel(traceName = "InfiniteGridLayout.EditTileGrid") {
                 viewModelFactory.create()
             }
+        val showDualShadeScrollbar =
+            shadeModeInteractor.isDualShade &&
+                booleanResource(R.bool.config_enableScrollbarInDualShadeQSEditMode)
+        val dualShadeHorizontalPadding = QuickSettingsShade.Dimensions.HorizontalPadding
+
+        val scrollbarModifierFactory: (@Composable (ScrollState) -> Modifier)? =
+            remember(showDualShadeScrollbar, dualShadeHorizontalPadding) {
+                if (showDualShadeScrollbar) {
+                    @Composable { scrollState: ScrollState ->
+                        val scrollIndicatorState = scrollState.scrollIndicatorState
+                        if (scrollIndicatorState != null) {
+                            Modifier.nonInteractiveScrollbar(
+                                    state = scrollIndicatorState,
+                                    orientation = Orientation.Vertical,
+                                    thumbColor = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    thickness = 4.dp,
+                                    isFadeEnabled = false,
+                                )
+                                .padding(horizontal = dualShadeHorizontalPadding)
+                        } else {
+                            Modifier
+                        }
+                    }
+                } else {
+                    null
+                }
+            }
+        // If the scrollbar is enabled, the horizontal padding is not set in the container so that
+        // to position the scrollbar at the edge. Therefore, we need to add the horizontal padding
+        // to the top bar.
+        val topBarModifier =
+            remember(showDualShadeScrollbar, dualShadeHorizontalPadding) {
+                if (showDualShadeScrollbar) {
+                    Modifier.padding(horizontal = dualShadeHorizontalPadding)
+                } else {
+                    Modifier
+                }
+            }
+        val isLayoutModeEnabled = viewModel.isLayoutModeEnabled
+        val layoutTabViewModel =
+            rememberViewModel(traceName = "InfiniteGridLayout.EditTileGrid") {
+                viewModel.editModeLayoutTabViewModelFactory.create(
+                    isDualShade = shadeModeInteractor.isDualShade
+                )
+            }
         val columnsViewModel =
             rememberViewModel(traceName = "InfiniteGridLayout.EditTileGrid") {
                 viewModel.columnsWithMediaViewModelFactory.createWithoutMediaTracking()
@@ -300,17 +345,17 @@ constructor(
 
         val currentTiles by rememberUpdatedState(tiles.filter { it.isCurrent })
         val listState =
-            remember(columns, largeTilesSpan, classicStyle) {
+            remember(columns, largeTilesSpan, isLayoutModeEnabled, classicStyle) {
                 EditTileListState(
                     currentTiles,
                     largeTiles,
                     columns = columns,
                     largeTilesSpan = largeTilesSpan,
+                    hapticsViewModel = editModeHapticsViewModel.takeIf { isLayoutModeEnabled },
                 )
             }
         LaunchedEffect(currentTiles, largeTiles) { listState.updateTiles(currentTiles, largeTiles) }
 
-        val editModeTabsViewModel = remember { EditModeTabsViewModel() }
         val layoutBrightnessSliderViewModel =
             rememberViewModel("InfiniteGridLayout.EditLayoutBrightness") {
                 brightnessSliderViewModelFactory.create(supportsMirroring = false)
@@ -324,32 +369,10 @@ constructor(
                     coroutineScope,
                 )
             }
-        if (QsLayoutMode.isEnabled) {
-            LaunchedEffect(editModeLayoutTabViewModel) {
-                qsPreferencesInteractor.shadeComponents.collect { order ->
-                    editModeLayoutTabViewModel.setComponents(order)
-                }
-            }
-            LaunchedEffect(editModeLayoutTabViewModel) {
-                var wasDragging = false
-                snapshotFlow {
-                        (editModeLayoutTabViewModel.dragState != null) to
-                            editModeLayoutTabViewModel.components.toList()
-                    }
-                    .collect { (dragging, order) ->
-                        if (wasDragging && !dragging) {
-                            qsPreferencesInteractor.setShadeComponents(order)
-                        }
-                        wasDragging = dragging
-                    }
-            }
-        }
-
         val brightnessVisibility by
             brightnessSliderVisibilityInteractor.visibility.collectAsStateWithLifecycle()
         val volumeVisibility by
             volumeSliderVisibilityInteractor.visibility.collectAsStateWithLifecycle()
-        val shadeMode by shadeModeInteractor.shadeMode.collectAsStateWithLifecycle()
 
         DefaultEditTileGrid(
             listState = listState,
@@ -359,16 +382,18 @@ constructor(
             snapshotViewModel = snapshotViewModel,
             onStopEditing = onStopEditing,
             topBarActions = actions,
-            editModeTabs = editModeTabs.takeIf { QsLayoutMode.isEnabled },
-            editModeTabsViewModel = editModeTabsViewModel.takeIf { QsLayoutMode.isEnabled },
-            editModeLayoutTab = editModeLayoutTab.takeIf { QsLayoutMode.isEnabled },
-            editModeLayoutTabViewModel =
-                editModeLayoutTabViewModel.takeIf { QsLayoutMode.isEnabled },
+            useSingleLineTopBar = shadeModeInteractor.isDualShade,
+            isLayoutModeEnabled = isLayoutModeEnabled,
+            layoutTabViewModel = layoutTabViewModel,
+            layoutTabComposer = viewModel.editModeLayoutTabComposer,
+            editModeTabsComposer = viewModel.editModeTabsComposer,
+            scrollbarModifierFactory = scrollbarModifierFactory,
+            topBarModifier = topBarModifier,
             brightnessVisibility = brightnessVisibility,
             onBrightnessVisibilityChange = brightnessSliderVisibilityInteractor::setVisibility,
             volumeVisibility = volumeVisibility,
             onVolumeVisibilityChange = volumeSliderVisibilityInteractor::setVisibility,
-            isDualShade = shadeMode is ShadeMode.Dual,
+            isDualShade = shadeModeInteractor.isDualShade,
             layoutBrightness = {
                 BrightnessSliderContainer(
                     viewModel = layoutBrightnessSliderViewModel,

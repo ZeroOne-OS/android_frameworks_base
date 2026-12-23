@@ -42,10 +42,12 @@ constructor(
     private val expandedAudioTileDetailsFeatureInteractor: ExpandedAudioTileDetailsFeatureInteractor,
 ) {
 
+    private val isVolumeAndPowerBlurEnabled = isVolumeAndPowerBlurEnabled()
+
     val isVolumeDialogVertical = expandedAudioTileDetailsFeatureInteractor.isVolumeDialogVertical()
 
     // Show blur if the flag is enabled and the volume dialog is vertical
-    val showBlur = isVolumeAndPowerBlurEnabled() && isVolumeDialogVertical
+    val showBlur = isVolumeAndPowerBlurEnabled && isVolumeDialogVertical
 
     val sliders: Flow<VolumeDialogSliderUiModel> =
         slidersInteractor.sliders

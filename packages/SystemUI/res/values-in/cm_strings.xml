@@ -68,7 +68,6 @@
     <string name="status_bar_firewall">Firewall</string>
     <string name="battery_notification_channel_tv">Peringatan baterai</string>
     <string name="screenshot_delete_label">Hapus</string>
-    <string name="screenshot_delete_description">Hapus tangkapan layar</string>
     <string name="screenrecord_lowquality_label">Kualitas rendah</string>
     <string name="screenrecord_lowquality_summary">Untuk ukuran file yang lebih kecil</string>
     <string name="screenrecord_longer_timeout_switch_summary">Batasi ukuran perekaman hingga 15 GB</string>

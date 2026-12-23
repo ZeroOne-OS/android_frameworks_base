@@ -25,7 +25,6 @@ import com.android.systemui.keyguard.domain.interactor.KeyguardSmartspaceInterac
 import com.android.systemui.res.R
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
-import com.android.systemui.shade.shared.model.ShadeMode
 import com.android.systemui.statusbar.lockscreen.LockscreenSmartspaceController
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +42,7 @@ constructor(
     smartspaceController: LockscreenSmartspaceController,
     keyguardClockViewModel: KeyguardClockViewModel,
     smartspaceInteractor: KeyguardSmartspaceInteractor,
-    shadeModeInteractor: ShadeModeInteractor,
+    private val shadeModeInteractor: ShadeModeInteractor,
     keyguardInteractor: KeyguardInteractor,
     activeNotificationsInteractor: ActiveNotificationsInteractor,
 ) {
@@ -51,7 +50,7 @@ constructor(
     val isSmartspaceEnabled: Boolean = smartspaceController.isEnabled
 
     /** Whether the weather area is available and enabled. */
-    val isWeatherEnabled: Flow<Boolean> = smartspaceInteractor.isWeatherEnabled
+    val isWeatherEnabled: StateFlow<Boolean> = smartspaceInteractor.isWeatherEnabled
 
     /** Whether any notifications are on the lock screen (gates the weather-clock at-a-glance). */
     val areAnyNotificationsPresent: Flow<Boolean> =
@@ -114,9 +113,8 @@ constructor(
     /* trigger clock and smartspace constraints change when smartspace appears */
     val bcSmartspaceVisibility: StateFlow<Int> = smartspaceInteractor.bcSmartspaceVisibility
 
-    val shadeMode: StateFlow<ShadeMode> = shadeModeInteractor.shadeMode
-
-    val isFullWidthShade: StateFlow<Boolean> = shadeModeInteractor.isFullWidthShade
+    val isFullWidthShade: Boolean
+        get() = shadeModeInteractor.isFullWidthShade
 
     companion object {
         fun getDateWeatherStartMargin(context: Context): Int {

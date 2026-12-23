@@ -27,6 +27,7 @@ import static com.android.systemui.classifier.Classifier.BOUNCER_UNLOCK;
 import static com.android.systemui.classifier.Classifier.GENERIC;
 import static com.android.systemui.classifier.Classifier.QUICK_SETTINGS;
 import static com.android.systemui.classifier.Classifier.UNLOCK;
+import static com.android.systemui.dump.util.DumpUtilsKt.asIndenting;
 import static com.android.systemui.keyguard.shared.model.KeyguardState.AOD;
 import static com.android.systemui.keyguard.shared.model.KeyguardState.LOCKSCREEN;
 import static com.android.systemui.navigationbar.gestural.Utilities.isTrackpadThreeFingerSwipe;
@@ -40,7 +41,6 @@ import static com.android.systemui.statusbar.StatusBarState.KEYGUARD;
 import static com.android.systemui.statusbar.StatusBarState.SHADE;
 import static com.android.systemui.statusbar.StatusBarState.SHADE_LOCKED;
 import static com.android.systemui.statusbar.notification.stack.StackStateAnimator.ANIMATION_DURATION_FOLD_TO_AOD;
-import static com.android.systemui.util.DumpUtilsKt.asIndenting;
 import static com.android.systemui.util.kotlin.JavaAdapterKt.collectFlow;
 
 import static kotlinx.coroutines.flow.StateFlowKt.MutableStateFlow;
@@ -61,7 +61,6 @@ import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.Region;
-import android.graphics.RenderEffect;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.TransitionDrawable;
@@ -76,7 +75,6 @@ import android.util.IndentingPrintWriter;
 import android.util.Log;
 import android.util.MathUtils;
 import android.util.TypedValue;
-import android.view.Display;
 import android.view.GestureDetector;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
@@ -109,6 +107,7 @@ import com.android.systemui.DejankUtils;
 import com.android.systemui.Dumpable;
 import com.android.systemui.Flags;
 import com.android.systemui.Gefingerpoken;
+import com.android.systemui.blur.RenderEffect;
 import com.android.systemui.bouncer.domain.interactor.AlternateBouncerInteractor;
 import com.android.systemui.brightness.data.repository.BrightnessMirrorShowingRepository;
 import com.android.systemui.brightness.domain.interactor.BrightnessMirrorShowingInteractor;
@@ -145,6 +144,7 @@ import com.android.systemui.model.SysUiState;
 import com.android.systemui.navigationbar.NavigationBarController;
 import com.android.systemui.navigationbar.NavigationModeController;
 import com.android.systemui.navigationbar.views.NavigationBarView;
+import com.android.systemui.notifications.visualalerts.shared.PinnedStatus;
 import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.plugins.FalsingManager;
 import com.android.systemui.plugins.FalsingManager.FalsingTapListener;
@@ -181,6 +181,8 @@ import com.android.systemui.statusbar.notification.collection.NotifPipeline;
 import com.android.systemui.statusbar.notification.collection.NotificationEntry;
 import com.android.systemui.statusbar.notification.collection.PipelineEntry;
 import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor;
+import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor;
+import com.android.systemui.statusbar.notification.headsup.AlertModel;
 import com.android.systemui.statusbar.notification.headsup.HeadsUpManager;
 import com.android.systemui.statusbar.notification.headsup.HeadsUpTouchHelper;
 import com.android.systemui.statusbar.notification.headsup.OnHeadsUpChangedListener;
@@ -373,6 +375,7 @@ public final class NotificationPanelViewController implements
     private float mOverExpansion;
     private CentralSurfaces mCentralSurfaces;
     private HeadsUpManager mHeadsUpManager;
+    private final HeadsUpNotificationInteractor mHeadsUpNotificationInteractor;
     private float mExpandedHeight = 0;
     /** The current squish amount for the predictive back animation */
     private float mCurrentBackProgress = 0.0f;
@@ -463,7 +466,7 @@ public final class NotificationPanelViewController implements
     /**
      * This flow would track whether the brightness mirror should be showing, but aware of the
      * alpha transitions of NPV.
-     *
+     * <p>
      * When the repository flow emits true, this will also emit true (and start the alpha animation
      * of NPV to go to 0f). However, when the repository emits false, this will first animate the
      * alpha to 1f, and then emit false. This guarantees that the mirror is always showing while
@@ -626,7 +629,7 @@ public final class NotificationPanelViewController implements
     private final ActivityStarter mActivityStarter;
 
     @Nullable
-    private RenderEffect mBlurRenderEffect = null;
+    private android.graphics.RenderEffect mBlurRenderEffect = null;
 
     @Inject
     public NotificationPanelViewController(NotificationPanelView view,
@@ -710,6 +713,7 @@ public final class NotificationPanelViewController implements
             BlurConfig blurConfig,
             Lazy<ShadeDisplaysRepository> shadeDisplaysRepository,
             WindowRootViewBlurInteractor windowRootViewBlurInteractor,
+            HeadsUpNotificationInteractor headsUpNotificationInteractor,
             TunerService tunerService,
             Context context) {
         mBlurConfig = blurConfig;
@@ -928,6 +932,7 @@ public final class NotificationPanelViewController implements
                     }
                 });
         mAlternateBouncerInteractor = alternateBouncerInteractor;
+        mHeadsUpNotificationInteractor = headsUpNotificationInteractor;
         mQsHeaderLayout = mView.requireViewById(R.id.layout_header);
         mQsHeaderImageView = mView.requireViewById(R.id.qs_header_image_view);
         mStatusBarHeaderMachine = new StatusBarHeaderMachine(context);
@@ -1005,7 +1010,7 @@ public final class NotificationPanelViewController implements
         mTapAgainViewController.init();
         mShadeHeaderController.init();
         mShadeHeaderController.setShadeCollapseAction(
-                () -> collapse(/* delayed= */ false , /* speedUpFactor= */ 1.0f));
+                () -> collapse(/* delayed= */ false, /* speedUpFactor= */ 1.0f));
 
         // Dreaming->Lockscreen
         collectFlow(mView, mDreamingToLockscreenTransitionViewModel.getLockscreenAlpha(),
@@ -1093,9 +1098,11 @@ public final class NotificationPanelViewController implements
                 statusBarStateIsNotKeyguard || qsExpanded || lockscreenShadeExpanded;
         debugLog("statusBarStateIsNotKeyguard=%s, qsExpanded=%s, lockscreenShadeExpanded=%s",
                 statusBarStateIsNotKeyguard, qsExpanded, lockscreenShadeExpanded);
+        String blurEffectTrackName = "NotificationShade";
         if (isBouncerShowing && shouldBlurShade) {
             if (mBlurRenderEffect == null) {
                 mBlurRenderEffect = RenderEffect.createBlurEffect(
+                        blurEffectTrackName,
                         mBlurConfig.getMaxBlurRadiusPx(),
                         mBlurConfig.getMaxBlurRadiusPx(),
                         Shader.TileMode.CLAMP);
@@ -1105,6 +1112,7 @@ public final class NotificationPanelViewController implements
                     0);
             mView.setRenderEffect(mBlurRenderEffect);
         } else {
+            RenderEffect.endTracing(blurEffectTrackName);
             debugLog("Resetting blur RenderEffect on shade.");
             Trace.asyncTraceForTrackEnd(Trace.TRACE_TAG_APP, "ShadeBlurRenderEffect", 0);
             mView.setRenderEffect(null);
@@ -2374,6 +2382,7 @@ public final class NotificationPanelViewController implements
         mHeadsUpManager.addListener(mOnHeadsUpChangedListener);
         mHeadsUpTouchHelper = new HeadsUpTouchHelper(
                 headsUpManager,
+                mHeadsUpNotificationInteractor,
                 mStatusBarService,
                 mNotificationStackScrollLayoutController.getHeadsUpCallback(),
                 new HeadsUpNotificationViewControllerImpl());
@@ -3156,6 +3165,7 @@ public final class NotificationPanelViewController implements
         }
         mIsSpringBackAnimation = true;
         ValueAnimator animator = ValueAnimator.ofFloat(mOverExpansion, 0);
+        animator.setTraceName("NotificationPanelViewController#shadeSpringBack");
         animator.addUpdateListener(
                 animation -> setOverExpansionInternal((float) animation.getAnimatedValue()));
         animator.setDuration(SHADE_OPEN_SPRING_BACK_DURATION);
@@ -3352,6 +3362,7 @@ public final class NotificationPanelViewController implements
     private ValueAnimator createHeightAnimator(float targetHeight, float overshootAmount) {
         float startExpansion = mOverExpansion;
         ValueAnimator animator = ValueAnimator.ofFloat(mExpandedHeight, targetHeight);
+        animator.setTraceName("NotificationPanelViewController#shadeHeight");
         registerAnimatorForTest(animator);
         animator.addUpdateListener(
                 animation -> {
@@ -3600,8 +3611,8 @@ public final class NotificationPanelViewController implements
 
     private final class ShadeHeadsUpChangedListener implements OnHeadsUpChangedListener {
         @Override
-        public void onHeadsUpPinnedModeChanged(final boolean inPinnedMode) {
-            if (inPinnedMode) {
+        public void onHeadsUpPinnedModeChanged(final PinnedStatus pinnedStatus) {
+            if (pinnedStatus.isPinned()) {
                 mHeadsUpExistenceChangedRunnable.run();
             } else {
                 setHeadsUpAnimatingAway(true);
@@ -3609,24 +3620,26 @@ public final class NotificationPanelViewController implements
                         mHeadsUpExistenceChangedRunnable);
             }
             updateGestureExclusionRect();
-            mHeadsUpPinnedMode = inPinnedMode;
+            mHeadsUpPinnedMode = pinnedStatus.isPinned();
             updateVisibility();
         }
 
         @Override
-        public void onHeadsUpPinned(NotificationEntry entry) {
-            if (!isKeyguardShowing()) {
+        public void onHeadsUpPinned(AlertModel alert) {
+            final NotificationEntry entry = alert.getEntry();
+            if (entry != null && !isKeyguardShowing()) {
                 mNotificationStackScrollLayoutController.generateHeadsUpAnimation(entry, true);
             }
         }
 
         @Override
-        public void onHeadsUpUnPinned(NotificationEntry entry) {
+        public void onHeadsUpUnPinned(AlertModel alert) {
             // When we're unpinning the notification via active edge they remain heads-upped,
             // we need to make sure that an animation happens in this case, otherwise the
-            // notification
-            // will stick to the top without any interaction.
-            if (isFullyCollapsed() && entry.isRowHeadsUp() && !isKeyguardShowing()) {
+            // notification will stick to the top without any interaction.
+            final NotificationEntry entry = alert.getEntry();
+            if (entry != null && isFullyCollapsed() && entry.isRowHeadsUp()
+                    && !isKeyguardShowing()) {
                 mNotificationStackScrollLayoutController.generateHeadsUpAnimation(entry, false);
                 entry.setHeadsUpIsVisible();
             }

@@ -137,7 +137,7 @@
     <string name="quick_settings_music_last_played">Last played: %1$s</string>
 
     <!-- QS layout editor -->
-    <string name="qs_edit_media_player">Media player</string>
+    <string name="qs_layout_volume">Volume slider</string>
     <string name="qs_edit_brightness_visibility_title">Brightness slider</string>
     <string name="qs_edit_brightness_visibility_always">Always, including Quick QS</string>
     <string name="qs_edit_brightness_visibility_always_short">Always</string>

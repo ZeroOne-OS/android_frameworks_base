@@ -41,7 +41,7 @@ import com.android.systemui.scene.ui.viewmodel.SceneContainerArea
 import com.android.systemui.shade.domain.interactor.enableDualShade
 import com.android.systemui.shade.domain.interactor.enableSingleShade
 import com.android.systemui.shade.domain.interactor.enableSplitShade
-import com.android.systemui.shade.ui.viewmodel.notificationsShadeOverlayActionsViewModel
+import com.android.systemui.shade.ui.viewmodel.notificationsShadeOverlayActionsViewModelFactory
 import com.android.systemui.testKosmos
 import com.google.common.truth.Truth.assertThat
 import org.junit.Before
@@ -56,7 +56,8 @@ class NotificationsShadeOverlayActionsViewModelTest : SysuiTestCase() {
 
     private val kosmos = testKosmos().useUnconfinedTestDispatcher()
 
-    private val Kosmos.underTest by Kosmos.Fixture { notificationsShadeOverlayActionsViewModel }
+    private val Kosmos.underTest: NotificationsShadeOverlayActionsViewModel by
+        Kosmos.Fixture { kosmos.notificationsShadeOverlayActionsViewModelFactory.create() }
     private val actions by kosmos.testScope.collectLastValue(kosmos.underTest.actions)
 
     @Before

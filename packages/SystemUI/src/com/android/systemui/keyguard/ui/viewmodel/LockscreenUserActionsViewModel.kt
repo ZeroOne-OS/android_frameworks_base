@@ -60,7 +60,7 @@ constructor(
                 combine(
                     deviceEntryInteractor.isUnlocked,
                     communalInteractor.isCommunalAvailable,
-                    shadeModeInteractor.shadeMode,
+                    shadeModeInteractor.shadeModeFlow,
                     systemSettingsRepository.boolSetting(
                         name = "secure_lockscreen_qs_disabled",
                         defaultValue = false,

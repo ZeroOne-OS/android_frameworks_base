@@ -24,6 +24,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.ActivityIndicators
@@ -45,10 +47,18 @@ fun WifiIcon(viewModel: SystemStatusIconViewModel.Wifi, modifier: Modifier = Mod
                         color = LocalContentColor.current,
                     )
                 }
-                WifiSignalWithStandard(icon = icon, standardIcon = standardIcon)
+                WifiSignalWithStandard(
+                    icon = icon,
+                    standardIcon = standardIcon,
+                    iconHeightDp = dimensionResource(viewModel.iconSpecs.heightRes),
+                )
             }
         } else {
-            WifiSignalWithStandard(icon = icon, standardIcon = standardIcon)
+            WifiSignalWithStandard(
+                icon = icon,
+                standardIcon = standardIcon,
+                iconHeightDp = dimensionResource(viewModel.iconSpecs.heightRes),
+            )
         }
     }
 }
@@ -57,13 +67,15 @@ fun WifiIcon(viewModel: SystemStatusIconViewModel.Wifi, modifier: Modifier = Mod
 private fun WifiSignalWithStandard(
     icon: Icon,
     standardIcon: Icon?,
+    iconHeightDp: Dp,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
-        StatusBarIcon(icon = icon)
+        StatusBarIcon(icon = icon, iconHeightDp = iconHeightDp)
         standardIcon?.let {
             StatusBarIcon(
                 icon = it,
+                iconHeightDp = iconHeightDp,
                 modifier = Modifier.align(Alignment.BottomStart).offset(y = 1.5.dp),
             )
         }

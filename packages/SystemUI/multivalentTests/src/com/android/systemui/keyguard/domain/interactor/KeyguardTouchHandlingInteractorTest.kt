@@ -72,6 +72,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.eq
 import org.mockito.kotlin.eq
 import org.mockito.Mock
 import org.mockito.Mockito.never
@@ -130,19 +131,18 @@ class KeyguardTouchHandlingInteractorTest : SysuiTestCase() {
     }
 
     @Test
-    fun isLongPressEnabled() =
-        testScope.runTest {
-            val isEnabled = collectLastValue(underTest.isLongPressHandlingEnabled)
-            KeyguardState.values().forEach { keyguardState ->
-                setUpState(keyguardState = keyguardState)
+    fun isLongPressEnabled() = testScope.runTest {
+        val isEnabled = collectLastValue(underTest.isLongPressHandlingEnabled)
+        KeyguardState.values().forEach { keyguardState ->
+            setUpState(keyguardState = keyguardState)
 
-                if (keyguardState == KeyguardState.LOCKSCREEN) {
-                    assertThat(isEnabled()).isTrue()
-                } else {
-                    assertThat(isEnabled()).isFalse()
-                }
+            if (keyguardState == KeyguardState.LOCKSCREEN) {
+                assertThat(isEnabled()).isTrue()
+            } else {
+                assertThat(isEnabled()).isFalse()
             }
         }
+    }
 
     @Test
     @EnableSceneContainer
@@ -152,26 +152,24 @@ class KeyguardTouchHandlingInteractorTest : SysuiTestCase() {
     }
 
     @Test
-    fun isLongPressEnabled_alwaysFalseWhenQuickSettingsAreVisible() =
-        testScope.runTest {
-            val isEnabled = collectLastValue(underTest.isLongPressHandlingEnabled)
-            KeyguardState.values().forEach { keyguardState ->
-                setUpState(keyguardState = keyguardState, isQuickSettingsVisible = true)
+    fun isLongPressEnabled_alwaysFalseWhenQuickSettingsAreVisible() = testScope.runTest {
+        val isEnabled = collectLastValue(underTest.isLongPressHandlingEnabled)
+        KeyguardState.values().forEach { keyguardState ->
+            setUpState(keyguardState = keyguardState, isQuickSettingsVisible = true)
 
-                assertThat(isEnabled()).isFalse()
-            }
+            assertThat(isEnabled()).isFalse()
         }
+    }
 
     @Test
-    fun isLongPressEnabled_alwaysFalseWhenConfigEnabledBooleanIsFalse() =
-        testScope.runTest {
-            overrideResource(R.bool.long_press_keyguard_customize_lockscreen_enabled, false)
-            createUnderTest()
-            val isEnabled by collectLastValue(underTest.isLongPressHandlingEnabled)
-            runCurrent()
+    fun isLongPressEnabled_alwaysFalseWhenConfigEnabledBooleanIsFalse() = testScope.runTest {
+        overrideResource(R.bool.long_press_keyguard_customize_lockscreen_enabled, false)
+        createUnderTest()
+        val isEnabled by collectLastValue(underTest.isLongPressHandlingEnabled)
+        runCurrent()
 
-            assertThat(isEnabled).isFalse()
-        }
+        assertThat(isEnabled).isFalse()
+    }
 
     @Test
     fun longPressed_opensSettingsWithoutMenu() =
@@ -183,9 +181,9 @@ class KeyguardTouchHandlingInteractorTest : SysuiTestCase() {
 
             underTest.onLongPress()
 
-            assertThat(isMenuVisible).isFalse()
-            assertThat(shouldOpenSettings).isTrue()
-        }
+        assertThat(isMenuVisible).isFalse()
+        assertThat(shouldOpenSettings).isTrue()
+    }
 
     @Test
     fun onSettingsShown_consumesSettingsShowEvent() =
@@ -197,22 +195,21 @@ class KeyguardTouchHandlingInteractorTest : SysuiTestCase() {
             underTest.onLongPress()
             assertThat(shouldOpenSettings).isTrue()
 
-            underTest.onSettingsShown()
-            assertThat(shouldOpenSettings).isFalse()
-        }
+        underTest.onSettingsShown()
+        assertThat(shouldOpenSettings).isFalse()
+    }
 
     @Test
-    fun onTouchedOutside_neverShowsSettings() =
-        testScope.runTest {
-            val isMenuVisible by collectLastValue(underTest.isMenuVisible)
-            val shouldOpenSettings by collectLastValue(underTest.shouldOpenSettings)
-            runCurrent()
+    fun onTouchedOutside_neverShowsSettings() = testScope.runTest {
+        val isMenuVisible by collectLastValue(underTest.isMenuVisible)
+        val shouldOpenSettings by collectLastValue(underTest.shouldOpenSettings)
+        runCurrent()
 
-            underTest.onTouchedOutside()
+        underTest.onTouchedOutside()
 
-            assertThat(isMenuVisible).isFalse()
-            assertThat(shouldOpenSettings).isFalse()
-        }
+        assertThat(isMenuVisible).isFalse()
+        assertThat(shouldOpenSettings).isFalse()
+    }
 
     @Test
     @EnableFlags(FLAG_DOUBLE_TAP_TO_SLEEP)
@@ -297,68 +294,67 @@ class KeyguardTouchHandlingInteractorTest : SysuiTestCase() {
 
     @Test
     @EnableFlags(FLAG_DOUBLE_TAP_TO_SLEEP)
-    fun onDoubleClick_doubleTapEnabled() {
+    fun onDoubleTap_doubleTapEnabled() {
         testScope.runTest {
             secureSettingsRepository.setBoolean(Settings.Secure.DOUBLE_TAP_TO_SLEEP, true)
             val isEnabled by collectLastValue(underTest.isDoubleTapHandlingEnabled)
             runCurrent()
 
-            underTest.onDoubleClick()
+            underTest.onDoubleTap()
 
             assertThat(isEnabled).isTrue()
             verify(powerManager)
-                .goToSleep(anyLong(), eq(PowerManager.GO_TO_SLEEP_REASON_POWER_BUTTON), eq(0))
-        }
-    }
-
-    @Test
-    @DisableFlags(FLAG_DOUBLE_TAP_TO_SLEEP)
-    fun isDoubleTapEnabled_lineageSettingEnabled_onlyTrueInLockScreenState() {
-        testScope.runTest {
-            lineageDoubleTapToSleep.value = true
-
-            val isEnabled = collectLastValue(underTest.isDoubleTapHandlingEnabled)
-            KeyguardState.entries.forEach { keyguardState ->
-                setUpState(keyguardState = keyguardState)
-
-                if (keyguardState == KeyguardState.LOCKSCREEN) {
-                    assertThat(isEnabled()).isTrue()
-                } else {
-                    assertThat(isEnabled()).isFalse()
-                }
-            }
+                .goToSleep(anyLong(), eq(PowerManager.GO_TO_SLEEP_REASON_DOUBLE_TAP), eq(0))
         }
     }
 
     @Test
     @EnableFlags(FLAG_DOUBLE_TAP_TO_SLEEP)
-    fun onDoubleClick_doubleTapDisabled() {
+    fun onDoubleTap_doubleTapEnabled_passesCoordinatesToRepository() {
+        testScope.runTest {
+            secureSettingsRepository.setBoolean(Settings.Secure.DOUBLE_TAP_TO_SLEEP, true)
+            val isEnabled by collectLastValue(underTest.isDoubleTapHandlingEnabled)
+            val lastDoubleTapToSleepPosition by
+                collectLastValue(keyguardRepository.lastDoubleTapToSleepPosition)
+            runCurrent()
+
+            underTest.onDoubleTap(x = 100f, y = 200f)
+
+            assertThat(isEnabled).isTrue()
+            verify(powerManager)
+                .goToSleep(anyLong(), eq(PowerManager.GO_TO_SLEEP_REASON_DOUBLE_TAP), eq(0))
+            assertThat(lastDoubleTapToSleepPosition).isEqualTo(Point(100, 200))
+        }
+    }
+
+    @Test
+    @EnableFlags(FLAG_DOUBLE_TAP_TO_SLEEP)
+    fun onDoubleTap_doubleTapDisabled() {
         testScope.runTest {
             secureSettingsRepository.setBoolean(Settings.Secure.DOUBLE_TAP_TO_SLEEP, false)
             val isEnabled by collectLastValue(underTest.isDoubleTapHandlingEnabled)
             runCurrent()
 
-            underTest.onDoubleClick()
+            underTest.onDoubleTap()
 
             assertThat(isEnabled).isFalse()
-            verify(powerManager, never()).goToSleep(anyLong(), anyInt(), anyInt())
+            verify(powerManager, never())
+                .goToSleep(anyLong(), eq(PowerManager.GO_TO_SLEEP_REASON_DOUBLE_TAP), eq(0))
         }
     }
 
     @Test
     @EnableSceneContainer
-    fun onClick_setsLastRootViewTapPosition() =
-        kosmos.runTest {
-            val lastRootViewTapPosition by
-                collectLastValue(keyguardRepository.lastRootViewTapPosition)
-            assertThat(lastRootViewTapPosition).isNull()
+    fun onClick_setsLastRootViewTapPosition() = kosmos.runTest {
+        val lastRootViewTapPosition by collectLastValue(keyguardRepository.lastRootViewTapPosition)
+        assertThat(lastRootViewTapPosition).isNull()
 
-            underTest.onClick(100f, 100f)
-            assertThat(lastRootViewTapPosition).isEqualTo(Point(100, 100))
+        underTest.onClick(100f, 100f)
+        assertThat(lastRootViewTapPosition).isEqualTo(Point(100, 100))
 
-            underTest.onClick(200f, 100f)
-            assertThat(lastRootViewTapPosition).isEqualTo(Point(200, 100))
-        }
+        underTest.onClick(200f, 100f)
+        assertThat(lastRootViewTapPosition).isEqualTo(Point(200, 100))
+    }
 
     private suspend fun createUnderTest(isRevampedWppFeatureEnabled: Boolean = true) {
         // This needs to be re-created for each test outside of kosmos since the flag values are

@@ -18,7 +18,6 @@ package com.android.systemui.statusbar.pipeline.shared.ui.binder
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
-import android.app.WindowConfiguration
 import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.Context
@@ -42,27 +41,24 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.animation.Interpolators
 import com.android.settingslib.Utils
 import com.android.systemui.clock.ClockModernization
-import com.android.systemui.zeroone.logo.LogoImage
-import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryColors
-import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDisplaySingleton
+import com.android.systemui.display.dagger.PerDisplaySingleton
 import com.android.systemui.lifecycle.repeatWhenAttached
+import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
-import com.android.systemui.scene.shared.flag.SceneContainerFlag
-import com.android.systemui.shared.system.ActivityManagerWrapper
-import com.android.systemui.shared.system.TaskStackChangeListener
-import com.android.systemui.shared.system.TaskStackChangeListeners
 import com.android.systemui.statusbar.chips.mediaprojection.domain.model.MediaProjectionStopDialogModel
 import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationState
 import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationState.AnimatingIn
 import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationState.AnimatingOut
 import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationState.RunningChipAnim
 import com.android.systemui.statusbar.phone.LyricViewController
+import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryColors
+import com.android.systemui.statusbar.pipeline.shared.domain.model.ClockPosition
 import com.android.systemui.statusbar.pipeline.shared.ui.model.VisibilityModel
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel
-import com.android.systemui.statusbar.phone.ui.StatusBarIconController
 import com.android.systemui.statusbar.policy.Clock
-import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.statusbar.policy.ConfigurationController
+import com.android.systemui.utils.lifecycle.repeatOnLifecycle
+import com.android.systemui.zeroone.logo.LogoImage
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -74,7 +70,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import lineageos.providers.LineageSettings
 
 /**
  * Interface to assist with binding the [CollapsedStatusBarFragment] to [HomeStatusBarViewModel].
@@ -82,8 +77,7 @@ import lineageos.providers.LineageSettings
  */
 interface HomeStatusBarViewBinder {
     /**
-     * Binds the view to the view-model. [listener] will be notified whenever an event that may
-     * change the status bar visibility occurs.
+     * Binds the view to the view-model.
      *
      * If non-null, chip animations control the animation of the system icon area to support the
      * chip animations.
@@ -94,7 +88,6 @@ interface HomeStatusBarViewBinder {
         viewModel: HomeStatusBarViewModel,
         systemEventChipAnimateIn: ((View) -> Unit)?,
         systemEventChipAnimateOut: ((View) -> Unit)?,
-        listener: StatusBarVisibilityChangeListener?,
     )
 }
 
@@ -106,12 +99,10 @@ constructor(
     private val configurationController: ConfigurationController,
 ) : HomeStatusBarViewBinder {
     private data class ClockState(
-        val autoHide: Boolean,
-        val denyListed: Boolean,
-        val hideForHun: Boolean,
         val chipStyle: Int,
         val dynamicIslandEnabled: Boolean,
-        val position: Int,
+        val hideForHun: Boolean,
+        val position: ClockPosition,
         val visibilityModel: VisibilityModel,
     )
 
@@ -125,7 +116,6 @@ constructor(
         viewModel: HomeStatusBarViewModel,
         systemEventChipAnimateIn: ((View) -> Unit)?,
         systemEventChipAnimateOut: ((View) -> Unit)?,
-        listener: StatusBarVisibilityChangeListener?,
     ) {
         // Set some top-level views to gone before we get started
         val systemInfoView = view.requireViewById<View>(R.id.status_bar_end_side_content)
@@ -153,18 +143,9 @@ constructor(
                 repeatOnLifecycle(Lifecycle.State.CREATED) {
                 val context = view.context
 
-                val clockState =
-                    MutableStateFlow(
-                        ClockState(
-                            autoHide = false,
-                            denyListed = false,
-                            hideForHun = false,
-                            chipStyle = 0,
-                            dynamicIslandEnabled = context.contentResolver.readDynamicIslandEnabled(),
-                            position = context.contentResolver.readClockPosition(),
-                            visibilityModel = VisibilityModel(View.GONE, true),
-                        )
-                    )
+                val clockChipStyle = MutableStateFlow(context.contentResolver.readClockChipStyle())
+                val dynamicIslandEnabled =
+                    MutableStateFlow(context.contentResolver.readDynamicIslandEnabled())
 
                 val wallpaperRefreshEpoch = MutableStateFlow(0)
                 val wallpaperChipLoadJob = AtomicReference<Job?>(null)
@@ -181,91 +162,26 @@ constructor(
                     Context.RECEIVER_NOT_EXPORTED,
                 )
 
-                val clockAutoHideUri: Uri =
-                    LineageSettings.System.getUriFor(
-                        LineageSettings.System.STATUS_BAR_CLOCK_AUTO_HIDE
-                    )
-                val iconHideListUri: Uri =
-                    Settings.Secure.getUriFor(StatusBarIconController.ICON_HIDE_LIST)
-                val statusBarClockUri: Uri =
-                    LineageSettings.System.getUriFor(LineageSettings.System.STATUS_BAR_CLOCK)
                 val statusBarClockChipUri: Uri =
                     Settings.System.getUriFor(Settings.System.STATUSBAR_CLOCK_CHIP)
                 val dynamicIslandUri: Uri =
                     Settings.System.getUriFor(Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND)
 
-                val taskStackListener =
-                    object : TaskStackChangeListener {
-                        override fun onTaskStackChanged() {
-                            val autoHide = shouldClockAutoHideForCurrentTask()
-
-                            if (clockState.value.autoHide != autoHide) {
-                                clockState.update { it.copy(autoHide = autoHide) }
-                            }
-                        }
-                    }
-
                 val contentObserver =
                     object : ContentObserver(Handler(Looper.getMainLooper())) {
                         override fun onChange(selfChange: Boolean, uri: Uri?) {
-                            clockState.update { current ->
-                                when (uri) {
-                                    clockAutoHideUri -> {
-                                        val enabled =
-                                            context.contentResolver.readClockAutoHide() != 0
-
-                                        if (enabled) {
-                                            TaskStackChangeListeners.getInstance()
-                                                .registerTaskStackListener(taskStackListener)
-                                        } else {
-                                            TaskStackChangeListeners.getInstance()
-                                                .unregisterTaskStackListener(taskStackListener)
-                                        }
-
-                                        current.copy(
-                                            autoHide =
-                                                enabled && shouldClockAutoHideForCurrentTask()
-                                        )
-                                    }
-                                    iconHideListUri ->
-                                        current.copy(
-                                            denyListed =
-                                                StatusBarIconController.getIconHideList(
-                                                        context,
-                                                        Settings.Secure.getString(
-                                                            context.contentResolver,
-                                                            StatusBarIconController.ICON_HIDE_LIST,
-                                                        ),
-                                                    )
-                                                    .contains("clock")
-                                        )
-                                    statusBarClockUri ->
-                                        current.copy(
-                                            position = context.contentResolver.readClockPosition()
-                                        )
-                                    statusBarClockChipUri -> {
-                                        val chipStyle =
-                                            Settings.System.getIntForUser(context.contentResolver,
-                                                Settings.System.STATUSBAR_CLOCK_CHIP, 0,
-                                                UserHandle.USER_CURRENT
-                                            )
-                                        current.copy(
-                                            chipStyle = chipStyle
-                                        )
-                                    }
-                                    dynamicIslandUri ->
-                                        current.copy(
-                                            dynamicIslandEnabled =
-                                                context.contentResolver.readDynamicIslandEnabled()
-                                        )
-                                    else -> current
-                                }
+                            when (uri) {
+                                statusBarClockChipUri ->
+                                    clockChipStyle.value =
+                                        context.contentResolver.readClockChipStyle()
+                                dynamicIslandUri ->
+                                    dynamicIslandEnabled.value =
+                                        context.contentResolver.readDynamicIslandEnabled()
                             }
                         }
                     }
 
-                val urisToObserve = listOf(clockAutoHideUri, iconHideListUri, statusBarClockUri, statusBarClockChipUri, dynamicIslandUri)
-                urisToObserve.forEach { uri ->
+                listOf(statusBarClockChipUri, dynamicIslandUri).forEach { uri ->
                     context.contentResolver.registerContentObserver(
                         uri,
                         false,
@@ -280,30 +196,12 @@ constructor(
                 job?.invokeOnCompletion {
                     runCatching {
                         context.contentResolver.unregisterContentObserver(contentObserver)
-                        TaskStackChangeListeners.getInstance()
-                            .unregisterTaskStackListener(taskStackListener)
                         runCatching {
                             appContext.unregisterReceiver(wallpaperChangedReceiver)
                         }
                         wallpaperChipLoadJob.get()?.cancel()
                     }
                 }
-                listener?.let { listener ->
-                    launch {
-                        viewModel.isTransitioningFromLockscreenToOccluded.collect {
-                            listener.onStatusBarVisibilityMaybeChanged()
-                        }
-                    }
-                }
-
-                listener?.let { listener ->
-                    launch {
-                        viewModel.transitionFromLockscreenToDreamStartedEvent.collect {
-                            listener.onTransitionFromLockscreenToDreamStarted()
-                        }
-                    }
-                }
-
                 val lightsOutView: View = view.requireViewById(R.id.notification_lights_out)
                 launch {
                     viewModel.areNotificationsLightsOut.collect { show ->
@@ -317,16 +215,6 @@ constructor(
                             ->
                             if (stopDialog is MediaProjectionStopDialogModel.Shown) {
                                 stopDialog.createAndShowDialog()
-                            }
-                        }
-                    }
-                }
-
-                if (SceneContainerFlag.isEnabled) {
-                    listener?.let { listener ->
-                        launch {
-                            viewModel.isHomeStatusBarAllowed.collect {
-                                listener.onIsHomeStatusBarAllowedBySceneChanged(it)
                             }
                         }
                     }
@@ -370,26 +258,19 @@ constructor(
                         configurationController.removeCallback(configListener)
                     }
 
-                    launch {
+                    val clockState =
                         combine(
-                                viewModel.isClockVisible,
-                                viewModel.hideStartSideContentForHeadsUp,
-                            ) { visibilityModel, hideForHun ->
-                                visibilityModel to hideForHun
-                            }
-                            .collect { (visibilityModel, hideForHun) ->
-                                clockState.update { current ->
-                                    current.copy(
-                                        visibilityModel = visibilityModel,
-                                        hideForHun = hideForHun,
-                                    )
-                                }
-                            }
-                    }
+                            clockChipStyle,
+                            dynamicIslandEnabled,
+                            viewModel.hideStartSideContentForHeadsUp,
+                            viewModel.clockPosition,
+                            viewModel.isClockVisible,
+                            ::ClockState,
+                        )
 
                     launch {
                         var lastChipStyle: Int? = null
-                        var lastClockPosition: Int? = null
+                        var lastClockPosition: ClockPosition? = null
                         var lastChipAppearanceGeneration = 0
                         var lastWallpaperEpoch = -1
 
@@ -403,16 +284,14 @@ constructor(
                             .collect { (state, generation, wpEpoch) ->
                             // We only want to hide left clock for HUN
                             val hunBlocksClock =
-                                state.position == CLOCK_POSITION_LEFT && state.hideForHun
+                                state.position == ClockPosition.Start && state.hideForHun
 
-                            // Apply denylist on top of ViewModel visibility
+                            // The centered island takes the place of a centered clock
                             val finalVisibility =
                                 if (
                                     state.visibilityModel.visibility == View.VISIBLE &&
                                         !hunBlocksClock &&
-                                        !state.autoHide &&
-                                        !state.denyListed &&
-                                        !(state.position == CLOCK_POSITION_CENTER &&
+                                        !(state.position == ClockPosition.Center &&
                                             state.dynamicIslandEnabled)
                                 ) {
                                     state.visibilityModel
@@ -421,21 +300,18 @@ constructor(
                                 }
 
                             // Pick active clock view
-                            val activeClock: Clock? =
+                            val activeClock: Clock =
                                 when (state.position) {
-                                    CLOCK_POSITION_CENTER -> centerClock ?: leftClock
-                                    CLOCK_POSITION_RIGHT -> rightClock ?: leftClock
-                                    CLOCK_POSITION_LEFT -> leftClock
-                                    else -> leftClock
+                                    ClockPosition.Start -> leftClock
+                                    ClockPosition.Center -> centerClock ?: leftClock
+                                    ClockPosition.End -> rightClock ?: leftClock
                                 }
 
-                            // Hide all clocks first
-                            leftClock.visibility = View.GONE
-                            centerClock?.visibility = View.GONE
-                            rightClock?.visibility = View.GONE
-
-                            // Show only the active one
-                            activeClock?.adjustVisibility(finalVisibility)
+                            // Hide all clocks but the active one
+                            listOfNotNull(leftClock, centerClock, rightClock)
+                                .filter { it !== activeClock }
+                                .forEach { it.visibility = View.GONE }
+                            activeClock.adjustVisibility(finalVisibility)
 
                             // Only touch chip UI when style, position, theme, density, or
                             // wallpaper (style 13) changes
@@ -468,15 +344,19 @@ constructor(
                     }
                 }
 
+                view.findViewById<View>(R.id.battery_composable_view)?.let { batteryView ->
+                    launch { viewModel.isBatteryVisible.collect { batteryView.isVisible = it } }
+                }
+
                 launch {
-                    viewModel.isNotificationIconContainerVisible.collect {
+                    viewModel.isNotificationIconContainerVisibleFlow.collect {
                         lyricController.updateNotificationIconsVisibility(it)
                     }
                 }
 
                 launch {
                     combine(
-                            viewModel.isNotificationIconContainerVisible,
+                            viewModel.isNotificationIconContainerVisibleFlow,
                             viewModel.hideStartSideContentForHeadsUp,
                         ) { visibilityModel, hideForHun ->
                             visibilityModel to hideForHun
@@ -569,20 +449,11 @@ constructor(
         }
     }
 
-    private fun ContentResolver.readClockAutoHide(): Int {
-        return LineageSettings.System.getIntForUser(
+    private fun ContentResolver.readClockChipStyle(): Int {
+        return Settings.System.getIntForUser(
             this,
-            LineageSettings.System.STATUS_BAR_CLOCK_AUTO_HIDE,
+            Settings.System.STATUSBAR_CLOCK_CHIP,
             0,
-            UserHandle.USER_CURRENT,
-        )
-    }
-
-    private fun ContentResolver.readClockPosition(): Int {
-        return LineageSettings.System.getIntForUser(
-            this,
-            LineageSettings.System.STATUS_BAR_CLOCK,
-            CLOCK_POSITION_LEFT,
             UserHandle.USER_CURRENT,
         )
     }
@@ -594,14 +465,6 @@ constructor(
             0,
             UserHandle.USER_CURRENT,
         ) != 0
-    }
-
-    private fun shouldClockAutoHideForCurrentTask(): Boolean {
-        return ActivityManagerWrapper.getInstance()
-            .runningTask
-            ?.configuration
-            ?.windowConfiguration
-            ?.activityType == WindowConfiguration.ACTIVITY_TYPE_HOME
     }
 
     private fun SystemEventAnimationState.isAnimatingChip() =
@@ -998,9 +861,6 @@ constructor(
     }
 
     companion object {
-        private const val CLOCK_POSITION_RIGHT = 0
-        private const val CLOCK_POSITION_CENTER = 1
-        private const val CLOCK_POSITION_LEFT = 2
         /** Matches [Settings.System.STATUSBAR_CLOCK_CHIP] — home wallpaper thumbnail (live WP → black). */
         private const val CHIP_STYLE_WALLPAPER_THUMBNAIL = 13
 
@@ -1009,22 +869,4 @@ constructor(
         const val FADE_OUT_DURATION = 160
         const val FADE_IN_DELAY = 50
     }
-}
-
-/** Listener for various events that may affect the status bar's visibility. */
-interface StatusBarVisibilityChangeListener {
-    /**
-     * Called when the status bar visibility might have changed due to the device moving to a
-     * different state.
-     */
-    fun onStatusBarVisibilityMaybeChanged()
-
-    /** Called when a transition from lockscreen to dream has started. */
-    fun onTransitionFromLockscreenToDreamStarted()
-
-    /**
-     * Called when the scene state has changed such that the home status bar is newly allowed or no
-     * longer allowed. See [HomeStatusBarViewModel.isHomeStatusBarAllowed].
-     */
-    fun onIsHomeStatusBarAllowedBySceneChanged(isHomeStatusBarAllowedByScene: Boolean)
 }

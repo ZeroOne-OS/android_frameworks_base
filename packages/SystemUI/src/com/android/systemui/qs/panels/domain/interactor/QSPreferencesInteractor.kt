@@ -18,7 +18,7 @@ package com.android.systemui.qs.panels.domain.interactor
 
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.qs.panels.data.repository.QSPreferencesRepository
-import com.android.systemui.qs.panels.ui.model.QsShadeComponent
+import com.android.systemui.qs.panels.shared.model.QsShadeComponentOrdering
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.pipeline.shared.TilesUpgradePath
 import javax.inject.Inject
@@ -26,9 +26,14 @@ import kotlinx.coroutines.flow.Flow
 
 @SysUISingleton
 class QSPreferencesInteractor @Inject constructor(private val repo: QSPreferencesRepository) {
+    val isLayoutModeEnabled: Flow<Boolean> = repo.isLayoutModeEnabled
+    val isLayoutModeEnabledSync: Boolean
+        get() = repo.isLayoutModeEnabledSync
+
     val largeTilesSpecs: Flow<Set<TileSpec>> = repo.largeTilesSpecs
+    val qsSingleShadeComponents: Flow<QsShadeComponentOrdering> = repo.qsSingleShadeComponents
+    val qsDualShadeComponents: Flow<QsShadeComponentOrdering> = repo.qsDualShadeComponents
     val editTooltipShown: Flow<Boolean> = repo.editTooltipShown
-    val shadeComponents: Flow<List<QsShadeComponent>> = repo.shadeComponents
 
     fun setLargeTilesSpecs(specs: Set<TileSpec>) {
         repo.writeLargeTileSpecs(specs)
@@ -38,12 +43,16 @@ class QSPreferencesInteractor @Inject constructor(private val repo: QSPreference
         repo.removeLargeTileSpecs(specs)
     }
 
-    fun setEditTooltipShown(value: Boolean) {
-        repo.writeEditTooltipShown(value)
+    fun setQsSingleShadeComponents(ordering: QsShadeComponentOrdering) {
+        repo.writeQsSingleShadeComponents(ordering)
     }
 
-    fun setShadeComponents(components: List<QsShadeComponent>) {
-        repo.writeShadeComponents(components)
+    fun setQsDualShadeComponents(ordering: QsShadeComponentOrdering) {
+        repo.writeQsDualShadeComponents(ordering)
+    }
+
+    fun setEditTooltipShown(value: Boolean) {
+        repo.writeEditTooltipShown(value)
     }
 
     /**

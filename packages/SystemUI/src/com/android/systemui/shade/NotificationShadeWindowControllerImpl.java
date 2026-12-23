@@ -51,6 +51,7 @@ import android.window.WindowContext;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.systemui.Dumpable;
+import com.android.systemui.Flags;
 import com.android.systemui.biometrics.AuthController;
 import com.android.systemui.colorextraction.SysuiColorExtractor;
 import com.android.systemui.communal.domain.interactor.CommunalInteractor;
@@ -59,13 +60,18 @@ import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.dump.DumpManager;
-import com.android.systemui.dump.DumpsysTableLogger;
+import com.android.systemui.headline.shared.StatusBarHeadline;
 import com.android.systemui.keyguard.KeyguardViewMediator;
 import com.android.systemui.keyguard.domain.interactor.KeyguardSurfaceBehindInteractor;
+import com.android.systemui.log.dagger.NotificationShadeWindowTableLog;
+import com.android.systemui.log.table.TableLogBuffer;
+import com.android.systemui.notifications.visualalerts.shared.PinnedStatus;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.plugins.statusbar.StatusBarStateController.StateListener;
 import com.android.systemui.res.R;
+import com.android.systemui.scene.domain.interactor.SceneInteractor;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
+import com.android.systemui.scene.shared.model.Overlays;
 import com.android.systemui.scene.ui.view.WindowRootViewComponent;
 import com.android.systemui.settings.UserTracker;
 import com.android.systemui.shade.display.EnsureWallpaperDrawnOnDisplaySwitch;
@@ -85,7 +91,6 @@ import com.android.systemui.topui.TopUiController;
 import com.android.systemui.user.domain.interactor.SelectedUserInteractor;
 import com.android.systemui.util.ScrimUtils;
 import com.android.systemui.util.kotlin.JavaAdapter;
-import com.android.systemui.Flags;
 
 import dagger.Lazy;
 
@@ -109,7 +114,6 @@ public class NotificationShadeWindowControllerImpl
         implements NotificationShadeWindowController, Dumpable, ConfigurationListener {
 
     private static final String TAG = "NotificationShadeWindowController";
-    private static final int MAX_STATE_CHANGES_BUFFER_SIZE = 100;
 
     private final Context mContext;
     private final WindowRootViewComponent.Factory mWindowRootViewComponentFactory;
@@ -121,6 +125,7 @@ public class NotificationShadeWindowControllerImpl
     private final LayoutParams mShadeWindowLayoutParams;
     private final LayoutParams mLpChanged;
     private final long mLockScreenDisplayTimeout;
+    private final boolean mAllowUserActivityOnKeyguard;
     private final float mKeyguardPreferredRefreshRate; // takes precedence over max
     private final float mKeyguardMaxRefreshRate;
     private final KeyguardViewMediator mKeyguardViewMediator;
@@ -130,12 +135,13 @@ public class NotificationShadeWindowControllerImpl
     private final Lazy<SelectedUserInteractor> mUserInteractor;
     private final Lazy<ShadeInteractor> mShadeInteractorLazy;
     private final Lazy<CommunalSceneInteractor> mCommunalSceneInteractor;
+    private final Lazy<SceneInteractor> mSceneInteractor;
     private ViewGroup mWindowRootView;
     private LayoutParams mLp;
     private boolean mHasTopUi;
     private float mScreenBrightnessDoze;
-    private float mScreenBrightness = LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
-    private final NotificationShadeWindowState mCurrentState = new NotificationShadeWindowState();
+    private NotificationShadeWindowState mCurrentState = new NotificationShadeWindowState();
+    private NotificationShadeWindowState mPreviousState;
     private OtherwisedCollapsedListener mListener;
     private ForcePluginOpenListener mForcePluginOpenListener;
     private Consumer<Integer> mScrimsVisibilityListener;
@@ -153,8 +159,7 @@ public class NotificationShadeWindowControllerImpl
 
     private boolean mLastKeyguardRotationAllowed;
 
-    private final NotificationShadeWindowState.Buffer mStateBuffer =
-            new NotificationShadeWindowState.Buffer(MAX_STATE_CHANGES_BUFFER_SIZE);
+    private final TableLogBuffer mTableLogBuffer;
 
     private final TopUiController mTopUiController;
     private final KeyguardSurfaceBehindInteractor mKeyguardSurfaceBehindInteractor;
@@ -182,10 +187,12 @@ public class NotificationShadeWindowControllerImpl
             UserTracker userTracker,
             NotificationShadeWindowModel notificationShadeWindowModel,
             Lazy<CommunalSceneInteractor> communalSceneInteractor,
+            Lazy<SceneInteractor> sceneInteractor,
             @ShadeDisplayAware LayoutParams shadeWindowLayoutParams,
             TopUiController topUiController,
             KeyguardSurfaceBehindInteractor keyguardSurfaceBehindInteractor,
-            JavaAdapter javaAdapter) {
+            JavaAdapter javaAdapter,
+            @NotificationShadeWindowTableLog TableLogBuffer tableLogBuffer) {
         mContext = context;
         mWindowRootViewComponentFactory = windowRootViewComponentFactory;
         mWindowManager = windowManager;
@@ -206,9 +213,11 @@ public class NotificationShadeWindowControllerImpl
         mAuthController = authController;
         mUserInteractor = userInteractor;
         mCommunalSceneInteractor = communalSceneInteractor;
+        mSceneInteractor = sceneInteractor;
         mLastKeyguardRotationAllowed = mKeyguardStateController.isKeyguardScreenRotationAllowed();
         mLockScreenDisplayTimeout =
                 context.getResources().getInteger(R.integer.config_lockScreenDisplayTimeout);
+        mAllowUserActivityOnKeyguard = Flags.allowUserActivityOnKeyguard();
         mShadeInteractorLazy = shadeInteractorLazy;
         ((SysuiStatusBarStateController) statusBarStateController)
                 .addCallback(
@@ -237,12 +246,13 @@ public class NotificationShadeWindowControllerImpl
                 context.getResources().getInteger(R.integer.config_keyguardMaxRefreshRate);
         mTopUiController = topUiController;
         mKeyguardSurfaceBehindInteractor = keyguardSurfaceBehindInteractor;
+        mTableLogBuffer = tableLogBuffer;
 
         if (SceneContainerFlag.isEnabled()) {
             javaAdapter.alwaysCollectFlow(
                     mKeyguardSurfaceBehindInteractor.isAnimatingSurface(),
                     (animating) -> {
-                        mCurrentState.isAnimatingSurfaceBehind = animating;
+                        mCurrentState = mCurrentState.withIsAnimatingSurfaceBehind(animating);
                         applyKeyguardFlags(mCurrentState);
                     });
         }
@@ -273,7 +283,7 @@ public class NotificationShadeWindowControllerImpl
     @VisibleForTesting
     void onShadeOrQsExpanded(Boolean isExpanded) {
         if (mCurrentState.shadeOrQsExpanded != isExpanded) {
-            mCurrentState.shadeOrQsExpanded = isExpanded;
+            mCurrentState = mCurrentState.withShadeOrQsExpanded(isExpanded);
             apply(mCurrentState);
             ScrimUtils.get().setExpandedFraction(isExpanded ? 1f : 0f);
 
@@ -429,11 +439,6 @@ public class NotificationShadeWindowControllerImpl
         mScreenBrightnessDoze = value;
     }
 
-    @Override
-    public void setScreenBrightnessOverride(float value) {
-        mScreenBrightness = value;
-        apply(mCurrentState);
-    }
     private void setKeyguardDark(boolean dark) {
         int vis = mWindowRootView.getSystemUiVisibility();
         if (dark) {
@@ -544,10 +549,16 @@ public class NotificationShadeWindowControllerImpl
     }
 
     private void applyFocusableFlag(NotificationShadeWindowState state) {
-        boolean panelFocusable = state.notificationShadeFocusable && state.shadeOrQsExpanded;
+        boolean isQuickActionsVisible = SceneContainerFlag.isEnabled()
+                && mSceneInteractor.get().getTransitionState().getCurrentOverlays()
+                        .contains(Overlays.QuickAction);
+        boolean panelFocusable = state.notificationShadeFocusable
+                && (state.shadeOrQsExpanded || isQuickActionsVisible);
         if (state.bouncerShowing && (state.keyguardOccluded || state.keyguardNeedsInput)
                 || (ENABLE_REMOTE_INPUT && state.remoteInputActive)
-                || state.glanceableHubShowing) {
+                || state.glanceableHubShowing
+                || (StatusBarHeadline.isEnabled()
+                        && state.headsUpPinnedStatus == PinnedStatus.PinnedByUser)) {
             mLpChanged.flags &= ~LayoutParams.FLAG_NOT_FOCUSABLE;
             mLpChanged.flags &= ~LayoutParams.FLAG_ALT_FOCUSABLE_IM;
         } else if (state.isKeyguardShowingAndNotOccluded() || panelFocusable) {
@@ -602,7 +613,7 @@ public class NotificationShadeWindowControllerImpl
     private boolean isExpanded(NotificationShadeWindowState state) {
         boolean isExpanded = !state.forceWindowCollapsed && (state.isKeyguardShowingAndNotOccluded()
                 || state.panelVisible || state.keyguardFadingAway || state.bouncerShowing
-                || state.headsUpNotificationShowing)
+                || state.headsUpPinnedStatus.isPinned())
                 || state.launchingActivityFromNotification
                 || state.isAnimatingGoneToAod
                 || state.launchingActivityFromWidget;
@@ -618,7 +629,7 @@ public class NotificationShadeWindowControllerImpl
             mLogger.logIsExpanded(isExpanded, state.forceWindowCollapsed,
                     state.isKeyguardShowingAndNotOccluded(), state.panelVisible,
                     state.keyguardFadingAway, state.bouncerShowing,
-                    state.headsUpNotificationShowing,
+                    state.headsUpPinnedStatus.isPinned(),
                     state.scrimsVisibility != ScrimController.TRANSPARENT,
                     state.launchingActivityFromNotification, state.forceHideAfterActivityLaunch,
                     state.isAnimatingGoneToAod);
@@ -642,19 +653,20 @@ public class NotificationShadeWindowControllerImpl
         if ((communalVisible || keyguardShowing)
                 && state.statusBarState == StatusBarState.KEYGUARD
                 && !state.qsExpanded) {
-            if (state.bouncerShowing) {
-                timeout = KeyguardViewMediator.AWAKE_INTERVAL_BOUNCER_MS;
-            } else if (communalVisible) {
-                timeout = CommunalInteractor.AWAKE_INTERVAL_MS;
-            } else if (keyguardShowing) {
+            // Use communal timeout only if communal is visible and bouncer is not showing;
+            // otherwise, default to the standard lockscreen display timeout.
+            if (state.bouncerShowing || !communalVisible) {
                 timeout = mLockScreenDisplayTimeout;
+            } else { // communalVisible
+                timeout = CommunalInteractor.AWAKE_INTERVAL_MS;
             }
         }
         mLpChanged.userActivityTimeout = timeout;
     }
 
     private void applyInputFeatures(NotificationShadeWindowState state) {
-        if (state.isKeyguardShowingAndNotOccluded()
+        if (!mAllowUserActivityOnKeyguard
+                && state.isKeyguardShowingAndNotOccluded()
                 && state.statusBarState == StatusBarState.KEYGUARD
                 && !state.qsExpanded && !state.forceUserActivity) {
             mLpChanged.inputFeatures |=
@@ -691,7 +703,12 @@ public class NotificationShadeWindowControllerImpl
     }
 
     private void apply(NotificationShadeWindowState state) {
-        logState(state);
+        if (mPreviousState != null) {
+            mTableLogBuffer.logDiffs("", mPreviousState, state);
+        } else {
+            state.logFull(mTableLogBuffer, "", /* isInitial= */ true);
+        }
+        mPreviousState = state;
         applyKeyguardFlags(state);
         applyFocusableFlag(state);
         applyForceShowNavigationFlag(state);
@@ -707,45 +724,6 @@ public class NotificationShadeWindowControllerImpl
         applyStatusBarColorSpaceAgnosticFlag(state);
         applyWindowLayoutParams();
         notifyStateChangedCallbacks();
-    }
-
-    private void logState(NotificationShadeWindowState state) {
-        mStateBuffer.insert(
-                state.keyguardShowing,
-                state.keyguardOccluded,
-                state.keyguardNeedsInput,
-                state.panelVisible,
-                state.shadeOrQsExpanded,
-                state.notificationShadeFocusable,
-                state.glanceableHubShowing,
-                state.glanceableHubOrientationAware,
-                state.bouncerShowing,
-                state.keyguardFadingAway,
-                state.keyguardGoingAway,
-                state.qsExpanded,
-                state.headsUpNotificationShowing,
-                state.lightRevealScrimOpaque,
-                state.pendingDisplayChange,
-                state.isSwitchingUsers,
-                state.forceWindowCollapsed,
-                state.forceDozeBrightness,
-                state.forceUserActivity,
-                state.launchingActivityFromNotification,
-                state.mediaBackdropShowing,
-                state.windowNotTouchable,
-                state.forceOpenTokens,
-                state.statusBarState,
-                state.remoteInputActive,
-                state.forcePluginOpen,
-                state.dozing,
-                state.scrimsVisibility,
-                state.backgroundBlurRadius,
-                state.communalVisible,
-                state.isOnOrGoingToDream,
-                state.isAnimatingSurfaceBehind,
-                state.isAnimatingGoneToAod,
-                state.launchingActivityFromWidget
-        );
     }
 
     @Override
@@ -768,7 +746,7 @@ public class NotificationShadeWindowControllerImpl
     }
 
     private void applyModalFlag(NotificationShadeWindowState state) {
-        if (state.headsUpNotificationShowing) {
+        if (state.headsUpPinnedStatus.isPinned()) {
             mLpChanged.flags |= LayoutParams.FLAG_NOT_TOUCH_MODAL;
         } else {
             mLpChanged.flags &= ~LayoutParams.FLAG_NOT_TOUCH_MODAL;
@@ -776,9 +754,7 @@ public class NotificationShadeWindowControllerImpl
     }
 
     private void applyBrightness(NotificationShadeWindowState state) {
-        if (mScreenBrightness != LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
-            mLpChanged.screenBrightness = mScreenBrightness;
-        } else if (state.forceDozeBrightness) {
+        if (state.forceDozeBrightness) {
             mLpChanged.screenBrightness = mScreenBrightnessDoze;
         } else {
             mLpChanged.screenBrightness = LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
@@ -816,19 +792,19 @@ public class NotificationShadeWindowControllerImpl
 
     @Override
     public void setKeyguardShowing(boolean showing) {
-        mCurrentState.keyguardShowing = showing;
+        mCurrentState = mCurrentState.withKeyguardShowing(showing);
         apply(mCurrentState);
     }
 
     @Override
     public void setKeyguardOccluded(boolean occluded) {
-        mCurrentState.keyguardOccluded = occluded;
+        mCurrentState = mCurrentState.withKeyguardOccluded(occluded);
         apply(mCurrentState);
     }
 
     @Override
     public void setKeyguardNeedsInput(boolean needsInput) {
-        mCurrentState.keyguardNeedsInput = needsInput;
+        mCurrentState = mCurrentState.withKeyguardNeedsInput(needsInput);
         apply(mCurrentState);
     }
 
@@ -841,21 +817,21 @@ public class NotificationShadeWindowControllerImpl
         if (!SceneContainerFlag.isEnabled()) {
             mLogger.logShadeVisibleAndFocusable(visible);
         }
-        mCurrentState.panelVisible = visible;
-        mCurrentState.notificationShadeFocusable = visible;
+        mCurrentState =
+                mCurrentState.withPanelVisible(visible).withNotificationShadeFocusable(visible);
         apply(mCurrentState);
     }
 
     @Override
     public void setNotificationShadeFocusable(boolean focusable) {
         mLogger.logShadeFocusable(focusable);
-        mCurrentState.notificationShadeFocusable = focusable;
+        mCurrentState = mCurrentState.withNotificationShadeFocusable(focusable);
         apply(mCurrentState);
     }
 
     @Override
     public void setBouncerShowing(boolean showing) {
-        mCurrentState.bouncerShowing = showing;
+        mCurrentState = mCurrentState.withBouncerShowing(showing);
         apply(mCurrentState);
         if (SceneContainerFlag.isEnabled()) {
             ScrimUtils.get().onPrimaryBouncerShowingChanged(showing);
@@ -864,19 +840,19 @@ public class NotificationShadeWindowControllerImpl
 
     @Override
     public void setGlanceableHubShowing(boolean showing) {
-        mCurrentState.glanceableHubShowing = showing;
+        mCurrentState = mCurrentState.withGlanceableHubShowing(showing);
         apply(mCurrentState);
     }
 
     @Override
     public void setGlanceableHubOrientationAware(boolean isOrientationAware) {
-        mCurrentState.glanceableHubOrientationAware = isOrientationAware;
+        mCurrentState = mCurrentState.withGlanceableHubOrientationAware(isOrientationAware);
         apply(mCurrentState);
     }
 
     @Override
     public void setBackdropShowing(boolean showing) {
-        mCurrentState.mediaBackdropShowing = showing;
+        mCurrentState = mCurrentState.withMediaBackdropShowing(showing);
         apply(mCurrentState);
     }
 
@@ -889,55 +865,57 @@ public class NotificationShadeWindowControllerImpl
             return;
         }
 
-        mCurrentState.keyguardFadingAway = keyguardFadingAway;
+        mCurrentState = mCurrentState.withKeyguardFadingAway(keyguardFadingAway);
         apply(mCurrentState);
     }
 
     private void onQsExpansionChanged(Boolean expanded) {
-        mCurrentState.qsExpanded = expanded;
+        mCurrentState = mCurrentState.withQsExpanded(expanded);
         apply(mCurrentState);
         ScrimUtils.get().setQsVisible(expanded);
     }
 
     @VisibleForTesting
     void onCommunalVisibleChanged(Boolean visible) {
-        mCurrentState.communalVisible = visible;
+        mCurrentState = mCurrentState.withCommunalVisible(visible);
         apply(mCurrentState);
     }
 
     private void onCommunalLaunchingWidgetChanged(Boolean launchingWidget) {
-        mCurrentState.launchingActivityFromWidget = launchingWidget;
+        mCurrentState = mCurrentState.withLaunchingActivityFromWidget(launchingWidget);
         apply(mCurrentState);
     }
 
     @VisibleForTesting
     void onIsOnOrGoingToDreamChanged(Boolean isOnOrGoingToDream) {
-        mCurrentState.isOnOrGoingToDream = isOnOrGoingToDream;
+        mCurrentState = mCurrentState.withIsOnOrGoingToDream(isOnOrGoingToDream);
         apply(mCurrentState);
     }
 
     @Override
     public void setForceUserActivity(boolean forceUserActivity) {
-        mCurrentState.forceUserActivity = forceUserActivity;
+        mCurrentState = mCurrentState.withForceUserActivity(forceUserActivity);
         apply(mCurrentState);
     }
 
     @Override
     public void setLaunchingActivity(boolean launching) {
-        mCurrentState.launchingActivityFromNotification = launching;
-        // Whenever we start or end a launch, reset the hide value.
-        mCurrentState.forceHideAfterActivityLaunch = false;
+        mCurrentState =
+                mCurrentState
+                        .withLaunchingActivityFromNotification(launching)
+                        .withForceHideAfterActivityLaunch(false);
         apply(mCurrentState);
     }
 
     void setIsAnimatingGoneToAod(boolean isAnimating) {
-        mCurrentState.isAnimatingGoneToAod = isAnimating;
+        mCurrentState = mCurrentState.withIsAnimatingGoneToAod(isAnimating);
         apply(mCurrentState);
     }
 
     @Override
     public void setForceHideAfterActivityLaunch(boolean forceHideAfterActivityLaunch) {
-        mCurrentState.forceHideAfterActivityLaunch = forceHideAfterActivityLaunch;
+        mCurrentState =
+                mCurrentState.withForceHideAfterActivityLaunch(forceHideAfterActivityLaunch);
         apply(mCurrentState);
     }
 
@@ -952,7 +930,7 @@ public class NotificationShadeWindowControllerImpl
             return;
         }
         boolean wasExpanded = isExpanded(mCurrentState);
-        mCurrentState.scrimsVisibility = scrimsVisibility;
+        mCurrentState = mCurrentState.withScrimsVisibility(scrimsVisibility);
         if (wasExpanded != isExpanded(mCurrentState)) {
             apply(mCurrentState);
         }
@@ -969,13 +947,13 @@ public class NotificationShadeWindowControllerImpl
         if (mCurrentState.backgroundBlurRadius == backgroundBlurRadius) {
             return;
         }
-        mCurrentState.backgroundBlurRadius = backgroundBlurRadius;
+        mCurrentState = mCurrentState.withBackgroundBlurRadius(backgroundBlurRadius);
         apply(mCurrentState);
     }
 
     @Override
-    public void setHeadsUpShowing(boolean showing) {
-        mCurrentState.headsUpNotificationShowing = showing;
+    public void setHeadsUpPinnedStatus(PinnedStatus pinnedStatus) {
+        mCurrentState = mCurrentState.withHeadsUpPinnedStatus(pinnedStatus);
         apply(mCurrentState);
     }
 
@@ -984,7 +962,7 @@ public class NotificationShadeWindowControllerImpl
         if (mCurrentState.lightRevealScrimOpaque == opaque) {
             return;
         }
-        mCurrentState.lightRevealScrimOpaque = opaque;
+        mCurrentState = mCurrentState.withLightRevealScrimOpaque(opaque);
         apply(mCurrentState);
     }
 
@@ -994,7 +972,7 @@ public class NotificationShadeWindowControllerImpl
                 || mCurrentState.pendingDisplayChange == pendingDisplayChange) {
             return;
         }
-        mCurrentState.pendingDisplayChange = pendingDisplayChange;
+        mCurrentState = mCurrentState.withPendingDisplayChange(pendingDisplayChange);
         apply(mCurrentState);
     }
 
@@ -1002,7 +980,7 @@ public class NotificationShadeWindowControllerImpl
      * @param state The {@link StatusBarStateController} of the status bar.
      */
     private void setStatusBarState(int state) {
-        mCurrentState.statusBarState = state;
+        mCurrentState = mCurrentState.withStatusBarState(state);
         apply(mCurrentState);
     }
 
@@ -1013,13 +991,13 @@ public class NotificationShadeWindowControllerImpl
      */
     @Override
     public void setForceWindowCollapsed(boolean force) {
-        mCurrentState.forceWindowCollapsed = force;
+        mCurrentState = mCurrentState.withForceWindowCollapsed(force);
         apply(mCurrentState);
     }
 
     @Override
     public void onRemoteInputActive(boolean remoteInputActive) {
-        mCurrentState.remoteInputActive = remoteInputActive;
+        mCurrentState = mCurrentState.withRemoteInputActive(remoteInputActive);
         apply(mCurrentState);
     }
 
@@ -1032,31 +1010,26 @@ public class NotificationShadeWindowControllerImpl
         if (mCurrentState.forceDozeBrightness == forceDozeBrightness) {
             return;
         }
-        mCurrentState.forceDozeBrightness = forceDozeBrightness;
+        mCurrentState = mCurrentState.withForceDozeBrightness(forceDozeBrightness);
         apply(mCurrentState);
     }
 
     @Override
     public void setDozing(boolean dozing) {
-        mCurrentState.dozing = dozing;
+        mCurrentState = mCurrentState.withDozing(dozing);
         apply(mCurrentState);
     }
 
     @Override
     public void setDreaming(boolean dreaming) {
-        mCurrentState.dreaming = dreaming;
+        mCurrentState = mCurrentState.withDreaming(dreaming);
         apply(mCurrentState);
     }
 
     @Override
     public void setForcePluginOpen(boolean forceOpen, Object token) {
-        if (forceOpen) {
-            mCurrentState.forceOpenTokens.add(token);
-        } else {
-            mCurrentState.forceOpenTokens.remove(token);
-        }
         final boolean previousForceOpenState = mCurrentState.forcePluginOpen;
-        mCurrentState.forcePluginOpen = !mCurrentState.forceOpenTokens.isEmpty();
+        mCurrentState = mCurrentState.withForceOpenToken(token, forceOpen);
         if (previousForceOpenState != mCurrentState.forcePluginOpen) {
             apply(mCurrentState);
             if (mForcePluginOpenListener != null) {
@@ -1075,7 +1048,7 @@ public class NotificationShadeWindowControllerImpl
 
     @Override
     public void setNotTouchable(boolean notTouchable) {
-        mCurrentState.windowNotTouchable = notTouchable;
+        mCurrentState = mCurrentState.withWindowNotTouchable(notTouchable);
         apply(mCurrentState);
     }
 
@@ -1111,13 +1084,9 @@ public class NotificationShadeWindowControllerImpl
             mWindowRootView.getViewRootImpl().dump("  ", pw);
             Trace.endSection();
         }
-        Trace.beginSection("Table<State>");
-        new DumpsysTableLogger(
-                TAG,
-                NotificationShadeWindowState.TABLE_HEADERS,
-                mStateBuffer.toList()
-        ).printTableData(pw);
-        Trace.endSection();
+        if (mTableLogBuffer != null) {
+            mTableLogBuffer.dump(pw, args);
+        }
     }
 
     @Override
@@ -1144,13 +1113,21 @@ public class NotificationShadeWindowControllerImpl
         // be dropped, causing the shade expansion to fail silently. Since the shade doesn't open,
         // it doesn't become visible, and the bounds will never update. Therefore, we must detect
         // the incorrect bounds here and force the update so that touches are routed correctly.
-        if (SceneContainerFlag.isEnabled()
-                && mWindowRootView != null
-                && mWindowRootView.getVisibility() == View.INVISIBLE) {
-            Rect bounds = newConfig.windowConfiguration.getBounds();
-            if (mWindowRootView.getWidth() != bounds.width()) {
-                mLogger.logConfigChangeWidthAdjust(mWindowRootView.getWidth(), bounds.width());
-                updateRootViewBounds(bounds);
+        if (SceneContainerFlag.isEnabled() && mWindowRootView != null) {
+            boolean isInvisible = mWindowRootView.getVisibility() == View.INVISIBLE;
+            if (isInvisible || Flags.sceneBoundsUpdateOnConfigChange()) {
+                Rect bounds = newConfig.windowConfiguration.getBounds();
+                if (mWindowRootView.getWidth() != bounds.width()) {
+                    if (isInvisible) {
+                        mLogger.logConfigChangeWidthAdjust(mWindowRootView.getWidth(),
+                                bounds.width());
+                    } else {
+                        mLogger.logConfigChangeWidthAdjustWhenVisible(
+                                mWindowRootView.getWidth(),
+                                bounds.width());
+                    }
+                    updateRootViewBounds(bounds);
+                }
             }
         }
         final boolean newScreenRotationAllowed = mKeyguardStateController
@@ -1177,7 +1154,7 @@ public class NotificationShadeWindowControllerImpl
      */
     @Override
     public void setKeyguardGoingAway(boolean goingAway) {
-        mCurrentState.keyguardGoingAway = goingAway;
+        mCurrentState = mCurrentState.withKeyguardGoingAway(goingAway);
         apply(mCurrentState);
     }
 
@@ -1198,25 +1175,26 @@ public class NotificationShadeWindowControllerImpl
         }
     };
 
-    private final UserTracker.Callback mUserTrackerCallback = new UserTracker.Callback() {
-        @Override
-        public void onBeforeUserSwitching(int newUser) {
-            setIsSwitchingUsers(true);
-        }
+    private final UserTracker.Callback mUserTrackerCallback =
+            new UserTracker.Callback() {
+                @Override
+                public void onBeforeUserSwitching(int newUser) {
+                    setIsSwitchingUsers(true);
+                }
 
-        @Override
-        public void onUserChanged(int newUser, Context userContext) {
-            setIsSwitchingUsers(false);
-        }
+                @Override
+                public void onUserChanged(int newUser, Context userContext) {
+                    setIsSwitchingUsers(false);
+                }
 
-        private void setIsSwitchingUsers(boolean isSwitchingUsers) {
-            if (mCurrentState.isSwitchingUsers == isSwitchingUsers) {
-                return;
-            }
-            mCurrentState.isSwitchingUsers = isSwitchingUsers;
-            apply(mCurrentState);
-        }
-    };
+                private void setIsSwitchingUsers(boolean isSwitchingUsers) {
+                    if (mCurrentState.isSwitchingUsers == isSwitchingUsers) {
+                        return;
+                    }
+                    mCurrentState = mCurrentState.withIsSwitchingUsers(isSwitchingUsers);
+                    apply(mCurrentState);
+                }
+            };
 
     private class SettingsObserver extends ContentObserver {
         public SettingsObserver(Handler handler) {

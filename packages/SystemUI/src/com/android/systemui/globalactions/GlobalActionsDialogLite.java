@@ -49,7 +49,6 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.content.pm.UserInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -133,6 +132,8 @@ import com.android.keyguard.KeyguardUpdateMonitor;
 import com.android.systemui.Flags;
 import com.android.systemui.FontStyles;
 import com.android.systemui.MultiListLayout.MultiListAdapter;
+import com.android.systemui.animation.DelegateDialogTransitionController;
+import com.android.systemui.animation.DelegateTransitionController;
 import com.android.systemui.animation.DialogCuj;
 import com.android.systemui.animation.DialogTransitionAnimator;
 import com.android.systemui.animation.Expandable;
@@ -146,13 +147,14 @@ import com.android.systemui.controls.ui.ControlsActivity;
 import com.android.systemui.controls.ui.ControlsUiController;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
+import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor;
 import com.android.systemui.display.data.repository.DisplayWindowPropertiesRepository;
 import com.android.systemui.display.shared.model.DisplayWindowProperties;
+import com.android.systemui.feedback.FeedbackLauncher;
 import com.android.systemui.globalactions.domain.interactor.GlobalActionsInteractor;
 import com.android.systemui.globalactions.shared.model.GlobalActionType;
 import com.android.systemui.globalactions.shared.model.GlobalActionsEvent;
 import com.android.systemui.plugins.ActivityStarter;
-import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor;
 import com.android.systemui.plugins.GlobalActions.GlobalActionsManager;
 import com.android.systemui.plugins.GlobalActionsPanelPlugin;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -188,12 +190,14 @@ import lineageos.providers.LineageSettings;
 
 import org.lineageos.internal.util.PowerMenuUtils;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 import javax.inject.Inject;
 
@@ -294,6 +298,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     @NonNull
     private final PowerManager mPowerManager;
     @NonNull
+    private final FeedbackLauncher mFeedbackLauncher;
+    @NonNull
     private final BroadcastSender mBroadcastSender;
     @NonNull
     private final ActionsDialogLiteDelegate.Factory mDelegateFactory;
@@ -305,7 +311,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     @NonNull
     private final VibratorHelper mVibratorHelper;
     private final boolean mShowSilentToggle;
-    private final boolean mTranslucentPowerMenu;
+    private final boolean mShowBlur;
     @NonNull
     private final EmergencyAffordanceManager mEmergencyAffordanceManager;
     @NonNull
@@ -401,27 +407,13 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
         mBackgroundExecutor.execute(
                 () -> {
-                    final List<ResolveInfo> receivers =
-                            mPackageManager.queryBroadcastReceiversAsUser(
-                                    FEEDBACK_INTENT,
-                                    PackageManager.MATCH_DIRECT_BOOT_AWARE
-                                            | PackageManager.MATCH_DIRECT_BOOT_UNAWARE,
-                                    mUserTracker.getUserId());
-                    Log.d(TAG, "send feedback receivers: " + receivers);
-
-                    final ComponentName firstReceiver;
-                    if (receivers.isEmpty()) {
-                        firstReceiver = null;
-                    } else {
-                        final ResolveInfo ri = receivers.get(0);
-                        firstReceiver = new ComponentName(ri.activityInfo.packageName,
-                                ri.activityInfo.name);
-                    }
+                    final ComponentName firstReceiver =
+                            mFeedbackLauncher.getFeedbackReceiverComponent();
 
                     if (Objects.equals(mFirstFeedbackReceiver, firstReceiver)) {
                         return;
                     }
-                    mMainHandler.post(() -> {
+                    mHandler.post(() -> {
                         if (!Objects.equals(mFirstFeedbackReceiver, firstReceiver)) {
                             mFirstFeedbackReceiver = firstReceiver;
                             if (mDelegate != null && mDelegate.isShowing()) {
@@ -469,6 +461,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             @NonNull ControlsComponent controlsComponent,
             @NonNull Lazy<DisplayWindowPropertiesRepository> displayWindowPropertiesRepository,
             @NonNull PowerManager powerManager,
+            @NonNull FeedbackLauncher feedbackLauncher,
             @NonNull BroadcastSender broadcastSender,
             @ShadeDisplayAware @NonNull EmergencyAffordanceManager emergencyAffordanceManager,
             @ShadeDisplayAware @NonNull ScreenshotHelper screenshotHelper,
@@ -506,11 +499,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         mInteractor = interactor;
         mDisplayWindowPropertiesRepositoryLazy = displayWindowPropertiesRepository;
         mPowerManager = powerManager;
+        mFeedbackLauncher = feedbackLauncher;
         mPackageManager = packageManager;
         mDelegateFactory = delegateFactory;
-        mTranslucentPowerMenu =
-                resources.getBoolean(
-                        com.android.systemui.res.R.bool.config_translucentStandalonePowerMenu);
+        mShowBlur = isVolumeAndPowerBlurEnabled() && resources.getBoolean(
+                com.android.systemui.res.R.bool.config_translucentStandalonePowerMenu);
 
         mHandler = new Handler(mMainHandler.getLooper()) {
             public void handleMessage(@NonNull Message msg) {
@@ -601,6 +594,13 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         mConfigurationController.removeCallback(this);
         if (mShowSilentToggle) {
             mRingerModeTracker.getRingerMode().removeObservers(this);
+        }
+        mHandler.removeCallbacksAndMessages(null);
+        if (Flags.globalActionsFeedbackActivityScreenshot()) {
+            mBackgroundExecutor.execute(
+                    () -> FeedbackLauncher.cleanupStaleScreenshots(
+                            new File(mContext.getCacheDir(),
+                                    FeedbackLauncher.FEEDBACK_SCREENSHOTS_DIR)));
         }
     }
 
@@ -707,11 +707,6 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         WindowManager.LayoutParams attrs = dialog.getWindow().getAttributes();
         attrs.setTitle("GlobalActionsDialogLite");
         attrs.layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-        if (isVolumeAndPowerBlurEnabled() && mTranslucentPowerMenu) {
-            attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-            attrs.setBlurBehindRadius(mContext.getResources().getDimensionPixelSize(
-                    com.android.systemui.res.R.dimen.global_actions_blur_radius));
-        }
         dialog.getWindow().setAttributes(attrs);
         // Don't acquire soft keyboard focus, to avoid destroying state when capturing bugreports
         dialog.getWindow().addFlags(FLAG_ALT_FOCUSABLE_IM);
@@ -1055,8 +1050,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
         // Only show the lockdown button if the device isn't locked down (for whatever reason).
         int state = mLockPatternUtils.getStrongAuthForUser(userId);
-        return (state == STRONG_AUTH_NOT_REQUIRED
-                || state == SOME_AUTH_REQUIRED_AFTER_USER_REQUEST);
+        return !mKeyguardShowing
+                || state == STRONG_AUTH_NOT_REQUIRED
+                || state == SOME_AUTH_REQUIRED_AFTER_USER_REQUEST;
     }
 
     private boolean shouldDisplayEmergency() {
@@ -1064,10 +1060,18 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         return mHasTelephonyCalling;
     }
 
+    private boolean isUserBugreportEligible(UserInfo user) {
+        // TODO(b/461493223): Add and use an API to check if user can take a bugreport.
+        boolean isAdmin = user.isAdmin();
+        boolean isSystemUserWithFlag = android.multiuser.Flags.showBugreportOnSystemUser()
+                && user.id == UserHandle.USER_SYSTEM;
+        boolean isSettingEnabled = mSecureSettings.getIntForUser(
+                Settings.Secure.BUGREPORT_IN_POWER_MENU, 0, mUserTracker.getUserId()) != 0;
+        return (isAdmin || isSystemUserWithFlag) && isSettingEnabled;
+    }
+
     private boolean shouldDisplayBugReport(@Nullable UserInfo user) {
-        return user != null && user.isAdmin()
-                && mSecureSettings.getIntForUser(Settings.Secure.BUGREPORT_IN_POWER_MENU, 0,
-                user.id) != 0;
+        return user != null && isUserBugreportEligible(user);
     }
 
     @Override
@@ -1514,21 +1518,23 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         }
 
         public boolean showDuringKeyguard() {
-            return true;
+            return mResources.getBoolean(
+                    com.android.systemui.res.R.bool
+                            .config_showGlobalActionsDialogBugReportButtonOnKeyguard);
         }
 
         @Override
         public boolean showBeforeProvisioning() {
-            return Build.isDebuggable() && mSecureSettings.getIntForUser(
-                    Settings.Secure.BUGREPORT_IN_POWER_MENU, 0, mUserTracker.getUserId()) != 0
-                    && mUserTracker.getUserInfo().isAdmin();
+            return Build.isDebuggable() && shouldDisplayBugReport(mUserTracker.getUserInfo());
         }
     }
 
     private final class LogoutAction extends SinglePressAction {
         private LogoutAction() {
             super(com.android.systemui.res.R.drawable.ic_global_actions_logout,
-                    R.string.global_action_logout);
+                    mUserTracker.getUserInfo().isGuest()
+                            ? R.string.global_action_exit_guest
+                            : R.string.global_action_logout);
         }
 
         @Override
@@ -1564,16 +1570,26 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         @Override
         public void onPress() {
             mUiEventLogger.log(GlobalActionsEvent.GA_FEEDBACK_PRESS);
-            final Intent intent =
-                    new Intent(FEEDBACK_INTENT)
-                            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-                            .setComponent(mReceiver);
-            mBroadcastSender.sendBroadcastAsUser(intent, mUserTracker.getUserHandle());
+
+            if (Flags.globalActionsFeedbackActivityScreenshot()) {
+                // Delay screenshot capture until the power menu dismissal animation finishes
+                // (mDialogPressDelay), then dispatch background screenshot processing to
+                // mBackgroundExecutor so it does not block the SystemUI main thread.
+                mHandler.postDelayed(
+                        () -> mFeedbackLauncher.launchFeedback(mReceiver),
+                        mDialogPressDelay);
+            } else {
+                final Intent intent =
+                        new Intent(FEEDBACK_INTENT)
+                                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                                .setComponent(mReceiver);
+                mBroadcastSender.sendBroadcastAsUser(intent, mUserTracker.getUserHandle());
+            }
         }
 
         @Override
         public boolean showDuringKeyguard() {
-            return true;
+            return false;
         }
 
         @Override
@@ -1955,6 +1971,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         mMetricsLogger.visible(MetricsEvent.POWER_MENU);
         mUiEventLogger.log(GlobalActionsEvent.GA_POWER_MENU_OPEN);
         mInteractor.onShown();
+        if (mDelegate != null) {
+            mDelegate.onShown();
+        }
     }
 
     /**
@@ -2060,16 +2079,19 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 }
             });
 
-            view.setOnClickListener(v -> onClickItem(position));
+            view.setOnClickListener(v -> onClickItem(action));
             if (action instanceof LongPressAction) {
-                view.setOnLongClickListener(v -> onLongClickItem(position));
+                view.setOnLongClickListener(v -> onLongClickItem(action));
             }
             return view;
         }
 
         @Override
         public boolean onLongClickItem(int position) {
-            final Action action = mAdapter.getItem(position);
+            return onLongClickItem(getItem(position));
+        }
+
+        private boolean onLongClickItem(Action action) {
             if (action instanceof LongPressAction) {
                 if (mDelegate != null) {
                     // Usually clicking an item shuts down the phone, locks, or starts an activity.
@@ -2086,7 +2108,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
         @Override
         public void onClickItem(int position) {
-            Action item = mAdapter.getItem(position);
+            onClickItem(getItem(position));
+        }
+
+        private void onClickItem(Action item) {
             if (!(item instanceof SilentModeTriStateAction)) {
                 if (mDelegate != null) {
                     // don't dismiss the dialog if we're opening the power options menu
@@ -2143,9 +2168,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             ImageView icon = view.findViewById(R.id.icon);
             // On TV the icon takes the D-pad focus, like in the main menu
             View clickView = isTv() ? icon : view;
-            clickView.setOnClickListener(v -> onClickItem(position));
+            clickView.setOnClickListener(v -> onClickItem(action));
             if (action instanceof LongPressAction) {
-                clickView.setOnLongClickListener(v -> onLongClickItem(position));
+                clickView.setOnLongClickListener(v -> onLongClickItem(action));
             }
             if (isTv()) {
                 icon.setFocusable(true);
@@ -2171,8 +2196,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             return view;
         }
 
-        private boolean onLongClickItem(int position) {
-            final Action action = getItem(position);
+        private boolean onLongClickItem(Action action) {
             if (action instanceof LongPressAction) {
                 if (mDelegate != null) {
                     // Usually clicking an item shuts down the phone, locks, or starts an activity.
@@ -2187,8 +2211,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             return false;
         }
 
-        private void onClickItem(int position) {
-            Action item = getItem(position);
+        private void onClickItem(Action item) {
             if (!(item instanceof SilentModeTriStateAction)) {
                 if (mDelegate != null
                         && !(item instanceof RestartAction && shouldShowRestartSubmenu())) {
@@ -3067,6 +3090,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         @Nullable
         private ListPopupWindow mOverflowPopup;
         private float mInitialWindowDimAmount;
+        private final boolean mShowBlur;
+        private final int mBlurRadius;
 
         private final OnBackInvokedCallback mOnBackInvokedCallback = () -> {
             logOnBackInvocation();
@@ -3170,6 +3195,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             mSystemUIDialogFactory = systemUIDialogFactory;
             mGestureDetector = new GestureDetector(context, mGestureListener);
             mDeviceEntryInteractor = deviceEntryInteractor;
+            mShowBlur = isVolumeAndPowerBlurEnabled() &&
+                    context.getResources().getBoolean(
+                            com.android.systemui.res.R.bool.config_translucentStandalonePowerMenu);
+            mBlurRadius = mContext.getResources().getDimensionPixelSize(
+                    com.android.systemui.res.R.dimen.global_actions_blur_radius);
         }
 
         @NonNull
@@ -3434,6 +3464,64 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             if (DEBUG) Log.d(TAG, "onBack invoked");
         }
 
+        private DialogTransitionAnimator.Controller wrapController(
+                DialogTransitionAnimator.Controller delegate) {
+            return new DelegateDialogTransitionController(delegate) {
+                @Override
+                @NonNull
+                public TransitionAnimator.Controller createTransitionController() {
+                    return new DelegateTransitionController(
+                            getDelegate().createTransitionController()) {
+                        @Override
+                        public void onTransitionAnimationStart(boolean isExpandingFullyAbove) {
+                            setBlurRadius(0);
+                            getDelegate().onTransitionAnimationStart(isExpandingFullyAbove);
+                        }
+
+                        @Override
+                        public void onTransitionAnimationProgress(TransitionAnimator.State state,
+                                float progress, float linearProgress) {
+                            setBlurRadius((int) (mBlurRadius * progress));
+                            getDelegate().onTransitionAnimationProgress(state, progress,
+                                    linearProgress);
+                        }
+
+                        @Override
+                        public void onTransitionAnimationEnd(boolean isExpandingFullyAbove) {
+                            setBlurRadius(mBlurRadius);
+                            getDelegate().onTransitionAnimationEnd(isExpandingFullyAbove);
+                        }
+                    };
+                }
+
+                @Override
+                @NonNull
+                public TransitionAnimator.Controller createExitController() {
+                    return new DelegateTransitionController(getDelegate().createExitController()) {
+                        @Override
+                        public void onTransitionAnimationStart(boolean isExpandingFullyAbove) {
+                            setBlurRadius(mBlurRadius);
+                            getDelegate().onTransitionAnimationStart(isExpandingFullyAbove);
+                        }
+
+                        @Override
+                        public void onTransitionAnimationProgress(TransitionAnimator.State state,
+                                float progress, float linearProgress) {
+                            setBlurRadius((int) (mBlurRadius * (1 - progress)));
+                            getDelegate().onTransitionAnimationProgress(state, progress,
+                                    linearProgress);
+                        }
+
+                        @Override
+                        public void onTransitionAnimationEnd(boolean isExpandingFullyAbove) {
+                            setBlurRadius(0);
+                            getDelegate().onTransitionAnimationEnd(isExpandingFullyAbove);
+                        }
+                    };
+                }
+            };
+        }
+
         public void show(@Nullable Expandable expandable) {
             if (mCurrentDialog == null) {
                 return;
@@ -3445,9 +3533,13 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             if (controller != null) {
                 if (TransitionAnimator.Companion.dynamicTargetResolutionEnabled()) {
                     mDialogTransitionAnimator.show(mCurrentDialog,
-                            expandable::dialogTransitionController, controller.getCuj());
+                            (cuj) -> {
+                                DialogTransitionAnimator.Controller base =
+                                        expandable.dialogTransitionController(cuj);
+                                return base != null ? wrapController(base) : null;
+                            }, controller.getCuj());
                 } else {
-                    mDialogTransitionAnimator.show(mCurrentDialog, controller);
+                    mDialogTransitionAnimator.show(mCurrentDialog, wrapController(controller));
                 }
             } else {
                 mCurrentDialog.show();
@@ -3461,21 +3553,39 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             boolean shouldAnimateInWindow =
                     mCurrentDialog.getWindow().getAttributes().windowAnimations == 0;
             if (shouldAnimateInWindow) {
-                startAnimation(mCurrentDialog, true /* isEnter */, null /* then */);
+                startAnimation(mCurrentDialog, true /* isEnter */, () -> setBlurRadius(0),
+                        () -> setBlurRadius(mBlurRadius),
+                        progress -> setBlurRadius((int) (mBlurRadius * progress)));
 
                 // Override the dialog dismiss so that we can animate in-window before dismissing
                 // the dialog.
                 mCurrentDialog.setDismissOverride(() ->
-                        startAnimation(mCurrentDialog, false /* isEnter */, /* then */ () -> {
-                            if (mCurrentDialog != null) {
-                                mCurrentDialog.setDismissOverride(null);
-                            }
+                        startAnimation(mCurrentDialog, false /* isEnter */,
+                                () -> setBlurRadius(mBlurRadius),
+                                () -> {
+                                    if (mCurrentDialog != null) {
+                                        mCurrentDialog.setDismissOverride(null);
+                                    }
+                                    setBlurRadius(0);
 
-                            // Hide then dismiss to instantly dismiss.
-                            hide();
-                            dismiss();
-                        })
+                                    // Hide then dismiss to instantly dismiss.
+                                    hide();
+                                    dismiss();
+                                }, progress -> setBlurRadius((int) (mBlurRadius * (1 - progress)))
+                        )
                 );
+            }
+        }
+
+        private void setBlurRadius(int blurRadius) {
+            if (mShowBlur && mCurrentDialog != null) {
+                mCurrentDialog.getWindow().setBackgroundBlurRadius(blurRadius);
+            }
+        }
+
+        public void onShown() {
+            if (mCurrentDialog != null) {
+                setBlurRadius(mBlurRadius);
             }
         }
 
@@ -3485,7 +3595,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
         /** Run either the enter or exit animation, then run {@code then}. */
         private void startAnimation(@NonNull SystemUIDialog dialog, boolean isEnter,
-                @Nullable Runnable then) {
+                @Nullable Runnable onStart, @Nullable Runnable onEnd,
+                @Nullable Consumer<Float> onUpdate) {
             ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
 
             // Note: these specs should be the same as in popup_enter_material and
@@ -3530,6 +3641,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                         mGlobalActionsLayout.setTranslationY(translation);
                         break;
                 }
+
+                if (onUpdate != null) {
+                    onUpdate.accept(progress);
+                }
             });
 
             animator.addListener(new AnimatorListenerAdapter() {
@@ -3539,13 +3654,16 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 public void onAnimationStart(@NonNull Animator animation, boolean isReverse) {
                     mPreviousLayerType = mGlobalActionsLayout.getLayerType();
                     mGlobalActionsLayout.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+                    if (onStart != null) {
+                        onStart.run();
+                    }
                 }
 
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     mGlobalActionsLayout.setLayerType(mPreviousLayerType, null);
-                    if (then != null) {
-                        then.run();
+                    if (onEnd != null) {
+                        onEnd.run();
                     }
                 }
             });
@@ -3557,6 +3675,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             if (mCurrentDialog == null) {
                 return;
             }
+            setBlurRadius(0);
             mCurrentDialog.hide();
         }
 

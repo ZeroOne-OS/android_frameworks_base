@@ -24,8 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
 import com.android.compose.PlatformButton
 import com.android.compose.PlatformOutlinedButton
 import com.android.compose.dialog.AlertDialogContent
@@ -44,7 +42,6 @@ import com.android.systemui.flashlight.ui.viewmodel.FlashlightSliderViewModelLeg
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.res.R
 import com.android.systemui.shade.domain.interactor.ShadeDialogContextInteractor
-import com.android.systemui.statusbar.phone.ComponentSystemUIDialog
 import com.android.systemui.statusbar.phone.SystemUIDialog
 import com.android.systemui.statusbar.phone.SystemUIDialogFactory
 import com.android.systemui.statusbar.phone.create
@@ -70,7 +67,7 @@ constructor(
         LEGACY,
     }
 
-    private var currentDialog: ComponentSystemUIDialog? = null
+    private var currentDialog: SystemUIDialog? = null
     private var currentSliderBackend: SliderBackend = SliderBackend.REPOSITORY
 
     init {
@@ -91,21 +88,18 @@ constructor(
             return currentDialog!!
         }
         currentDialog =
-            sysuiDialogFactory.create(context = shadeDialogContextInteractor.context) {
+            sysuiDialogFactory.create(
+                context = shadeDialogContextInteractor.context,
+                dialogDelegate = this,
+            ) {
                 FlashlightDialogContent(it, currentSliderBackend)
             }
-        currentDialog
-            ?.lifecycle
-            ?.addObserver(
-                object : DefaultLifecycleObserver {
-                    override fun onStop(owner: LifecycleOwner) {
-                        Assert.isMainThread()
-                        currentDialog = null
-                    }
-                }
-            )
 
         return currentDialog!!
+    }
+
+    override fun onStop(dialog: SystemUIDialog?) {
+        currentDialog = null
     }
 
     @Composable
@@ -167,7 +161,7 @@ constructor(
         withContext(mainCoroutineContext) {
             currentSliderBackend = sliderBackend
             // Create the dialog if necessary
-            currentDialog = createDialog() as ComponentSystemUIDialog
+            currentDialog = createDialog()
 
             expandable
                 ?.dialogTransitionController(

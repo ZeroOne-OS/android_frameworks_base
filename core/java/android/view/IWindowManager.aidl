@@ -174,7 +174,6 @@ interface IWindowManager
      * @param userId   the ID of the user whose settings should be applied.
      * @throws SecurityException if the caller does not have the {@link WRITE_SECURE_SETTINGS}
      *                           permission.
-     * @hide
      */
     @EnforcePermission("WRITE_SECURE_SETTINGS")
     void setConfigurationChangeSettingsForUser(
@@ -231,26 +230,6 @@ interface IWindowManager
      */
     @EnforcePermission("MANAGE_APP_TOKENS")
     void setShellRootAccessibilityWindow(int displayId, int shellRootLayer, IWindow target);
-
-    /**
-     * Like overridePendingAppTransitionMultiThumb, but uses a future to supply the specs. This is
-     * used for recents, where generating the thumbnails of the specs takes a non-trivial amount of
-     * time, so we want to move that off the critical path for starting the new activity.
-     */
-    @UnsupportedAppUsage
-    void overridePendingAppTransitionMultiThumbFuture(
-            IAppTransitionAnimationSpecsFuture specsFuture, IRemoteCallback startedCallback,
-            boolean scaleUp, int displayId);
-    @UnsupportedAppUsage
-    void overridePendingAppTransitionRemote(in RemoteAnimationAdapter remoteAnimationAdapter,
-            int displayId);
-
-    /**
-      * Used by system ui to report that recents has shown itself.
-      * @deprecated to be removed once prebuilts are updated
-      */
-    @UnsupportedAppUsage(maxTargetSdk = 30, trackingBug = 170729553)
-    void endProlongedAnimations();
 
     // these require DISABLE_KEYGUARD permission
     /** @deprecated use Activity.setShowWhenLocked instead. */
@@ -357,7 +336,6 @@ interface IWindowManager
 
     /**
      * Remove a rotation watcher set using watchRotation.
-     * @hide
      */
     @UnsupportedAppUsage
     void removeRotationWatcher(IRotationWatcher watcher);
@@ -370,7 +348,6 @@ interface IWindowManager
      *
      * @param displayId Id of the display where the menu window currently resides.
      * @return a Gravity value for the options menu panel.
-     * @hide
      */
     int getPreferredOptionsPanelGravity(int displayId);
 
@@ -413,7 +390,6 @@ interface IWindowManager
      * @param rotation one of {@link android.view.Surface#ROTATION_0},
      *        {@link android.view.Surface#ROTATION_90}, {@link android.view.Surface#ROTATION_180},
      *        {@link android.view.Surface#ROTATION_270} or -1 to freeze it to current rotation.
-     * @hide
      */
     void freezeDisplayRotation(int displayId, int rotation, String caller);
 
@@ -421,7 +397,6 @@ interface IWindowManager
      * Release the orientation lock imposed by freezeRotation() on the display.
      *
      * @param displayId the ID of display which rotation should be thawed.
-     * @hide
      */
     void thawDisplayRotation(int displayId, String caller);
 
@@ -453,7 +428,11 @@ interface IWindowManager
      *
      * @param displayId ID of the display for the wallpaper.
      * @return A SurfaceControl for the parent of the mirrored wallpaper.
+     *
+     * Must be called from a process that has {@link android.Manifest.permission#READ_FRAME_BUFFER}
+     * permission.
      */
+    @EnforcePermission("READ_FRAME_BUFFER")
     SurfaceControl mirrorWallpaperSurface(int displayId);
 
     /**
@@ -501,6 +480,7 @@ interface IWindowManager
     * current orientation, whether the indicator is showing or not. Should be an array of length
     * 4, with the bounds for ROTATION_0, 90, 180, and 270, in that order.
     */
+    @EnforcePermission("STATUS_BAR")
      oneway void updateStaticPrivacyIndicatorBounds(int displayId, in Rect[] staticBounds);
 
     /**
@@ -586,7 +566,6 @@ interface IWindowManager
     /**
      * Register shortcut key. Shortcut code is packed as:
      * (MetaState << Integer.SIZE) | KeyCode
-     * @hide
      */
     void registerShortcutKey(in long shortcutCode, IShortcutService keySubscriber);
 
@@ -1063,7 +1042,6 @@ interface IWindowManager
 
     /**
      * Control if we should enable task snapshot features on this device.
-     * @hide
      */
     void setTaskSnapshotEnabled(boolean enabled);
 
@@ -1077,7 +1055,6 @@ interface IWindowManager
      * @param taskId task id of the task.
      * @param callback callback to be registered.
      *
-     * @hide
      */
     void registerTaskFpsCallback(in int taskId, in ITaskFpsCallback callback);
 
@@ -1087,7 +1064,6 @@ interface IWindowManager
      *
      * @param callback callback to be unregistered.
      *
-     * @hide
      */
     void unregisterTaskFpsCallback(in ITaskFpsCallback listener);
 
@@ -1097,7 +1073,6 @@ interface IWindowManager
      * @param taskId to take the snapshot of
      *
      * Returns a bitmap of the screenshot or {@code null} if it was unable to screenshot.
-     * @hide
      */
     Bitmap snapshotTaskForRecents(int taskId);
 
@@ -1120,6 +1095,13 @@ interface IWindowManager
      * treatment.
      */
     boolean isLetterboxBackgroundMultiColored();
+
+    /**
+     * Sets the letterbox background type override for App Compat (e.g. wallpaper mode).
+     *
+     * @param backgroundType The letterbox background type to override, or -1 to reset.
+     */
+    void setLetterboxBackgroundTypeOverride(int backgroundType);
 
     /**
      * Captures the entire display specified by the displayId using the args provided. If the args
@@ -1266,4 +1248,10 @@ interface IWindowManager
      * Returns whether the display with {@code displayId} ignores orientation request.
      */
     boolean getIgnoreOrientationRequest(int displayId);
+
+    /**
+     * Checks if sensitive content protection is enabled for a display.
+     */
+    @EnforcePermission("STATUS_BAR_SERVICE")
+    boolean isSensitiveContentProtectionEnabled(int displayId);
 }

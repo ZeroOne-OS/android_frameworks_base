@@ -47,12 +47,12 @@ constructor(animationFlow: KeyguardTransitionAnimationFlow) : DeviceEntryIconTra
         )
     }
 
-    fun notificationAlpha(viewState: ViewStateAccessor): Flow<Float> {
+    fun notificationsAlpha(viewState: ViewStateAccessor): Flow<Float> {
         return transitionAnimation.sharedFlow(
             duration = 200.milliseconds,
             onStart = { 0f },
-            onStep = { 0f },
             onFinish = { 1f },
+            onStep = { 0f },
         )
     }
 

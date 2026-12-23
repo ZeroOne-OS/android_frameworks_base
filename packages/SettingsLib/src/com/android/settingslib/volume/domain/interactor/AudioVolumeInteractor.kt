@@ -20,6 +20,7 @@ import android.media.AppVolume
 import android.media.AudioManager
 import com.android.settingslib.notification.domain.interactor.NotificationsSoundPolicyInteractor
 import com.android.settingslib.volume.data.repository.AudioRepository
+import com.android.settingslib.volume.shared.AudioLogger
 import com.android.settingslib.volume.shared.model.AudioStream
 import com.android.settingslib.volume.shared.model.AudioStreamModel
 import com.android.settingslib.volume.shared.model.RingerMode
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.map
 class AudioVolumeInteractor(
     private val audioRepository: AudioRepository,
     private val notificationsSoundPolicyInteractor: NotificationsSoundPolicyInteractor,
+    private val logger: AudioLogger,
 ) {
 
     /** State of the [AudioStream]. */
@@ -51,6 +53,7 @@ class AudioVolumeInteractor(
     suspend fun setVolume(audioStream: AudioStream, volume: Int) {
         val streamModel = getAudioStream(audioStream).first()
         val oldVolume = streamModel.volume
+        logger.onSetVolume(audioStream = audioStream, from = oldVolume, to = volume)
         if (volume != oldVolume) {
             audioRepository.setVolume(audioStream, volume)
             when {
@@ -69,8 +72,11 @@ class AudioVolumeInteractor(
         if (audioStream.value == AudioManager.STREAM_RING) {
             val mode =
                 if (isMuted) AudioManager.RINGER_MODE_VIBRATE else AudioManager.RINGER_MODE_NORMAL
-            audioRepository.setRingerModeInternal(audioStream, RingerMode(mode))
+            audioRepository.setRingerModeInternal(audioStream, RingerMode(mode).also {
+                logger.onSetRingerMode(it)
+            })
         }
+        logger.onSetMuted(audioStream, isMuted)
         val mutedChanged = audioRepository.setMuted(audioStream, isMuted)
         if (mutedChanged && !isMuted) {
             with(getAudioStream(audioStream).first()) {
@@ -117,23 +123,28 @@ class AudioVolumeInteractor(
         isZenMuted: Boolean,
     ): Int {
         if (isZenMuted) {
-            return audioRepository.getLastAudibleVolume(audioStreamModel.audioStream)
+            return audioRepository.getLastAudibleVolume(audioStreamModel.audioStream).also {
+                logger.onVolumeUpdated(audioStreamModel, "zen-muted")
+            }
         }
         val isNotificationOrRing =
             audioStreamModel.audioStream.value == AudioManager.STREAM_RING ||
                 audioStreamModel.audioStream.value == AudioManager.STREAM_NOTIFICATION
         if (isNotificationOrRing && ringerMode.value == AudioManager.RINGER_MODE_VIBRATE) {
-            // For ringer-mode affected streams, show volume as zero when ringer mode is vibrate
+            // For ringer-mode affected streams, show volume as zero when ringer mode is Vibrate
             if (
                 audioStreamModel.audioStream.value == AudioManager.STREAM_RING ||
                     (audioStreamModel.audioStream.value == AudioManager.STREAM_NOTIFICATION &&
                         audioStreamModel.isMuted)
             ) {
+                logger.onVolumeUpdated(audioStreamModel, "disabled")
                 return audioStreamModel.minVolume
             }
         } else if (audioStreamModel.isMuted) {
+            logger.onVolumeUpdated(audioStreamModel, "muted")
             return audioStreamModel.minVolume
         }
+        logger.onVolumeUpdated(audioStreamModel, "normal")
         return audioStreamModel.volume
     }
 }

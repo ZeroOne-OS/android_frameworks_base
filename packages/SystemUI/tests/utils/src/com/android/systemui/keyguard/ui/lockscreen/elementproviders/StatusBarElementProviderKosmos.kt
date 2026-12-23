@@ -18,10 +18,13 @@ package com.android.systemui.keyguard.ui.lockscreen.elementproviders
 
 import android.content.testableContext
 import com.android.keyguard.dagger.KeyguardStatusBarViewComponent
+import com.android.systemui.agenticon.ui.composable.agentIconComposer
+import com.android.systemui.agenticon.ui.viewmodel.agentIconViewModel
 import com.android.systemui.keyguard.ui.composable.elements.StatusBarElementProvider
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.Kosmos.Fixture
 import com.android.systemui.shade.notificationPanelView
+import com.android.systemui.statusbar.phone.KeyguardStatusBarViewController
 import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.batteryViewModelShowWhenChargingOrSettingFactory
 import com.android.systemui.statusbar.policy.NetworkSpeedController
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.systemStatusIconsViewModelFactory
@@ -31,8 +34,14 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
 val Kosmos.keyguardStatusBarViewComponentFactory by Fixture {
-    mock<KeyguardStatusBarViewComponent.Factory>()
+    KeyguardStatusBarViewComponent.Factory { _, _ -> keyguardStatusBarViewComponent }
 }
+
+val Kosmos.keyguardStatusBarViewComponent by Fixture {
+    KeyguardStatusBarViewComponent { keyguardStatusBarViewController }
+}
+
+val Kosmos.keyguardStatusBarViewController by Fixture { mock<KeyguardStatusBarViewController>() }
 
 val Kosmos.statusBarElementProvider by Fixture {
     StatusBarElementProvider(
@@ -42,6 +51,8 @@ val Kosmos.statusBarElementProvider by Fixture {
         viewModelFactory = keyguardStatusBarViewModelFactory,
         systemStatusIconsViewModelFactory = systemStatusIconsViewModelFactory,
         batteryViewModelFactory = batteryViewModelShowWhenChargingOrSettingFactory,
+        agentIconViewModel = agentIconViewModel,
+        agentIconComposer = agentIconComposer,
         networkSpeedController =
             mock<NetworkSpeedController>().also {
                 whenever(it.iconState).thenReturn(MutableStateFlow(null))

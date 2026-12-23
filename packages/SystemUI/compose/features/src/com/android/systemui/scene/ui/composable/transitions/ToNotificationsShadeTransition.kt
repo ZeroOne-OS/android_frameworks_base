@@ -22,11 +22,11 @@ import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.reveal.ContainerRevealHaptics
 import com.android.compose.animation.scene.reveal.verticalContainerReveal
 import com.android.mechanics.behavior.VerticalExpandContainerSpec
+import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.notifications.ui.composable.NotificationsShade
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
-import com.android.systemui.scene.shared.model.Overlays
-import com.android.systemui.shade.ui.composable.OverlayShade
+import com.android.systemui.shade.ui.composable.OverlayScrim
 import kotlin.time.Duration.Companion.milliseconds
 
 fun TransitionBuilder.toNotificationsShadeTransition(
@@ -41,18 +41,9 @@ fun TransitionBuilder.toNotificationsShadeTransition(
             easing = ShadeDecelerateEasing,
         )
 
-    // Ensure the shared elements aren't clipped by the shade outline during the transition from
-    // lockscreen.
-    sharedElement(
-        LockscreenElementKeys.MediaCarousel,
-        enabled = enableSharedElements,
-        elevateInContent = Overlays.NotificationsShade,
-    )
+    sharedElement(LockscreenElementKeys.MediaCarousel, enabled = enableSharedElements)
     sharedElement(Notifications.Elements.StackPlaceholder, enabled = enableSharedElements)
-    sharedElement(
-        Notifications.Elements.HeadsUpNotificationPlaceholder,
-        enabled = enableSharedElements,
-    )
+    sharedElement(Notifications.Elements.HeadsUpPlaceholder, enabled = enableSharedElements)
 
     verticalContainerReveal(
         container = NotificationsShade.Elements.Panel,
@@ -61,10 +52,27 @@ fun TransitionBuilder.toNotificationsShadeTransition(
         useMechanics = true,
     )
 
-    fractionRange(start = .16f, end = 0.8f) { fade(NotificationsShade.Elements.StatusBar) }
-    fractionRange(start = .33f, end = 0.8f) { fade(Notifications.Elements.StackPlaceholder) }
-    fractionRange(end = .5f) { fade(OverlayShade.Elements.Scrim) }
+    fractionRange(start = .1f, end = 0.2f) { fade(NotificationsShade.Elements.StatusBar) }
+    fractionRange(start = .25f, end = 0.33f) { fade(LockscreenElementKeys.Clock.Small) }
+    fractionRange(start = .33f, end = 0.5f) {
+        fade(Notifications.Elements.StackPlaceholder)
+        fade(Notifications.Elements.EmptyShadeContent)
+    }
+    fractionRange(end = .5f) { fade(OverlayScrim.Elements.Scrim) }
 }
 
 private val DefaultDuration = 260.milliseconds
 private val ShadeDecelerateEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+fun TransitionBuilder.toNotificationsShadeTransition(durationScale: Double = 1.0) {
+    spec = tween(durationMillis = (DefaultFadeDuration * durationScale).inWholeMilliseconds.toInt())
+    sharedElement(Notifications.Elements.StackPlaceholder, enabled = true)
+    fade(NotificationsShade.Elements.Panel)
+    fade(NotificationsShade.Elements.StatusBar)
+    fade(LockscreenElementKeys.Clock.Small)
+    fade(Notifications.Elements.StackPlaceholder)
+    fade(Notifications.Elements.EmptyShadeContent)
+    fade(Media.Elements.MediaCarousel)
+}
+
+private val DefaultFadeDuration = 100.milliseconds

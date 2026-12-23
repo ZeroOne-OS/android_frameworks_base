@@ -22,9 +22,8 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
 import com.android.settingslib.Utils
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.dagger.qualifiers.Application
@@ -65,9 +64,6 @@ sealed class BatteryViewModel(
 
     val isBatteryPercentSettingEnabled: Boolean by
         interactor.showPercentNextToIcon.hydratedStateOf(initialValue = false)
-
-    val isBatteryPercentInsideIconSettingEnabled: Boolean by
-        interactor.showPercentInsideIcon.hydratedStateOf(initialValue = false)
 
     /** A [List<BatteryGlyph>] representation of the current [level] */
     private val levelGlyphs: Flow<List<BatteryGlyph>> =
@@ -233,8 +229,8 @@ sealed class BatteryViewModel(
     }
 
     /**
-     * BatteryViewModel that shows percentage when the device is charging, or when the setting is
-     * enabled
+     * BatteryViewModel that shows percentage inside the icon when the setting asks for it, or when
+     * the device is charging and the percentage is not already shown next to the icon
      */
     class ShowPercentWhenChargingOrSetting
     @AssistedInject
@@ -242,10 +238,11 @@ sealed class BatteryViewModel(
         BatteryViewModel(
             interactor = interactor,
             shouldShowPercent =
-                combine(interactor.isCharging, interactor.showPercentNextToIcon) {
+                combine(interactor.isCharging, interactor.showBatteryPercentMode) {
                     charging,
-                    settingEnabled ->
-                    charging || settingEnabled
+                    mode ->
+                    mode == BatteryRepository.SHOW_PERCENT_INSIDE ||
+                        (charging && mode == BatteryRepository.SHOW_PERCENT_HIDDEN)
                 },
             context = context,
         ) {
@@ -274,18 +271,17 @@ sealed class BatteryViewModel(
 
     companion object {
         /**
-         * Status bar battery height, based on a 26.5x13 base canvas. Defined in [sp] so that the
-         * icon properly scales when the font size changes (consistent with other status bar icons)
+         * How much a battery overlay scales the battery icon, on top of the height every status
+         * bar battery has.
          */
-        fun getStatusBarBatteryHeight(context: Context): TextUnit {
-            val slotScale = getBatterySlotScale(context)
+        fun getBatteryHeightScale(context: Context): Float {
             val composeVisualScale =
                 if (useRroThemedBatteryForComposeSizing(context)) {
                     getBatteryMeterComposeVisualScale(context)
                 } else {
                     1f
                 }
-            return (13 * getScaleFactor(context) * slotScale * composeVisualScale).sp
+            return getBatterySlotScale(context) * composeVisualScale
         }
 
         /**
@@ -333,13 +329,11 @@ sealed class BatteryViewModel(
          */
         @OptIn(ExperimentalMaterial3ExpressiveApi::class) // Required for bodyMediumEmphasized style
         @Composable
-        fun getStatusBarBatteryTextStyle(context: Context): TextStyle {
+        fun getStatusBarBatteryTextStyle(): TextStyle {
+            val scaleFactor =
+                LocalResources.current.getFloat(R.dimen.status_bar_icon_scale_factor)
             val baseStyle = MaterialTheme.typography.bodyMediumEmphasized
-            return baseStyle.copy(fontSize = baseStyle.fontSize * getScaleFactor(context))
-        }
-
-        private fun getScaleFactor(context: Context): Float {
-            return context.resources.getFloat(R.dimen.status_bar_icon_scale_factor)
+            return baseStyle.copy(fontSize = baseStyle.fontSize * scaleFactor)
         }
 
         /** Resource id used to identify battery composable view in SysUI tests */

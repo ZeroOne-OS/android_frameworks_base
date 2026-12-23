@@ -47,7 +47,7 @@ constructor(
         val twoFingerSwipeEnabled =
             resources.getBoolean(R.bool.config_enableTwoFingerSwipeDownShade)
         combine(
-                shadeModeInteractor.shadeMode,
+                shadeModeInteractor.shadeModeFlow,
                 deviceEntryInteractor.isUnlocked,
                 systemSettingsRepository.boolSetting(
                     name = "secure_lockscreen_qs_disabled",
