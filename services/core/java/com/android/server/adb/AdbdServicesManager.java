@@ -16,20 +16,25 @@
 
 package com.android.server.adb;
 
+import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
+import android.os.BatteryManager;
 import android.os.Handler;
+import android.os.PowerManager;
 import android.os.SystemProperties;
 import android.provider.Settings;
 import android.util.Slog;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class AdbdServicesManager implements AdbdIServicesManager {
 
@@ -42,12 +47,27 @@ public class AdbdServicesManager implements AdbdIServicesManager {
 
     // We keep track of all services we register in this map. Keys are generated via the
     // keyForService method.
-    private final Map<String, AdbdRegistrationListener> mRegisteredServices = new HashMap<>();
+    private final Map<String, AdbdRegistrationListener> mRegisteredServices =
+            new ConcurrentHashMap<>();
 
     private final ContentResolver mContentResolver;
 
-    // To make sure the device keep on responding to mDNS probes even if the screen is off.
+    // To make sure the device keep on responding to mDNS probes. While it is held, Wi-Fi lets every
+    // multicast packet of the network through and each of them wakes the device, so it is only held
+    // with the screen on or a charger connected. Connections that are already open, and connecting
+    // to an address, don't need it.
     private final WifiManager.MulticastLock mAdbMulticastLock;
+
+    private final Context mContext;
+    private final PowerManager mPowerManager;
+    private boolean mReceiverRegistered;
+
+    private final BroadcastReceiver mPowerReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            checkMulticastLock();
+        }
+    };
 
     /** A RegistrationCallback that does nothing. */
     private static final NsdManager.RegistrationListener NO_OP =
@@ -67,6 +87,8 @@ public class AdbdServicesManager implements AdbdIServicesManager {
 
     AdbdServicesManager(Context context, String purpose, Handler handler) {
         mHandler = handler;
+        mContext = context;
+        mPowerManager = context.getSystemService(PowerManager.class);
         mNsdManager = context.getSystemService(NsdManager.class);
         mContentResolver = context.getContentResolver();
         WifiManager wifiManager =
@@ -169,14 +191,41 @@ public class AdbdServicesManager implements AdbdIServicesManager {
         }
     }
 
-    private void checkMulticastLock() {
-        if (mRegisteredServices.isEmpty()) {
-            Slog.d(TAG, "Released multicast lock");
-            mAdbMulticastLock.release();
-        } else {
+    // Called by whoever registers a service and by the receiver, which can be different threads
+    private synchronized void checkMulticastLock() {
+        final boolean registered = !mRegisteredServices.isEmpty();
+        if (registered != mReceiverRegistered) {
+            if (registered) {
+                IntentFilter filter = new IntentFilter();
+                filter.addAction(Intent.ACTION_SCREEN_ON);
+                filter.addAction(Intent.ACTION_SCREEN_OFF);
+                filter.addAction(Intent.ACTION_POWER_CONNECTED);
+                filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
+                mContext.registerReceiver(mPowerReceiver, filter, null, mHandler,
+                        Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                mContext.unregisterReceiver(mPowerReceiver);
+            }
+            mReceiverRegistered = registered;
+        }
+
+        final boolean hold = registered && (mPowerManager.isInteractive() || isPlugged());
+        if (hold == mAdbMulticastLock.isHeld()) {
+            return;
+        }
+        if (hold) {
             Slog.d(TAG, "Acquired multicast lock");
             mAdbMulticastLock.acquire();
+        } else {
+            Slog.d(TAG, "Released multicast lock");
+            mAdbMulticastLock.release();
         }
+    }
+
+    private boolean isPlugged() {
+        Intent battery = mContext.registerReceiver(null,
+                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return battery != null && battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
     }
 
     private class AdbdRegistrationListener implements NsdManager.RegistrationListener {
