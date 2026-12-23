@@ -7901,6 +7901,30 @@ public final class Settings {
                 "zeroone_battery_bar_thickness";
 
         /**
+         * What to add to the diameter of the battery ring, in tenths of a millimetre (-20..40).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_BATTERY_RING_SIZE =
+                "zeroone_battery_ring_size";
+
+        /**
+         * How far to move the battery ring to the right, in tenths of a millimetre (-30..30).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_BATTERY_RING_X =
+                "zeroone_battery_ring_x";
+
+        /**
+         * How far to move the battery ring down, in tenths of a millimetre (-30..30).
+         * @hide
+         */
+        @Readable
+        public static final String ZEROONE_BATTERY_RING_Y =
+                "zeroone_battery_ring_y";
+
+        /**
          * Thickness of the battery bar in tenths of a millimetre on the panel (5..50).
          * @hide
          */

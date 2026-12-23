@@ -21,6 +21,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.hardware.input.InputManagerGlobal
 import android.media.AudioManager
@@ -34,6 +35,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.MediaStore
 import android.provider.Settings
+import android.util.DisplayMetrics
+import android.view.Display
+import android.view.DisplayInfo
 import android.view.Gravity
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -74,9 +78,21 @@ class ZeroOneOverlaysController @Inject constructor(
     // Battery ring state
     private var batteryRingOn = false
     private var batteryRingThicknessDp = 2
+    private var batteryRingTuning = RingTuning()
+    private var batteryRingPlacement: RingPlacement? = null
     private var batteryLevel = 100
     private var batteryCharging = false
     private var batteryRingView: BatteryRingOverlayView? = null
+    private val displayManager by lazy { context.getSystemService(DisplayManager::class.java) }
+
+    /** The camera moves within the display's coordinates when the screen turns. */
+    private val ringDisplayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) updateBatteryRingOverlay()
+        }
+    }
 
     // Smart Pixels state
     private var smartPixelsMode = 0 // 0=off, 1=on, 2=auto on battery saver
@@ -144,6 +160,9 @@ class ZeroOneOverlaysController @Inject constructor(
         val keys = arrayOf(
             Settings.System.ZEROONE_BATTERY_BAR_MODE,
             Settings.System.ZEROONE_BATTERY_BAR_THICKNESS,
+            Settings.System.ZEROONE_BATTERY_RING_SIZE,
+            Settings.System.ZEROONE_BATTERY_RING_X,
+            Settings.System.ZEROONE_BATTERY_RING_Y,
             Settings.System.ZEROONE_SMART_PIXELS_MODE,
             Settings.System.ZEROONE_SMART_PIXELS_PCT,
             Settings.System.ZEROONE_EDGE_GESTURES_CONFIG,
@@ -211,6 +230,13 @@ class ZeroOneOverlaysController @Inject constructor(
         batteryRingThicknessDp = Settings.System.getIntForUser(
             cr, Settings.System.ZEROONE_BATTERY_BAR_THICKNESS, 2, UserHandle.USER_CURRENT
         ).coerceIn(1, 5)
+        fun tenthsMm(key: String, range: IntRange) =
+            Settings.System.getIntForUser(cr, key, 0, UserHandle.USER_CURRENT).coerceIn(range)
+        batteryRingTuning = RingTuning(
+            diameter = tenthsMm(Settings.System.ZEROONE_BATTERY_RING_SIZE, -20..40),
+            x = tenthsMm(Settings.System.ZEROONE_BATTERY_RING_X, -30..30),
+            y = tenthsMm(Settings.System.ZEROONE_BATTERY_RING_Y, -30..30),
+        )
 
         smartPixelsMode = Settings.System.getIntForUser(
             cr, Settings.System.ZEROONE_SMART_PIXELS_MODE, 0, UserHandle.USER_CURRENT
@@ -243,44 +269,91 @@ class ZeroOneOverlaysController @Inject constructor(
     private fun updateBatteryRingOverlay() {
         val manager = wm ?: return
         if (!batteryRingOn) {
-            batteryRingView?.let { runCatching { manager.removeViewImmediate(it) } }
+            batteryRingView?.let {
+                displayManager?.unregisterDisplayListener(ringDisplayListener)
+                runCatching { manager.removeViewImmediate(it) }
+            }
             batteryRingView = null
+            batteryRingPlacement = null
             return
         }
-        val density = context.resources.displayMetrics.density
-        val heightPx = (64f * density).toInt()
-
-        if (batteryRingView == null) {
-            val view = BatteryRingOverlayView(context)
-            val lp = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                heightPx,
-                WindowManager.LayoutParams.TYPE_STATUS_BAR_SUB_PANEL,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT,
-            ).apply {
-                gravity = Gravity.TOP or Gravity.START
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                title = "ZeroOneBatteryRing"
-            }
+        val placement = placeBatteryRing() ?: return
+        val view = batteryRingView
+        if (view == null) {
+            val newView = BatteryRingOverlayView(context)
+            val lp = passiveOverlayParams("ZeroOneBatteryRing", placement.size, placement.size)
+            lp.x = placement.left
+            lp.y = placement.top
             runCatching {
-                manager.addView(view, lp)
-                batteryRingView = view
+                manager.addView(newView, lp)
+                batteryRingView = newView
+                displayManager?.registerDisplayListener(
+                    ringDisplayListener, handler, DisplayManager.EVENT_TYPE_DISPLAY_CHANGED
+                )
             }
-        } else {
-            val v = batteryRingView!!
-            val lp = v.layoutParams as? WindowManager.LayoutParams
-            if (lp != null && lp.height != heightPx) {
-                lp.height = heightPx
-                runCatching { manager.updateViewLayout(v, lp) }
-            }
+        } else if (placement != batteryRingPlacement) {
+            val lp = view.layoutParams as? WindowManager.LayoutParams ?: return
+            lp.width = placement.size
+            lp.height = placement.size
+            lp.x = placement.left
+            lp.y = placement.top
+            runCatching { manager.updateViewLayout(view, lp) }
         }
-        batteryRingView?.setThickness(batteryRingThicknessDp)
+        batteryRingPlacement = placement
+        batteryRingView?.setRing(placement.ring, placement.stroke)
         batteryRingView?.updateState(batteryLevel, batteryCharging)
     }
+
+    /** Fits the ring to the camera hole itself, not to the larger box that apps keep clear. */
+    private fun placeBatteryRing(): RingPlacement? {
+        val info = DisplayInfo()
+        val display = displayManager?.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
+        if (!display.getDisplayInfo(info)) return null
+        // The panel's own density: the ring must not grow with the display size setting
+        val density = DisplayMetrics.DENSITY_DEVICE_STABLE / DisplayMetrics.DENSITY_DEFAULT.toFloat()
+        val bounds = RectF()
+        info.displayCutout?.cutoutPath?.computeBounds(bounds, true)
+        val hole = if (bounds.isEmpty) {
+            Circle(info.logicalWidth / 2f, 18f * density, 11f * density)
+        } else {
+            CameraRingGeometry.hole(
+                bounds.left, bounds.top, bounds.right, bounds.bottom,
+                info.logicalWidth, info.logicalHeight,
+            )
+        }
+        return CameraRingGeometry.place(
+            hole = hole,
+            stroke = (batteryRingThicknessDp * density).coerceAtLeast(2f),
+            tuning = batteryRingTuning,
+            rotation = info.rotation,
+            dpi = info.physicalYDpi,
+        )
+    }
+
+    /**
+     * A window that is only there to be seen.
+     *
+     * It has to be a trusted overlay: the input dispatcher drops every touch on an app below an
+     * untrusted window of another app, even if that window takes no touches and is see-through.
+     */
+    private fun passiveOverlayParams(name: String, width: Int, height: Int) =
+        WindowManager.LayoutParams(
+            width,
+            height,
+            WindowManager.LayoutParams.TYPE_STATUS_BAR_SUB_PANEL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            privateFlags = privateFlags or WindowManager.LayoutParams.PRIVATE_FLAG_NO_MOVE_ANIMATION
+            setFitInsetsTypes(0)
+            setTrustedOverlay()
+            title = name
+        }
 
     // ==================== #10 SMART PIXELS AMOLED EXTENDER ====================
 
@@ -295,19 +368,11 @@ class ZeroOneOverlaysController @Inject constructor(
         }
         if (smartPixelsView == null) {
             val view = SmartPixelsOverlayView(context)
-            val lp = WindowManager.LayoutParams(
+            val lp = passiveOverlayParams(
+                "ZeroOneSmartPixels",
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_STATUS_BAR_SUB_PANEL,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT,
-            ).apply {
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                title = "ZeroOneSmartPixels"
-            }
+            )
             runCatching {
                 manager.addView(view, lp)
                 smartPixelsView = view
@@ -486,13 +551,14 @@ private class BatteryRingOverlayView(context: Context) : View(context) {
         color = 0x26FFFFFF
         style = Paint.Style.STROKE
     }
-    private val rect = RectF()
-    private var thicknessDp = 2
+    private var ring = Circle(0f, 0f, 0f)
     private var level = 100
     private var charging = false
 
-    fun setThickness(dp: Int) {
-        thicknessDp = dp
+    fun setRing(ring: Circle, strokePx: Float) {
+        this.ring = ring
+        paint.strokeWidth = strokePx
+        trackPaint.strokeWidth = strokePx
         invalidate()
     }
 
@@ -503,28 +569,15 @@ private class BatteryRingOverlayView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val density = resources.displayMetrics.density
-        val strokePx = (thicknessDp * density).coerceAtLeast(2f)
         paint.color = when {
             charging -> 0xFF5AC8C0.toInt()
             level <= 20 -> 0xFFF38BA8.toInt()
             level <= 45 -> 0xFFF6C177.toInt()
             else -> 0xFF6EE7A0.toInt()
         }
-        // Hugs the camera cutout, or sits at the top center without one
-        val cutout = rootWindowInsets?.displayCutout?.boundingRectTop?.takeIf { !it.isEmpty }
-        val cx = cutout?.exactCenterX() ?: (width / 2f)
-        val cy = cutout?.exactCenterY() ?: (18f * density)
-        val r = if (cutout != null) {
-            (maxOf(cutout.width(), cutout.height()) / 2f) + strokePx * 1.3f
-        } else {
-            13f * density
-        }
-        paint.strokeWidth = strokePx
-        trackPaint.strokeWidth = strokePx
-        rect.set(cx - r, cy - r, cx + r, cy + r)
-        canvas.drawOval(rect, trackPaint)
-        canvas.drawArc(rect, -90f, 360f * (level / 100f), false, paint)
+        val (cx, cy, r) = ring
+        canvas.drawCircle(cx, cy, r, trackPaint)
+        canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 360f * (level / 100f), false, paint)
     }
 }
 
