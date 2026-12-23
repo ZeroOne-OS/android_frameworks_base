@@ -46,7 +46,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.android.compose.PlatformSliderColors
 import com.android.compose.modifiers.animateContentSizeNoClip
@@ -185,13 +184,15 @@ fun VolumeSlider(
                                 thumbTrackGapSize = qsSliderThumbGap(thumbShape),
                             )
                         },
-                        thumb = { sliderState, interactionSource ->
-                            SliderDefaults.Thumb(
-                                sliderState = sliderState,
+                        thumb = { _, interactionSource ->
+                            QsSliderThumb(
+                                thumbShape = thumbShape,
                                 interactionSource = interactionSource,
                                 enabled = state.isEnabled,
-                                colors = materialSliderColors,
-                                thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
+                                colors = trackAndThumbColors,
+                                trackHeight = dimensions.trackHeight,
+                                thumbWidth = dimensions.thumbWidth,
+                                thumbHeight = dimensions.thumbHeight,
                             )
                         },
                         haptics =
@@ -205,7 +206,7 @@ fun VolumeSlider(
                                     orientation = Orientation.Horizontal,
                                 )
                             } ?: Haptics.Disabled,
-                    hapticOnExternalChange = hapticOnExternalChange,
+                        hapticOnExternalChange = hapticOnExternalChange,
                         modifier =
                             Modifier.weight(1f)
                                 .height(dimensions.thumbHeight)
