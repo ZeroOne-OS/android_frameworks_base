@@ -147,6 +147,7 @@ import com.android.server.UiThread;
 import com.android.server.am.ActivityManagerService.IntentCreatorToken;
 import com.android.server.am.PendingIntentRecord;
 import com.android.server.am.QtiBackgroundManager;
+import com.android.server.axdualapps.AxDualAppsService;
 import com.android.server.pm.InstantAppResolver;
 import com.android.server.pm.PackageArchiver;
 import com.android.server.pm.UserActivitiesAllowlist;
@@ -770,7 +771,8 @@ class ActivityStarter {
                             computeResolveFilterUid(callingUid, realCallingUid,
                                     filterCallingUid), realCallingPid);
                 }
-                if (userInfo != null && userInfo.isCloneProfile()) {
+                if (userInfo != null && userId == AxDualAppsService.DUAL_APPS_USER_ID
+                        && userInfo.isCloneProfile()) {
                     return AxDualAppsWmHelper.resolveIntentFallback(supervisor, intent, resolvedType,
                             computeResolveFilterUid(callingUid, realCallingUid, filterCallingUid), realCallingPid);
                 }

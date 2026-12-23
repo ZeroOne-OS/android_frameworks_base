@@ -6559,7 +6559,8 @@ public class UserManagerService extends IUserManager.Stub {
 
             Set<String> userTypeInstallablePackages =
                     mSystemPackageInstaller.getInstallablePackagesForUserType(userType);
-            if (AxDualAppsService.get() != null && UserManager.isUserTypeCloneProfile(userType)) {
+            if (AxDualAppsService.get() != null && userId == AxDualAppsService.DUAL_APPS_USER_ID
+                    && UserManager.isUserTypeCloneProfile(userType)) {
                 if (userTypeInstallablePackages == null) {
                     userTypeInstallablePackages = new ArraySet<>();
                 }

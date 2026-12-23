@@ -507,7 +507,9 @@ class UserSystemPackageInstaller {
     private @Nullable Set<String> getInstallablePackagesForUserId(@UserIdInt int userId) {
         String userType = mUm.getUserInfo(userId).userType;
         Set<String> installablePackages = getInstallablePackagesForUserType(userType);
-        if (AxDualAppsService.get() != null && UserManager.isUserTypeCloneProfile(userType)) {
+        // Only for Dual Apps: the system's own clone profile keeps the packages of its type
+        if (AxDualAppsService.get() != null && userId == AxDualAppsService.DUAL_APPS_USER_ID
+                && UserManager.isUserTypeCloneProfile(userType)) {
             if (installablePackages == null) {
                 installablePackages = new ArraySet<>();
             }
