@@ -34,6 +34,11 @@ fun TransitionBuilder.quickQuickSettingsToQuickSettings(
     sharedElement(Elements.TileElementMatcher, enabled = animateTilesExpansion())
     sharedElement(Elements.BrightnessSlider)
     sharedElement(Elements.VolumeSlider)
+    // See shadeToQuickSettingsTransition: some panel styles have no counterpart for these
+    fractionRange(end = 0.3f) {
+        fade(Elements.BrightnessSlider)
+        fade(Elements.VolumeSlider)
+    }
     // Keep the player interpolating into its QS slot so tiles/footer do not lay out on top of
     // it while the host is still measuring.
     sharedElement(Media.Elements.MediaCarousel)

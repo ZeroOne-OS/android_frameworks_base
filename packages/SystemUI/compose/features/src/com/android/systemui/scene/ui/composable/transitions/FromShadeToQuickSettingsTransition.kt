@@ -45,6 +45,12 @@ fun TransitionBuilder.shadeToQuickSettingsTransition(
     // on-screen QQS position instead of jumping into the fading/anchored QS content.
     sharedElement(Elements.BrightnessSlider)
     sharedElement(Elements.VolumeSlider)
+    // The ZeroOne panel styles have sliders of their own in QS, so these have nothing to become
+    // there. Without a fade they stayed at full strength on top of the QS header.
+    fractionRange(end = 0.3f) {
+        fade(Elements.BrightnessSlider)
+        fade(Elements.VolumeSlider)
+    }
 
     // This will animate between 0f (QQS) and 0.5, fading in the QQS tiles when coming back
     // from non first page QS. The QS content ends fading out at 0.43f, so there's a brief

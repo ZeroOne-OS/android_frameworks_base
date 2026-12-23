@@ -20,6 +20,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
+import com.android.systemui.statusbar.pipeline.battery.data.repository.BatteryRepository
 import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel
 
 @Composable
@@ -64,7 +66,16 @@ fun BatteryWithEstimate(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showIcon) {
+        if (showIcon && viewModel.batteryIconStyle == BatteryRepository.ICON_STYLE_TEXT) {
+            // This style has no icon: the percentage takes its place, like in the status bar
+            BatteryWithPercent(
+                viewModel = viewModel,
+                isDarkProvider = isDarkProvider,
+                modifier = Modifier.wrapContentSize(),
+                showPercent = viewModel.isBatteryPercentSettingEnabled,
+                useAccentTintInContext = useAccentTintInContext,
+            )
+        } else if (showIcon) {
             UnifiedBattery(
                 viewModel = viewModel,
                 isDarkProvider = isDarkProvider,
