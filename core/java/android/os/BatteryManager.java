@@ -297,8 +297,8 @@ public class BatteryManager {
     /**
      * Extra for {@link android.content.Intent#ACTION_BATTERY_CHANGED}:
      * boolean value to detect fast charging
-     * @hide
      */
+    @Hide
     public static final String EXTRA_OEM_CHARGER = "android.os.extra.OEM_CHARGER";
 
     // values for "status" field in the ACTION_BATTERY_CHANGED Intent

@@ -7686,8 +7686,8 @@ public class Activity extends ContextThemeWrapper
      * {@link #finishAndRemoveTask()} is called. If no entry Transition was used,
      * finishAndRemoveTask() is called immediately and the Activity exit Transition is run.
      * @see #finishAfterTransition()
-     * @hide
      */
+    @Hide
     public void finishAndRemoveTaskAfterTransition() {
         if (!mActivityTransitionState.startExitBackTransition(this, true)) {
             finishAndRemoveTask();

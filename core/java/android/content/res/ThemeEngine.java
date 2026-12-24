@@ -16,6 +16,7 @@
 
 package android.content.res;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityThread;
@@ -33,9 +34,7 @@ import android.util.Log;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/**
- * @hide
- */
+@Hide
 public class ThemeEngine {
     private static final String TAG = "ThemeEngine";
 
@@ -319,7 +318,7 @@ public class ThemeEngine {
             new CopyOnWriteArrayList<>();
     private IThemeEngineCallback mServiceCallback;
 
-    /** @hide */
+    @Hide
     public void addThemeChangeListener(@NonNull ThemeChangeListener listener) {
         mListeners.add(listener);
         if (mListeners.size() == 1) {
@@ -327,7 +326,7 @@ public class ThemeEngine {
         }
     }
 
-    /** @hide */
+    @Hide
     public void removeThemeChangeListener(@NonNull ThemeChangeListener listener) {
         mListeners.remove(listener);
         if (mListeners.isEmpty()) {
@@ -335,7 +334,7 @@ public class ThemeEngine {
         }
     }
 
-    /** @hide */
+    @Hide
     public void notifyThemeChanged(@Nullable String category) {
         IThemeEngineManager service = getService();
         if (service == null) return;

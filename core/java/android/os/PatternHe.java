@@ -17,13 +17,15 @@
 
 package android.os;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
+
+import java.util.List;
 
 /**
  * Implementation of a pattern HE vibration effect.
- *
- * @hide
  */
+@Hide
 public final class PatternHe extends VibrationEffect implements Parcelable {
     public static final @NonNull Parcelable.Creator<PatternHe> CREATOR =
             new Parcelable.Creator<>() {
@@ -51,8 +53,8 @@ public final class PatternHe extends VibrationEffect implements Parcelable {
      * Creates a PatternHe effect from a Parcel.
      *
      * @param in The Parcel to read from
-     * @hide
      */
+    @Hide
     public PatternHe(@NonNull Parcel in) {
         mPatternInfo = in.createIntArray();
         mLooper = in.readInt();
@@ -252,5 +254,13 @@ public final class PatternHe extends VibrationEffect implements Parcelable {
     @Override
     public VibrationEffect applyEffectStrength(int effectStrength) {
         return null;
+    }
+
+    /** RichTap effects are played by the vendor's library and have no list of events. */
+    @Override
+    @NonNull
+    public List<Event> getEvents() {
+        throw new UnsupportedOperationException(
+                "PatternHe cannot be represented as a list of events");
     }
 }

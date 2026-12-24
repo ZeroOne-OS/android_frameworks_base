@@ -31,6 +31,7 @@
 package android.util;
 
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
+import android.annotation.Hide;
 import android.app.ActivityThread;
 // QTI_BEGIN: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
 import android.content.Context;
@@ -61,7 +62,7 @@ import android.view.Display;
 
 // QTI_BEGIN: 2018-02-20: Performance: BoostFramework: To Enhance performance.
 
-/** @hide */
+@Hide
 public class BoostFramework {
 
     private static final String TAG = "BoostFramework";
@@ -98,7 +99,7 @@ public class BoostFramework {
     public static final String UI_PERF_PROC_PROP = "debug.ui.perfmode.process";
 
 // QTI_BEGIN: 2018-02-20: Performance: BoostFramework: To Enhance performance.
-/** @hide */
+@Hide
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
     private static boolean sIsLoaded = false;
     private static Class<?> sPerfClass = null;
@@ -134,7 +135,7 @@ public class BoostFramework {
 
 // QTI_END: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
 // QTI_BEGIN: 2018-02-20: Performance: BoostFramework: To Enhance performance.
-/** @hide */
+@Hide
     private Object mPerf = null;
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
 // QTI_BEGIN: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
@@ -295,7 +296,7 @@ public class BoostFramework {
     };
 
 // QTI_BEGIN: 2018-02-20: Performance: BoostFramework: To Enhance performance.
-/** @hide */
+@Hide
     public BoostFramework() {
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
         initFunctions(getSystemContext());
@@ -315,12 +316,12 @@ public class BoostFramework {
         }
     }
 
-/** @hide */
+@Hide
     public BoostFramework(Context context) {
         this(context, false);
     }
 
-/** @hide */
+@Hide
     public BoostFramework(Context context, boolean isTrusted) {
         initFunctions(context);
 
@@ -349,7 +350,7 @@ public class BoostFramework {
         }
     }
 
-/** @hide */
+@Hide
     public BoostFramework(boolean isUntrustedDomain) {
         initFunctions(getSystemContext());
 
@@ -521,7 +522,7 @@ public class BoostFramework {
         }
     }
 
-/** @hide */
+@Hide
     public int perfLockAcquire(int duration, int... list) {
         int ret = -1;
         if (!sIsSupported) {
@@ -540,7 +541,7 @@ public class BoostFramework {
         return ret;
     }
 
-/** @hide */
+@Hide
     public int perfLockRelease() {
         int ret = -1;
         if (!sIsSupported) {
@@ -561,7 +562,7 @@ public class BoostFramework {
 
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
 // QTI_BEGIN: 2024-10-24: Performance: Added perf hint release support am: 9f4fce0d31
-/** @hide */
+@Hide
     public int perfHintRelease() {
         int ret = -1;
         if (!sIsSupported) {
@@ -580,7 +581,7 @@ public class BoostFramework {
 
 // QTI_END: 2024-10-24: Performance: Added perf hint release support am: 9f4fce0d31
 // QTI_BEGIN: 2018-02-20: Performance: BoostFramework: To Enhance performance.
-/** @hide */
+@Hide
     public int perfLockReleaseHandler(int handle) {
         int ret = -1;
         if (!sIsSupported) {
@@ -599,17 +600,17 @@ public class BoostFramework {
         return ret;
     }
 
-/** @hide */
+@Hide
     public int perfHint(int hint, String userDataStr) {
         return perfHint(hint, userDataStr, -1, -1);
     }
 
-/** @hide */
+@Hide
     public int perfHint(int hint, String userDataStr, int userData) {
         return perfHint(hint, userDataStr, userData, -1);
     }
 
-/** @hide */
+@Hide
     public int perfHint(int hint, String userDataStr, int userData1, int userData2) {
         int ret = -1;
         if (!sIsSupported) {
@@ -629,7 +630,7 @@ public class BoostFramework {
         return ret;
     }
 
-/** @hide */
+@Hide
     public double getPerfHalVersion() {
         double retVal = PERF_HAL_V22;
         if (!sIsSupported) {
@@ -646,7 +647,7 @@ public class BoostFramework {
         return retVal;
     }
 
-/** @hide */
+@Hide
     public int perfGetFeedback(int req, String pkg_name) {
         int ret = -1;
         if (!sIsSupported) {
@@ -663,7 +664,7 @@ public class BoostFramework {
         return ret;
     }
 
-/** @hide */
+@Hide
     public int perfGetFeedbackExtn(int req, String pkg_name, int numArgs, int... list) {
         int ret = -1;
         if (!sIsSupported) {
@@ -683,7 +684,7 @@ public class BoostFramework {
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
 // QTI_BEGIN: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
 
-/** @hide */
+@Hide
     public int perfIOPrefetchStart(int pid, String pkgName, String codePath) {
         int ret = -1;
         if (!sIsSupported) {
@@ -709,7 +710,7 @@ public class BoostFramework {
         return ret;
     }
 
-/** @hide */
+@Hide
     public int perfIOPrefetchStop() {
         int ret = -1;
         if (!sIsSupported) {
@@ -724,14 +725,14 @@ public class BoostFramework {
         return ret;
     }
 
-/** @hide */
+@Hide
     public int perfUXEngine_events(int opcode, int pid, String pkgName, int lat) {
 // QTI_END: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
 // QTI_BEGIN: 2019-05-30: Core: Perf: Change for AGPE
         return perfUXEngine_events(opcode, pid, pkgName, lat, null);
      }
 
-/** @hide */
+@Hide
     public int perfUXEngine_events(int opcode, int pid, String pkgName, int lat, String codePath) {
 // QTI_END: 2019-05-30: Core: Perf: Change for AGPE
 // QTI_BEGIN: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
@@ -759,7 +760,7 @@ public class BoostFramework {
     }
 
 
-/** @hide */
+@Hide
     public String perfUXEngine_trigger(int opcode) {
         String ret = null;
         if (!sIsSupported) {
@@ -780,7 +781,7 @@ public class BoostFramework {
     }
 // QTI_END: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
 
-/** @hide */
+@Hide
     public String perfSyncRequest(int opcode) {
         String ret = null;
         if (!sIsSupported) {
@@ -798,7 +799,7 @@ public class BoostFramework {
         return ret;
     }
 
-/** @hide */
+@Hide
     public String perfGetProp(String prop_name, String def_val) {
         String ret = "";
         if (!sIsSupported) {
@@ -817,7 +818,7 @@ public class BoostFramework {
         return ret;
     }
 
-/** @hide */
+@Hide
     public int perfLockAcqAndRelease(int handle, int duration, int numArgs,int reserveNumArgs, int... list) {
         int ret = -1;
         if (!sIsSupported) {
@@ -834,12 +835,12 @@ public class BoostFramework {
         return ret;
     }
 
-/** @hide */
+@Hide
     public void perfEvent(int eventId, String pkg_name) {
         perfEvent(eventId, pkg_name, 0);
     }
 
-/** @hide */
+@Hide
     public void perfEvent(int eventId, String pkg_name, int numArgs, int... list) {
         if (!sIsSupported) {
             return;
@@ -853,22 +854,22 @@ public class BoostFramework {
         }
     }
 
-/** @hide */
+@Hide
     public int perfHintAcqRel(int handle, int hint, String pkg_name) {
         return perfHintAcqRel(handle, hint, pkg_name, -1, -1, 0);
     }
 
-/** @hide */
+@Hide
     public int perfHintAcqRel(int handle, int hint, String pkg_name, int duration) {
         return perfHintAcqRel(handle, hint, pkg_name, duration, -1, 0);
     }
 
-/** @hide */
+@Hide
     public int perfHintAcqRel(int handle, int hint, String pkg_name, int duration, int hintType) {
         return perfHintAcqRel(handle, hint, pkg_name, duration, hintType, 0);
     }
 
-/** @hide */
+@Hide
     public int perfHintAcqRel(int handle, int hint, String pkg_name, int duration,
                               int hintType, int numArgs, int... list) {
         int ret = -1;
@@ -887,22 +888,22 @@ public class BoostFramework {
         return ret;
     }
 
-/** @hide */
+@Hide
     public int perfHintRenew(int handle, int hint, String pkg_name) {
         return perfHintRenew(handle, hint, pkg_name, -1, -1, 0);
     }
 
-/** @hide */
+@Hide
     public int perfHintRenew(int handle, int hint, String pkg_name, int duration) {
         return perfHintRenew(handle, hint, pkg_name, duration, -1, 0);
     }
 
-/** @hide */
+@Hide
     public int perfHintRenew(int handle, int hint, String pkg_name, int duration, int hintType) {
         return perfHintRenew(handle, hint, pkg_name, duration, hintType, 0);
     }
 
-/** @hide */
+@Hide
     public int perfHintRenew(int handle, int hint, String pkg_name, int duration,
                              int hintType, int numArgs, int... list) {
         int ret = -1;
@@ -921,11 +922,11 @@ public class BoostFramework {
         return ret;
     }
 
-    /** @hide */
+    @Hide
     public static class ScrollOptimizer {
-        /** @hide */
+        @Hide
         public static final int FLING_START = 1;
-        /** @hide */
+        @Hide
         public static final int FLING_END = 0;
         private static final String SCROLL_OPT_PROP = "ro.vendor.perf.scroll_opt";
         private static final String QXPERFORMANCE_JAR =
@@ -1001,7 +1002,7 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public static void setFrameInterval(long frameIntervalNanos) {
             if (!resolveSupport(null)) {
                 return;
@@ -1036,7 +1037,7 @@ public class BoostFramework {
             initThread.start();
         }
 
-        /** @hide */
+        @Hide
         public static void disableOptimizer(boolean disabled) {
             if (!sIsSupported) {
                 return;
@@ -1050,7 +1051,7 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public static void setBLASTBufferQueue(BLASTBufferQueue blastBufferQueue) {
             if (!sIsSupported) {
                 return;
@@ -1064,7 +1065,7 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public static void setMotionType(int eventType) {
             if (!sIsSupported) {
                 return;
@@ -1078,7 +1079,7 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public static void setVsyncTime(long vsyncTimeNanos) {
             if (!sIsSupported) {
                 return;
@@ -1092,7 +1093,7 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public static void setUITaskStatus(boolean running) {
             if (!sIsSupported) {
                 return;
@@ -1106,7 +1107,7 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public static void setFlingFlag(int flag) {
             if (!sIsSupported) {
                 return;
@@ -1120,7 +1121,7 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public static boolean shouldUseVsync(boolean defaultVsyncFlag) {
             boolean useVsync = defaultVsyncFlag;
             if (!sIsSupported) {
@@ -1137,7 +1138,7 @@ public class BoostFramework {
             return useVsync;
         }
 
-        /** @hide */
+        @Hide
         public static long getFrameDelay(long defaultDelay, long lastFrameTimeNanos) {
             long frameDelay = defaultDelay;
             if (!sIsSupported) {
@@ -1154,7 +1155,7 @@ public class BoostFramework {
             return frameDelay;
         }
 
-        /** @hide */
+        @Hide
         public static long getAdjustedAnimationClock(long frameTimeNanos) {
             long newFrameTimeNanos = frameTimeNanos;
             if (!sIsSupported) {
@@ -1234,7 +1235,7 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public static UIPerfMode getInstance(Context context) {
             synchronized(UIPerfMode.class) {
                 if (!ActivityThread.isSystem() ||
@@ -1355,7 +1356,7 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public void clean() {
             if (mContext != null && observer != null) {
                 try {
@@ -1364,12 +1365,12 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public boolean isInit() {
             return mUiPerfInited;
         }
 
-        /** @hide */
+        @Hide
         public boolean shouldUseUiPerf(String pkgName) {
             if (pkgName == null || pkgName.isEmpty()) {
                 return false;
@@ -1435,7 +1436,7 @@ public class BoostFramework {
             return false;
         }
 
-        /** @hide */
+        @Hide
         public void updateUiPerfState(String pkgName, int pid) {
             if (shouldUseUiPerf(pkgName)) {
                 SystemProperties.set(UI_PERF_PROP, Integer.toString(pid));
@@ -1444,7 +1445,7 @@ public class BoostFramework {
             }
         }
 
-        /** @hide */
+        @Hide
         public int getLegacyUiPerfHint(String pkgName) {
             int hint = -1;
             if (pkgName == null || pkgName.isEmpty()) {
@@ -1469,7 +1470,7 @@ public class BoostFramework {
             return hint;
         }
 
-        /** @hide */
+        @Hide
         public int getUiPerfHint(String activityName) {
             int hint = -1;
             if (activityName == null || activityName.isEmpty()) {
@@ -1636,7 +1637,7 @@ public class BoostFramework {
         }
     }
 
-    /** @hide */
+    @Hide
     public boolean shouldUseUiPerf(Context context, String pkgName) {
         UIPerfMode uiPerf = UIPerfMode.getInstance(context);
         if (uiPerf != null) {
@@ -1645,7 +1646,7 @@ public class BoostFramework {
         return false;
     }
 
-    /** @hide */
+    @Hide
     public void updateUiPerfState(Context context, String pkgName, int pid) {
         UIPerfMode uiPerf = UIPerfMode.getInstance(context);
         if (uiPerf != null) {
@@ -1653,7 +1654,7 @@ public class BoostFramework {
         }
     }
 
-    /** @hide */
+    @Hide
     public int getLegacyUiPerfHint(Context context, String pkgName) {
         int hint = -1;
         UIPerfMode uiPerf = UIPerfMode.getInstance(context);
@@ -1663,7 +1664,7 @@ public class BoostFramework {
         return hint;
     }
 
-    /** @hide */
+    @Hide
     public int getUiPerfHint(Context context, String activityName) {
         int hint = -1;
         UIPerfMode uiPerf = UIPerfMode.getInstance(context);
@@ -1673,7 +1674,7 @@ public class BoostFramework {
         return hint;
     }
 
-    /** @hide */
+    @Hide
     public static boolean shouldUseUiPerf() {
         if (SystemProperties.getInt(UI_PERF_PROP, 0) == Process.myPid()) {
             return true;

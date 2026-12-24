@@ -5,6 +5,7 @@
  */
 package com.android.internal.util;
 
+import android.annotation.Hide;
 import android.app.ActivityThread;
 import android.content.Context;
 import android.content.pm.PackageInfo;
@@ -78,9 +79,7 @@ import java.util.TreeMap;
 
 import javax.security.auth.x500.X500Principal;
 
-/**
- * @hide
- */
+@Hide
 public final class KeyboxChainGenerator {
 
     private static final String TAG = "KeyboxChainGenerator";

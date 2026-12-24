@@ -16,14 +16,14 @@
 
 package com.android.internal.util;
 
+import android.annotation.Hide;
 import android.annotation.Nullable;
 
 /**
  * Helper predicates for hiding custom ROM packages, system features, and shared
  * libraries from non-system third-party applications.
- *
- * @hide
  */
+@Hide
 public final class CustomRomHideUtils {
 
     private CustomRomHideUtils() {}

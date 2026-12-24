@@ -442,7 +442,7 @@ public class FontManager {
         }
     }
 
-    /** @hide */
+    @Hide
     @RequiresPermission(Manifest.permission.UPDATE_FONTS)
     public @ResultCode int installCustomFont(@NonNull ParcelFileDescriptor fontFd) {
         Objects.requireNonNull(fontFd);
@@ -453,7 +453,7 @@ public class FontManager {
         }
     }
 
-    /** @hide */
+    @Hide
     @RequiresPermission(Manifest.permission.UPDATE_FONTS)
     public @ResultCode int clearCustomFont() {
         try {
@@ -463,7 +463,7 @@ public class FontManager {
         }
     }
 
-    /** @hide */
+    @Hide
     @RequiresPermission(Manifest.permission.UPDATE_FONTS)
     public @Nullable String getCustomFontName() {
         try {

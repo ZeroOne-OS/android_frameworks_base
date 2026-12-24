@@ -5,6 +5,7 @@
  */
 package com.android.internal.util;
 
+import android.annotation.Hide;
 import android.app.ActivityThread;
 import android.content.Context;
 import android.provider.Settings;
@@ -21,8 +22,8 @@ import java.util.Map;
 
 /**
  * Manager class for handling keybox providers.
- * @hide
  */
+@Hide
 public final class KeyProviderManager {
     private static final String TAG = "KeyProviderManager";
 

@@ -1,5 +1,6 @@
 package com.android.internal.util;
 
+import android.annotation.Hide;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.os.UserHandle;
@@ -9,9 +10,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * @hide
- */
+@Hide
 public class HideDeveloperStatusUtils {
 
     private Context mContext;

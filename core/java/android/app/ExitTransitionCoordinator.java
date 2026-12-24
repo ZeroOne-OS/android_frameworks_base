@@ -576,9 +576,7 @@ public class ExitTransitionCoordinator extends ActivityTransitionCoordinator {
         protected abstract void finish();
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     public static class ActivityExitTransitionCallbacks extends BaseActivityExitTransitionCallbacks {
 
         ActivityExitTransitionCallbacks(@NonNull Activity activity) {
@@ -591,9 +589,7 @@ public class ExitTransitionCoordinator extends ActivityTransitionCoordinator {
         }
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     public static class TaskRemovingActivityExitTransitionCallbacks extends BaseActivityExitTransitionCallbacks {
 
         TaskRemovingActivityExitTransitionCallbacks(@NonNull Activity activity) {

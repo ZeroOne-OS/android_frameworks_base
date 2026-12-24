@@ -15,14 +15,13 @@
  */
 package com.android.internal.app;
 
+import android.annotation.Hide;
 import android.app.PendingIntent;
 import android.graphics.drawable.Icon;
 import android.os.Parcel;
 import android.os.Parcelable;
 
-/**
- * @hide
- */
+@Hide
 public class HiddenNotificationInfo implements Parcelable {
     public final String key;
     public final String packageName;

@@ -5,6 +5,7 @@
 
 package com.android.internal.util;
 
+import android.annotation.Hide;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -19,9 +20,8 @@ import sun.misc.Unsafe;
  * and the Play Store. A static field lives in its declaring {@link Class} object at the offset
  * ART gives it, so the value is stored there with {@link Unsafe}, which keeps the GC write
  * barrier. Only this process's copy of the class changes.
- *
- * @hide
  */
+@Hide
 public final class StaticFieldWriter {
 
     private static volatile Method sGetOffset;

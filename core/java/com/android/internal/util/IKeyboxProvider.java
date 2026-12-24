@@ -4,53 +4,54 @@
  */
 package com.android.internal.util;
 
+import android.annotation.Hide;
+
 /**
  * Interface for keybox providers.
  *
  * This interface defines the methods that a keybox provider must implement
  * to provide access to EC and RSA keys and certificate chains.
- *
- * @hide
  */
+@Hide
 public interface IKeyboxProvider {
 
     /**
      * Checks if a valid keybox is available.
      *
      * @return true if a valid keybox is available, false otherwise
-     * @hide
      */
+    @Hide
     boolean hasKeybox();
 
     /**
      * Retrieves the EC private key.
      *
      * @return the EC private key as a String
-     * @hide
      */
+    @Hide
     String getEcPrivateKey();
 
     /**
      * Retrieves the RSA private key.
      *
      * @return the RSA private key as a String
-     * @hide
      */
+    @Hide
     String getRsaPrivateKey();
 
     /**
      * Retrieves the EC certificate chain.
      *
      * @return an array of Strings representing the EC certificate chain
-     * @hide
      */
+    @Hide
     String[] getEcCertificateChain();
 
     /**
      * Retrieves the RSA certificate chain.
      *
      * @return an array of Strings representing the RSA certificate chain
-     * @hide
      */
+    @Hide
     String[] getRsaCertificateChain();
 }

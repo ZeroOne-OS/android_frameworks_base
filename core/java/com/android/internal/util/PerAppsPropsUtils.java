@@ -5,6 +5,7 @@
 
 package com.android.internal.util;
 
+import android.annotation.Hide;
 import android.content.Context;
 import android.content.ContentResolver;
 import android.os.Build;
@@ -18,9 +19,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * @hide
  * Per-apps device spoofing
  */
+@Hide
 public final class PerAppsPropsUtils {
 
     private static final String TAG = "PerAppsPropsUtils";

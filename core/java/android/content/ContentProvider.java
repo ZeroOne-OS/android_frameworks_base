@@ -2986,7 +2986,7 @@ public abstract class ContentProvider implements ContentInterface, ComponentCall
         return maybeAddUserId(uri, userId, 0);
     }
 
-    /** @hide */
+    @Hide
     public static Uri maybeAddUserId(Uri uri, int userId, int targetUserId) {
         if (uri == null) return null;
         if (userId != UserHandle.USER_CURRENT

@@ -18,11 +18,14 @@
 package android.os;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.os.vibrator.Flags;
 import android.text.TextUtils;
 import android.util.Log;
+
+import java.util.List;
 
 /**
  * A DynamicEffect describes a haptic effect to be performed by a {@link Vibrator}.
@@ -54,8 +57,8 @@ public final class DynamicEffect extends VibrationEffect implements Parcelable {
      * Creates a DynamicEffect from a Parcel.
      *
      * @param in The Parcel to read from
-     * @hide
      */
+    @Hide
     public DynamicEffect(@NonNull Parcel in) {
         // The current implementation doesn't read anything from the parcel
         // This constructor is kept for compatibility
@@ -110,9 +113,7 @@ public final class DynamicEffect extends VibrationEffect implements Parcelable {
         return null;
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @Override
     public boolean areVibrationFeaturesSupported(@NonNull VibratorInfo vibratorInfo) {
         return false;
@@ -123,8 +124,8 @@ public final class DynamicEffect extends VibrationEffect implements Parcelable {
      *
      * @param defaultAmplitude The default amplitude
      * @return This effect instance
-     * @hide
      */
+    @Hide
     public DynamicEffect resolve(int defaultAmplitude) {
         return this;
     }
@@ -134,8 +135,8 @@ public final class DynamicEffect extends VibrationEffect implements Parcelable {
      *
      * @param scaleFactor The scale factor
      * @return This effect instance
-     * @hide
      */
+    @Hide
     public DynamicEffect scale(float scaleFactor) {
         return this;
     }
@@ -194,19 +195,24 @@ public final class DynamicEffect extends VibrationEffect implements Parcelable {
         out.writeString(mPatternJson);
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @Override
     public VibrationEffect applyAdaptiveScale(float scaleFactor) {
         return null;
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @Override
     public VibrationEffect applyEffectStrength(int effectStrength) {
         return null;
+    }
+
+    /** RichTap effects are played by the vendor's library and have no list of events. */
+    @FlaggedApi(android.os.vibrator.Flags.FLAG_COMPOSITION_API)
+    @Override
+    @NonNull
+    public List<Event> getEvents() {
+        throw new UnsupportedOperationException(
+                "DynamicEffect cannot be represented as a list of events");
     }
 }

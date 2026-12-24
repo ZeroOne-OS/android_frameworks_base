@@ -786,8 +786,8 @@ public final class NotificationChannel implements Parcelable {
      * Sets a custom vibration pattern for notifications posted to this channel. If the provided
      * pattern is valid (non-null, non-empty) and the app hasn't set any pattern
      * via {@link setVibrationPattern} this will override default vibration pattern
-     * @hide
      */
+    @Hide
     public void setCustomVibrationPattern(long[] vibrationPattern) {
         this.mVibrationEnabled = vibrationPattern != null && vibrationPattern.length > 0;
         this.mCustomVibration = vibrationPattern;
@@ -1010,8 +1010,8 @@ public final class NotificationChannel implements Parcelable {
      * Returns the vibration pattern for notifications posted to this channel. Will be ignored if
      * vibration is not enabled ({@link #shouldVibrate()}
      * or if the app has any other vibration pattern set via {@link setVibrationPattern}
-     * @hide
      */
+    @Hide
     public long[] getCustomVibrationPattern() {
         return mCustomVibration;
     }

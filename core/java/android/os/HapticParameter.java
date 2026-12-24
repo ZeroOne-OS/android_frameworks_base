@@ -17,17 +17,18 @@
 
 package android.os;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.util.Log;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * Implementation of a haptic parameter vibration effect.
- *
- * @hide
  */
+@Hide
 public final class HapticParameter extends VibrationEffect implements Parcelable {
     public static final @NonNull Parcelable.Creator<HapticParameter> CREATOR =
             new Parcelable.Creator<>() {
@@ -51,8 +52,8 @@ public final class HapticParameter extends VibrationEffect implements Parcelable
      * Creates a HapticParameter effect from a Parcel.
      *
      * @param in The Parcel to read from
-     * @hide
      */
+    @Hide
     public HapticParameter(@NonNull Parcel in) {
         mParam = in.createIntArray();
         mLength = in.readInt();
@@ -189,5 +190,13 @@ public final class HapticParameter extends VibrationEffect implements Parcelable
     @Override
     public VibrationEffect applyEffectStrength(int effectStrength) {
         return null;
+    }
+
+    /** RichTap effects are played by the vendor's library and have no list of events. */
+    @Override
+    @NonNull
+    public List<Event> getEvents() {
+        throw new UnsupportedOperationException(
+                "HapticParameter cannot be represented as a list of events");
     }
 }

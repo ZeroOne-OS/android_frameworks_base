@@ -18,6 +18,7 @@
 
 package com.android.internal.util;
 
+import android.annotation.Hide;
 import android.app.ActivityTaskManager;
 import android.app.Application;
 import android.app.TaskStackListener;
@@ -48,9 +49,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * @hide
- */
+@Hide
 public class PropImitationHooks {
 
     private static final String TAG = "PropImitationHooks";

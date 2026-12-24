@@ -16,7 +16,9 @@
 
 package android.app;
 
-/** @hide */
+import android.annotation.Hide;
+
+@Hide
 public final class AppLockExtras {
 
     public static final String SETTING_AUTO_BIOMETRIC_PROMPT =

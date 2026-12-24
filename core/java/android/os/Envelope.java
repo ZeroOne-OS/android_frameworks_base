@@ -17,15 +17,16 @@
 
 package android.os;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Implementation of an envelope vibration effect.
- *
- * @hide
  */
+@Hide
 public final class Envelope extends VibrationEffect implements Parcelable {
     public static final @NonNull Parcelable.Creator<Envelope> CREATOR =
             new Parcelable.Creator<>() {
@@ -51,8 +52,8 @@ public final class Envelope extends VibrationEffect implements Parcelable {
      * Creates an Envelope effect from a Parcel.
      *
      * @param in The Parcel to read from
-     * @hide
      */
+    @Hide
     public Envelope(@NonNull Parcel in) {
         this(in.createIntArray(), in.createIntArray(), in.createIntArray(),
                 in.readInt() == 1, in.readInt());
@@ -259,5 +260,13 @@ public final class Envelope extends VibrationEffect implements Parcelable {
     @Override
     public VibrationEffect applyEffectStrength(int effectStrength) {
         return null;
+    }
+
+    /** RichTap effects are played by the vendor's library and have no list of events. */
+    @Override
+    @NonNull
+    public List<Event> getEvents() {
+        throw new UnsupportedOperationException(
+                "Envelope cannot be represented as a list of events");
     }
 }

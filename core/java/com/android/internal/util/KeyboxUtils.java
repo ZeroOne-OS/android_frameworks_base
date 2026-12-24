@@ -5,6 +5,7 @@
  */
 package com.android.internal.util;
 
+import android.annotation.Hide;
 import android.security.keystore.KeyProperties;
 import android.system.keystore2.KeyEntryResponse;
 import android.system.keystore2.KeyMetadata;
@@ -32,9 +33,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
-/**
- * @hide
- */
+@Hide
 public class KeyboxUtils {
 
     public static byte[] decodePemOrBase64(String input) {

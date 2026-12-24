@@ -5,6 +5,7 @@
 
 package com.android.internal.util;
 
+import android.annotation.Hide;
 import android.content.Context;
 import android.content.ContentResolver;
 import android.os.Build;
@@ -25,9 +26,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * @hide
- */
+@Hide
 public final class AdvancedAppSpoofUtils {
 
     private static final String TAG = "AdvancedAppSpoofUtils";

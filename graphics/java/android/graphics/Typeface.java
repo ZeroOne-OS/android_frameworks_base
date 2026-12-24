@@ -1455,13 +1455,13 @@ public class Typeface {
         mCleaner.run();
     }
 
-    /** @hide */
+    @Hide
     public static Typeface getOverrideTypeface(@NonNull String familyName) {
         Typeface tf = FontController.getOverrideTypeface(familyName);
         return tf == null ? getSystemDefaultTypeface(familyName) : tf;
     }
 
-    /** @hide */
+    @Hide
     public static Typeface getSystemDefaultTypeface(@NonNull String familyName) {
         Typeface tf = sSystemFontMap.get(familyName);
         return tf == null ? Typeface.DEFAULT : tf;
@@ -1469,8 +1469,8 @@ public class Typeface {
 
     /**
      * System family lookup that returns null when the family is not installed.
-     * @hide
      */
+    @Hide
     @Nullable
     public static Typeface getInstalledTypeface(@Nullable String familyName) {
         if (familyName == null) {
@@ -1814,12 +1814,12 @@ public class Typeface {
         }
     }
 
-    /** @hide */
+    @Hide
     public static String getFontName() {
         return sFontName;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public static void setSystemFontMap(Map<String, Typeface> systemFontMap,
             List<String> genericFamilyMap) {
@@ -2004,9 +2004,8 @@ public class Typeface {
      * so a later open of that path reuses the bytes even if the child can no
      * longer see the file. A missing directory is not remembered: credential-
      * encrypted storage may appear after the first attempt.
-     *
-     * @hide
      */
+    @Hide
     public static void preloadUpdatedFontFiles() {
         final File dir = new File("/data/fonts/files");
         if (!dir.isDirectory()) {

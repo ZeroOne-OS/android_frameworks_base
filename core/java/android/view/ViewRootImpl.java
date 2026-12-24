@@ -14296,9 +14296,8 @@ public final class ViewRootImpl implements ViewParent,
     /**
      * Takes every blur region away with the next frame, or right away if this traversal turns out
      * to draw none. Call before the draw of a traversal.
-     *
-     * @hide
      */
+    @Hide
     public void clearBlurRegionsOnDraw() {
         final SurfaceControl surfaceControl = getSurfaceControl();
         if (!surfaceControl.isValid()) {
@@ -14312,9 +14311,8 @@ public final class ViewRootImpl implements ViewParent,
     /**
      * Schedules the traversal that sends changed blur regions. Unlike an invalidate this also works
      * for a window whose view has no size.
-     *
-     * @hide
      */
+    @Hide
     public void scheduleBlurRegionUpdate() {
         scheduleTraversals();
     }

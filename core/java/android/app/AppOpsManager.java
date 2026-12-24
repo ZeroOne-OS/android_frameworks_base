@@ -2051,9 +2051,9 @@ public class AppOpsManager {
     public static final int _NUM_OP = 183;
     // CHECKSTYLE:ON Unsupported app usage
 
-    /** @hide */
+    @Hide
     public static final int OP_DUAL_APP = 1001;
-    /** @hide */
+    @Hide
     public static final String OPSTR_DUAL_APP = "android:axion_dual_app";
 
     /**

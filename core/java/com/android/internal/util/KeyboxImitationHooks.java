@@ -6,6 +6,7 @@
  */
 package com.android.internal.util;
 
+import android.annotation.Hide;
 import android.app.ActivityThread;
 import android.app.Application;
 import android.content.pm.ApplicationInfo;
@@ -40,9 +41,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * @hide
- */
+@Hide
 public class KeyboxImitationHooks {
 
     private static final String TAG = "KeyboxImitationHooks";

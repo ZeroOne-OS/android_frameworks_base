@@ -20,6 +20,7 @@ package com.android.internal.util.zeroone;
 import static android.content.Context.NOTIFICATION_SERVICE;
 import static android.content.Context.VIBRATOR_SERVICE;
 
+import android.annotation.Hide;
 import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.app.NotificationManager;
@@ -59,15 +60,13 @@ import java.util.ArrayList;
 
 /**
  * Some custom utilities
- * @hide
  */
+@Hide
 public class zeroUtils {
 
     private static final String TAG = "zeroUtils";
 
-    /**
-     * @hide
-     */
+    @Hide
     public static final String SYSTEMUI_PACKAGE_NAME = "com.android.systemui";
 
     public static final String INTENT_SCREENSHOT = "action_handler_screenshot";
