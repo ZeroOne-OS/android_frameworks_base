@@ -19,6 +19,7 @@ import android.view.ViewParent;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import com.android.systemui.notifications.visualalerts.shared.PinnedStatus;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.StatusIconDisplayable;
 import com.android.systemui.statusbar.StatusBarIconView;
@@ -309,8 +310,8 @@ public class CombinedNotificationCounter extends FrameLayout
     
     // OnHeadsUpChangedListener implementation
     @Override
-    public void onHeadsUpPinnedModeChanged(boolean inPinnedMode) {
-        mHeadsUpPinned = inPinnedMode;
+    public void onHeadsUpPinnedModeChanged(PinnedStatus pinnedStatus) {
+        mHeadsUpPinned = pinnedStatus.isPinned();
         requestUiUpdate();
     }
 

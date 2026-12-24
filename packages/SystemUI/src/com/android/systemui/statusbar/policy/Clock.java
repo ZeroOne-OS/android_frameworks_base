@@ -377,7 +377,6 @@ public class Clock extends TextView implements
             applyBoldClockStyle();
         }
         // Force refresh of dependent variables.
-        mContentDescriptionFormatString = "";
         mDateTimePatternGenerator = null;
         updateClock(true);
     }

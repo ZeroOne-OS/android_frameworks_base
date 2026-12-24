@@ -204,8 +204,8 @@ public class CommandQueue extends IStatusBar.Stub implements
     private static final int MSG_BIOMETRIC_ON_NEXT_TRANSLATION_OFFSET_UPDATED = 97 << MSG_SHIFT;
     private static final int MSG_GET_AGENT_STATE_SCREEN_LOCATION = 98 << MSG_SHIFT;
     private static final int MSG_NOTE_PCC_EGRESS_FROM_APP = 99 << MSG_SHIFT;
-    private static final int MSG_TOGGLE_CAMERA_FLASH = 92 << MSG_SHIFT;
-    private static final int MSG_TOGGLE_SETTINGS_PANEL = 93 << MSG_SHIFT;
+    private static final int MSG_TOGGLE_CAMERA_FLASH = 200 << MSG_SHIFT;
+    private static final int MSG_TOGGLE_SETTINGS_PANEL = 201 << MSG_SHIFT;
 
     public static final int FLAG_EXCLUDE_NONE = 0;
     public static final int FLAG_EXCLUDE_SEARCH_PANEL = 1 << 0;

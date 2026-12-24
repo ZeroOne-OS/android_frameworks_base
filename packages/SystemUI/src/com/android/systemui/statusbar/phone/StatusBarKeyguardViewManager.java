@@ -766,8 +766,8 @@ public class StatusBarKeyguardViewManager implements RemoteInputController.Callb
                 // refreshed by AuthenticationRepository observing SIM lock state.
                 mCentralSurfaces.hideKeyguard();
                 SceneInteractor sceneInteractor = mSceneInteractorLazy.get();
-                boolean bouncerOverlayShowing = sceneInteractor.getCurrentOverlays()
-                        .getValue().contains(Overlays.Bouncer);
+                boolean bouncerOverlayShowing = sceneInteractor.getCurrentOverlaysAsState()
+                        .contains(Overlays.Bouncer);
                 if (!bouncerOverlayShowing) {
                     sceneInteractor.showOverlay(
                             Overlays.Bouncer,
