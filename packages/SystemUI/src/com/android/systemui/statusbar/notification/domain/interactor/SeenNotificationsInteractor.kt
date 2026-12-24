@@ -156,7 +156,7 @@ constructor(
             .map {
                 secureSettings.getIntForUser(
                     name = Settings.Secure.LOCK_SCREEN_NOTIFICATION_MINIMALISM,
-                    default = 1,
+                    default = 0, // ZeroOne shows the full list unless the user picks compact
                     userHandle = UserHandle.USER_CURRENT,
                 ) == 1
             }
