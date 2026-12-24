@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import com.android.compose.ui.graphics.painter.rememberDrawablePainter
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.shared.model.asImageBitmap
@@ -65,7 +64,7 @@ public fun Icon(
             }
         }
         is Icon.Resource -> {
-            val drawable = remember(icon.resId) { ContextCompat.getDrawable(context, icon.resId) }
+            val drawable = remember(icon.resId) { context.getDrawable(icon.resId) }
             if (drawable != null) {
                 Image(
                     painter = rememberDrawablePainter(drawable),
@@ -111,7 +110,7 @@ public fun Icon(icon: Icon, tint: (() -> Color)?, modifier: Modifier = Modifier)
             }
         }
         is Icon.Resource -> {
-            val drawable = remember(icon.resId) { ContextCompat.getDrawable(context, icon.resId) }
+            val drawable = remember(icon.resId) { context.getDrawable(icon.resId) }
             if (drawable != null) {
                 Image(
                     painter = rememberDrawablePainter(drawable),
