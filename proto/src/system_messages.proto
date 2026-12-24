@@ -322,18 +322,17 @@ message SystemMessage {
     // Package: android
     // Note: this is a base ID. Multiple notifications will be posted for each SIM slot,
     // with notification ID NOTE_ID_SIM_PROTECTION + slotId (reserving IDs 78..87).
-    // NEXT AVAILABLE ID: 88
     NOTE_ID_SIM_PROTECTION = 78;
 
-    // NEXT AVAILABLE ID: 88
     // Warn the user about severe low battery (battery saver strongly suggested).
     // Package: com.android.systemui
-    NOTE_POWER_SEVERE_LOW = 78;
+    NOTE_POWER_SEVERE_LOW = 88;
 
     // Warn the user about extreme low battery (device is about to shut down).
     // Package: com.android.systemui
-    NOTE_POWER_EXTREME_LOW = 79;
+    NOTE_POWER_EXTREME_LOW = 89;
 
+    // NEXT AVAILABLE ID: 90
     // ADD_NEW_IDS_ABOVE_THIS_LINE
     // Legacy IDs with arbitrary values appear below
     // Legacy IDs existed as stable non-conflicting constants prior to the O release
