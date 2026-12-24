@@ -159,7 +159,7 @@ constructor(
     dedicatedImsStyleRepository: DedicatedImsStyleRepository,
 ) : MobileIconsInteractorKairos, BaseKairosActivatableWithBuilder() {
 
-    private val isDedicatedImsIconStyle: State<Boolean> = buildState {
+    private val isDedicatedImsIconStyle: State<Boolean> = builder.buildState {
         dedicatedImsStyleRepository.isDedicatedImsIconStyle.toState(
             nameTag("MobileIconsInteractorKairosImpl.isDedicatedImsIconStyle")
         )
@@ -487,20 +487,20 @@ constructor(
             .map { it.contains(ConnectivitySlot.MOBILE) }
     }
 
-    override val isRoamingForceHidden: State<Boolean> = buildState {
-        connectivityRepository.forceHiddenSlots
+    override val isRoamingForceHidden: State<Boolean> = builder.buildState {
+        connectivityInteractor.forceHiddenSlots
             .toState(nameTag("MobileIconsInteractorKairosImpl.isRoamingForceHidden"))
             .map { it.contains(ConnectivitySlot.ROAMING) }
     }
 
-    override val isMobileHdForceHidden: State<Boolean> = buildState {
-        connectivityRepository.forceHiddenSlots
+    override val isMobileHdForceHidden: State<Boolean> = builder.buildState {
+        connectivityInteractor.forceHiddenSlots
             .toState(nameTag("MobileIconsInteractorKairosImpl.isMobileHdForceHidden"))
             .map { it.contains(ConnectivitySlot.HD_CALLING) }
     }
 
-    override val isVoWifiForceHidden: State<Boolean> = buildState {
-        connectivityRepository.forceHiddenSlots
+    override val isVoWifiForceHidden: State<Boolean> = builder.buildState {
+        connectivityInteractor.forceHiddenSlots
             .toState(nameTag("MobileIconsInteractorKairosImpl.isVoWifiForceHidden"))
             .map { it.contains(ConnectivitySlot.VOWIFI) }
     }

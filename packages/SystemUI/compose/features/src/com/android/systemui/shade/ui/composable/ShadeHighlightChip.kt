@@ -267,7 +267,7 @@ fun ShadeHighlightChip(
                             }
                         }
                     }
-                    .thenIf(backgroundColor != Color.Unspecified && includePadding) {
+                    .thenIf(backgroundColor != Color.Unspecified) {
                         Modifier.padding(contentPadding)
                     }
                     .thenIf(isClickable) { Modifier.hoverable(interactionSource) },

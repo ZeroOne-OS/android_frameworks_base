@@ -64,7 +64,7 @@ class ModernShadeCarrierGroupMobileView(context: Context, attrs: AttributeSet?) 
     )
 
     fun cleanUp() {
-        binding.dispose()
+        binding?.dispose()
     }
 
     /**

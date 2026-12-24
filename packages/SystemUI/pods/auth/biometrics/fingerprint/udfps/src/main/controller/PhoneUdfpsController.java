@@ -1399,6 +1399,7 @@ public class PhoneUdfpsController implements UdfpsController {
         cancelAodSendFingerUpAction();
     }
 
+    @Override
     public boolean isAnimationEnabled() {
         return mUdfpsAnimation != null && mUdfpsAnimation.isAnimationEnabled();
     }

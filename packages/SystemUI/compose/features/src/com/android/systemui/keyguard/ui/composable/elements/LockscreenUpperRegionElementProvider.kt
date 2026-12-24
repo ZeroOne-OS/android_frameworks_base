@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -308,12 +309,9 @@ constructor(
                     val lockStudio by rememberZeroOneLockStudioConfig()
                     // Lock Studio only makes room when notifications need it: a row of icons fits
                     // below the clock as it is.
-                    val isLargeClockAllowed =
-                        viewModel.evaluateClockSize { Decision(ClockSize.LARGE, "") }.choice ==
-                            ClockSize.LARGE
                     val keepLargeClock =
                         lockStudio.enabled &&
-                            isLargeClockAllowed &&
+                            viewModel.isLargeClockAllowed &&
                             viewModel.isNotificationStackActive &&
                             !viewModel.isMediaVisible &&
                             (viewModel.isOnlyNotificationShelfVisible ||

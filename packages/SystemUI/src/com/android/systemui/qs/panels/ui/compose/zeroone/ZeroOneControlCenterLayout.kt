@@ -288,7 +288,7 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         topQuad.take(2).forEach { tile ->
-                            Element(tile.spec.toElementKey(), Modifier.width(circleSize)) {
+                            Element(tile.spec.toElementKey(enableRevealEffect = false), Modifier.width(circleSize)) {
                                 ZeroOneControlCenterTile(
                                     tile = tile,
                                     spec = spec,
@@ -308,7 +308,7 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         topQuad.drop(2).take(2).forEach { tile ->
-                            Element(tile.spec.toElementKey(), Modifier.width(circleSize)) {
+                            Element(tile.spec.toElementKey(enableRevealEffect = false), Modifier.width(circleSize)) {
                                 ZeroOneControlCenterTile(
                                     tile = tile,
                                     spec = spec,
@@ -328,7 +328,7 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
                 // A tile element like the circles beside it: anything here that is not one stays
                 // drawn on top of the expanded panel, which has its own copy of this card.
                 Element(
-                    btTile?.spec?.toElementKey() ?: NothingDeviceCardKey,
+                    btTile?.spec?.toElementKey(enableRevealEffect = false) ?: NothingDeviceCardKey,
                     Modifier.weight(1f).fillMaxHeight(),
                 ) {
                     ZeroOneNothingDeviceWidgetCard(
@@ -373,7 +373,7 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 heroTiles.forEachIndexed { idx, tile ->
-                    Element(tile.spec.toElementKey(), Modifier.weight(1f)) {
+                    Element(tile.spec.toElementKey(enableRevealEffect = false), Modifier.weight(1f)) {
                         ZeroOneHeroConnectivityPill(
                             tile = tile,
                             heroIndex = idx,
@@ -403,7 +403,7 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
                     horizontalArrangement = Arrangement.spacedBy(metrics.gap),
                 ) {
                     rowTiles.forEach { tile ->
-                        Element(tile.spec.toElementKey(), Modifier.weight(1f)) {
+                        Element(tile.spec.toElementKey(enableRevealEffect = false), Modifier.weight(1f)) {
                             ZeroOneControlCenterTile(
                                 tile = tile,
                                 spec = spec,
@@ -555,7 +555,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
                     heroTiles.forEachIndexed { idx, tile ->
                         val cellMod = Modifier.weight(1f)
                         if (useSharedElements) {
-                            Element(tile.spec.toElementKey(), cellMod) {
+                            Element(tile.spec.toElementKey(enableRevealEffect = false), cellMod) {
                                 ZeroOneHeroConnectivityPill(
                                     tile = tile,
                                     heroIndex = idx,
@@ -1416,7 +1416,7 @@ private fun ZeroOneLiveMediaCardPage(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 SysUiComposeIcon(
-                                    icon = card.icon,
+                                    icon = card.appIconModel.appIcon,
                                     tint = primaryInk,
                                     modifier = Modifier.size(if (spec.useThumbnailMediaCard) 20.dp else 16.dp),
                                 )
@@ -1457,7 +1457,7 @@ private fun ZeroOneLiveMediaCardPage(
                                     .background(badgeBg)
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                        chip.onClick(outputExp)
+                                        chip.onClick?.invoke(outputExp)
                                     }
                                     .padding(horizontal = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1504,7 +1504,7 @@ private fun ZeroOneLiveMediaCardPage(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (subtitle.isNotBlank()) {
+                        if (!subtitle.isNullOrBlank()) {
                             BasicText(
                                 text = subtitle,
                                 style =
@@ -3441,7 +3441,7 @@ private fun ZeroOneSecondaryWidePill(
 }
 
 /** Used for the compact panel's device card when there is no Bluetooth tile. */
-private val NothingDeviceCardKey = TileSpec.create("bt").toElementKey()
+private val NothingDeviceCardKey = TileSpec.create("bt").toElementKey(enableRevealEffect = false)
 
 /**
  * Authentic Nothing OS 3.0 Control Center layout (Dark & Light):

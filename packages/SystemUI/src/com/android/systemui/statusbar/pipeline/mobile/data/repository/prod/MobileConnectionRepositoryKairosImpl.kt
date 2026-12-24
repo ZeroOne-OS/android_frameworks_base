@@ -556,7 +556,7 @@ constructor(
         }
 
     override val imsState: State<com.android.systemui.statusbar.pipeline.ims.data.model.ImsStateModel> =
-        buildState { imsRepo.imsState.toState() }
+        builder.buildState { imsRepo.imsState.toState() }
 
     @AssistedFactory
     fun interface Factory {

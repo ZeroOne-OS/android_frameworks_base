@@ -900,6 +900,7 @@ private fun categoryLabelText(
     when (val t = category.label) {
         is Text.Resource -> context.getString(t.res)
         is Text.Loaded -> t.text.orEmpty()
+        is Text.Resolvable<*> -> t.resolve(context)
     }
 
 private fun presetDisplayName(preset: ZeroOneQsPreset): String =

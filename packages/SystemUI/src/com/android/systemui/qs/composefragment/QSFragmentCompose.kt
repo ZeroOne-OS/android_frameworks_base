@@ -89,7 +89,6 @@ import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced
 import com.android.compose.animation.scene.ContentKey
 import com.android.compose.animation.scene.ContentScope
@@ -145,6 +144,7 @@ import com.android.systemui.qs.composefragment.viewmodel.QSFragmentComposeViewMo
 import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.footer.ui.compose.FooterActions
 import com.android.systemui.qs.panels.shared.model.QSFragmentComposeClippingTableLog
+import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.QqsShadeComponentsLayout
 import com.android.systemui.qs.panels.ui.compose.QsShadeComponentsColumn
@@ -155,7 +155,6 @@ import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterLay
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQuickControlCenterLayout
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
-import com.android.systemui.qs.panels.ui.model.QsShadeComponent
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QsVolumeSliderRow
 import com.android.systemui.qs.ui.composable.QuickSettingsShade

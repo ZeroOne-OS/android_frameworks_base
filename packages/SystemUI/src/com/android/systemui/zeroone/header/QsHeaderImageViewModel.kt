@@ -42,7 +42,7 @@ constructor(
     val drawable: StateFlow<Drawable?> = _drawable.asStateFlow()
 
     /** QS (tiles) expansion only — notifications shade stays 0 in dual shade. */
-    val qsExpansion: StateFlow<Float> = shadeInteractor.qsExpansion
+    val qsExpansion: StateFlow<Float> = shadeInteractor.qsExpansionFlow
 
     val heightDp: StateFlow<Int> =
         systemSettingsRepository

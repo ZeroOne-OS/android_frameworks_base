@@ -23,7 +23,6 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.res.R
 import com.android.systemui.screencapture.record.domain.interactor.ScreenCaptureRecordFeaturesInteractor
 import com.android.systemui.screenshot.ScreenshotActionsController.Companion.BUTTON_UNINITIALIZED
-import com.android.systemui.screenshot.ScreenshotEvent.SCREENSHOT_LENS_TAPPED
 import com.android.systemui.screenshot.ui.viewmodel.ActionButton
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -99,22 +98,7 @@ constructor(
             actionsCallback.provideActionButton(actions.editButton())
         }
 
-        actionsCallback.provideActionButton(
-            ActionButtonAppearance(
-                AppCompatResources.getDrawable(context, R.drawable.ic_screenshot_lens),
-                context.resources.getString(R.string.screenshot_lens_label),
-                context.resources.getString(R.string.screenshot_lens_label),
-            ),
-            showDuringEntrance = true,
-        ) {
-            debugLog(LogConfig.DEBUG_ACTIONS) { "Lens tapped" }
-            uiEventLogger.log(SCREENSHOT_LENS_TAPPED, 0, request.packageNameString)
-            onDeferrableActionTapped { result ->
-                actionExecutor.sendPendingIntent(
-                    actionIntentCreator.createLens(result.uri, context, result.user)
-                )
-            }
-        }
+        actionsCallback.provideActionButton(actions.lensButton())
     }
 
     override fun onScrollChipReady(onClick: ScrollClickCallback) {

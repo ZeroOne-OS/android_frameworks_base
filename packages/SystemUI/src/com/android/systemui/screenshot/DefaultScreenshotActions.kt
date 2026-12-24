@@ -65,6 +65,12 @@ constructor(
         resolveIds(R.drawable.ic_screenshot_delete, null, R.string.screenshot_delete_description)
     private val editAppearance =
         resolveIds(R.drawable.ic_screenshot_edit, null, R.string.screenshot_edit_description)
+    private val lensAppearance =
+        resolveIds(
+            R.drawable.ic_screenshot_lens,
+            R.string.screenshot_lens_label,
+            R.string.screenshot_lens_label,
+        )
     private val openAppearance =
         resolveIds(
             R.drawable.ic_screen_capture_folder,
@@ -114,6 +120,17 @@ constructor(
                 actionExecutor.startSharedTransition(
                     actionIntentCreator.createEdit(result.uri),
                     result.user,
+                )
+            }
+        }
+
+    fun lensButton() =
+        ActionButton(lensAppearance) {
+            debugLog(LogConfig.DEBUG_ACTIONS) { "Lens tapped" }
+            screenshotLogger.log(ScreenshotEvent.SCREENSHOT_LENS_TAPPED, request)
+            defer { result ->
+                actionExecutor.sendPendingIntent(
+                    actionIntentCreator.createLens(result.uri, context, result.user)
                 )
             }
         }

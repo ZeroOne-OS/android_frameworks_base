@@ -274,7 +274,9 @@ sealed interface TransitionState {
          * when this transition is started in
          * [com.android.compose.animation.scene.MutableSceneTransitionLayoutStateImpl.startTransition].
          */
-        internal lateinit var currentSceneWhenTransitionStarted: SceneKey
+        lateinit var currentSceneWhenTransitionStarted: SceneKey
+            internal set
+
         internal lateinit var currentOverlaysWhenTransitionStarted: ImmutableArraySet<OverlayKey>
 
         /**

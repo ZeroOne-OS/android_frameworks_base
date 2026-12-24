@@ -219,7 +219,7 @@ class UdfpsHelper(
         val isDozingOrOffOrAod = keyguardTransitionInteractor.currentKeyguardState
             .map { it == KeyguardState.OFF || it == KeyguardState.AOD || it == KeyguardState.DOZING || it == KeyguardState.DREAMING }
             .distinctUntilChanged()
-        val qsFullyExpanded = shadeInteractor.qsExpansion
+        val qsFullyExpanded = shadeInteractor.qsExpansionFlow
             .map { it >= 1f }
             .distinctUntilChanged()
         return scope.launch {

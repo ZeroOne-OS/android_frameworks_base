@@ -15,7 +15,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.android.systemui.qs.panels.ui.model.QsShadeComponent
+import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 
 /** Lays out brightness, volume, tiles, and media according to [components]. */
 @Composable

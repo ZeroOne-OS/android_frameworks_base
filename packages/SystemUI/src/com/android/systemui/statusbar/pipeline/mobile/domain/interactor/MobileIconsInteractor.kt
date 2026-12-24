@@ -476,17 +476,17 @@ constructor(
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     override val isRoamingForceHidden: Flow<Boolean> =
-        connectivityRepository.forceHiddenSlots
+        connectivityInteractor.forceHiddenSlots
             .map { it.contains(ConnectivitySlot.ROAMING) }
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     override val isMobileHdForceHidden: Flow<Boolean> =
-        connectivityRepository.forceHiddenSlots
+        connectivityInteractor.forceHiddenSlots
             .map { it.contains(ConnectivitySlot.HD_CALLING) }
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     override val isVoWifiForceHidden: Flow<Boolean> =
-        connectivityRepository.forceHiddenSlots
+        connectivityInteractor.forceHiddenSlots
             .map { it.contains(ConnectivitySlot.VOWIFI) }
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 

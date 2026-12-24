@@ -13,6 +13,7 @@ import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.SystemClock
+import android.os.UserHandle
 import android.util.Log
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.dagger.SysUISingleton
@@ -395,7 +396,10 @@ constructor(
         val pkg = getActiveController()?.packageName ?: return
         mainHandler.post {
             try {
-                mediaOutputDialogManager.createAndShow(packageName = pkg, aboveStatusBar = true)
+                mediaOutputDialogManager.createAndShow(
+                    userHandle = UserHandle.CURRENT,
+                    packageName = pkg,
+                )
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to open media output switcher", e)
             }

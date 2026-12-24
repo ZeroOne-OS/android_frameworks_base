@@ -47,7 +47,7 @@ fun PendingIntent?.toActivityLaunchAction(
                     null,
                 )
             } else {
-                activityStarter.postStartActivityDismissingKeyguard(pendingIntent, null)
+                activityStarter.postStartActivityDismissingKeyguard(pendingIntent)
             }
         }
     }

@@ -113,10 +113,10 @@ constructor(
         return MediaSessionSnapshot(
             playbackState = session.state.toPlaybackState(),
             albumArt = session.background,
-            appIcon = session.appIcon,
+            appIcon = session.appIconModel.appIcon,
             mediaColor = session.colorScheme?.primary?.toArgb(),
             title = session.title,
-            artist = session.subtitle,
+            artist = session.subtitle.orEmpty(),
         )
     }
 

@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.Easings
 import com.android.compose.modifiers.thenIf
 import com.android.internal.R
@@ -241,7 +242,6 @@ fun PatternBouncer(
                     Modifier.pointerInput(
                         isAnimationEnabled,
                         viewModel.isTouchExplorationEnabled,
-                        offset,
                     ) {
                         coroutineScope {
                             awaitPointerEventScope {

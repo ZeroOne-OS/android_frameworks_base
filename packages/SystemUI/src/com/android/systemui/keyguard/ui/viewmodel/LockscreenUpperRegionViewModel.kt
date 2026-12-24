@@ -118,6 +118,14 @@ constructor(
     private val clockSizeSetting: ClockSizeSetting by
         clockInteractor.selectedClockSize.hydratedStateOf()
 
+    /** Whether the clock may be large when nothing takes its room. */
+    val isLargeClockAllowed: Boolean
+        get() =
+            when (forcedClockSize) {
+                null -> clockSizeSetting == ClockSizeSetting.DYNAMIC
+                else -> forcedClockSize == ClockSize.LARGE
+            }
+
     val clockSize: Decision<ClockSize>
         get() {
             return forcedClockSize?.let { Decision(it, "forcedClockSize") }

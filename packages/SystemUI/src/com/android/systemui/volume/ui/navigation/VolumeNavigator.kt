@@ -141,7 +141,10 @@ constructor(
     private fun showAppVolumePanel() {
         activityStarter.dismissKeyguardThenExecute(
             /* action = */ {
-                volumePanelGlobalStateInteractor.setVisible(false)
+                volumePanelGlobalStateInteractor.setVisible(
+                    isVisible = false,
+                    source = INTENT,
+                )
                 appVolumePanelGlobalStateInteractor.setVisible(true)
                 false
             },

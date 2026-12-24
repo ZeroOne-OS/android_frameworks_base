@@ -72,6 +72,9 @@ interface UdfpsController : Dumpable {
     /** Triggers the haptic feedback when UDFPS touch is detected/started. */
     fun playStartHaptic()
 
+    /** Whether an animation of its own plays under the finger, in place of the ripple. */
+    fun isAnimationEnabled(): Boolean = false
+
     /** Returns true if a finger is currently held down on the UDFPS sensor area. */
     fun isFingerDown(): Boolean
 

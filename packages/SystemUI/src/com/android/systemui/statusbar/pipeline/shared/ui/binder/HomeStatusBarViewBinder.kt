@@ -36,7 +36,6 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.animation.Interpolators
 import com.android.systemui.clock.ClockModernization
 import com.android.systemui.display.dagger.PerDisplaySingleton

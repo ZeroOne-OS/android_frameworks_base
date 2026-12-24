@@ -180,9 +180,9 @@ private fun StackedMobileIcon(viewModel: DualSim, color: Color, modifier: Modifi
         ThemeIconController.hasThemedSignalIcons(context)
     }
     if (hasThemedSignal) {
-        StackedMobileIconOverlay(viewModel, color, contentDescription, themeVer.value, modifier)
+        StackedMobileIconOverlay(viewModel, color, themeVer.value, modifier)
     } else {
-        StackedMobileIconCanvas(viewModel, color, contentDescription, modifier)
+        StackedMobileIconCanvas(viewModel, color, modifier)
     }
 }
 
@@ -190,7 +190,6 @@ private fun StackedMobileIcon(viewModel: DualSim, color: Color, modifier: Modifi
 private fun StackedMobileIconOverlay(
     viewModel: DualSim,
     color: Color,
-    contentDescription: String?,
     themeVersion: Long,
     modifier: Modifier = Modifier,
 ) {
@@ -211,7 +210,7 @@ private fun StackedMobileIconOverlay(
     }
 
     if (primaryDrawable == null) {
-        StackedMobileIconCanvas(viewModel, color, contentDescription, modifier)
+        StackedMobileIconCanvas(viewModel, color, modifier)
         return
     }
 
@@ -224,7 +223,7 @@ private fun StackedMobileIconOverlay(
     ) {
         Image(
             painter = rememberDrawablePainter(primaryDrawable),
-            contentDescription = contentDescription,
+            contentDescription = null, // set on the top level Row
             modifier = Modifier.height(iconHeight),
             colorFilter = ColorFilter.tint(color, BlendMode.SrcIn),
             contentScale = ContentScale.FillHeight,
@@ -243,7 +242,6 @@ private fun StackedMobileIconOverlay(
 private fun StackedMobileIconCanvas(
     viewModel: DualSim,
     color: Color,
-    contentDescription: String?,
     modifier: Modifier = Modifier,
 ) {
     // Removing 1 to get the real number of bars

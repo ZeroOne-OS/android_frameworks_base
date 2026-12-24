@@ -263,13 +263,16 @@ private fun Modifier.shadeHeaderDoubleTapToSleep(viewModel: ShadeHeaderViewModel
     }
 }
 
+/** The margin at the sides of the shade content. */
+private val ShadeHorizontalPadding = 16.dp
+
 /** Horizontal inset used by overlay shade headers so they clear rounded panel corners. */
 @Composable
 @ReadOnlyComposable
 private fun overlayHeaderHorizontalPadding(): Dp =
     maxOf(
         LocalScreenCornerRadius.current / 2f,
-        Shade.Dimensions.HorizontalPadding,
+        ShadeHorizontalPadding,
         OverlayShade.Dimensions.PanelPaddingHorizontal,
     )
 
@@ -282,7 +285,7 @@ fun ContentScope.CollapsedShadeHeader(
 ) {
     val cutoutLocation = LocalDisplayCutout.current().location
     val horizontalPadding =
-        max(LocalScreenCornerRadius.current / 2f, Shade.Dimensions.HorizontalPadding)
+        max(LocalScreenCornerRadius.current / 2f, ShadeHorizontalPadding)
     val headerHeightPx =
         if (
             isSplitShade &&
@@ -416,7 +419,7 @@ fun ContentScope.ExpandedShadeHeader(
     val density = LocalDensity.current
     // Same side inset as the collapsed header.
     val cornerRadius = LocalScreenCornerRadius.current
-    val horizontalPadding = max(cornerRadius / 2f, Shade.Dimensions.HorizontalPadding)
+    val horizontalPadding = max(cornerRadius / 2f, ShadeHorizontalPadding)
     var clockWidthPx by remember { mutableIntStateOf(0) }
     var clockHeightPx by remember { mutableIntStateOf(0) }
     // Scale grows upward from the layout box and does not change the shared element. The corner
@@ -682,12 +685,12 @@ fun QuickSettingsCarrierGroup(
 /** The header that appears at the top of the Quick Settings shade overlay. */
 @Composable
 fun QuickSettingsOverlayHeader(viewModel: ShadeHeaderViewModel, modifier: Modifier = Modifier) {
-    // Parent column is already inset by Shade.Dimensions.HorizontalPadding. Match the overlay
+    // Parent column is already inset by ShadeHorizontalPadding. Match the overlay
     // clock: its chip is inset by overlayHeaderHorizontalPadding plus ChipPaddingHorizontal.
     val extraHorizontalPadding =
         (overlayHeaderHorizontalPadding() +
                 ShadeHeader.Dimensions.ChipPaddingHorizontal -
-                Shade.Dimensions.HorizontalPadding)
+                ShadeHorizontalPadding)
             .coerceAtLeast(0.dp)
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,

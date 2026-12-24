@@ -27,6 +27,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.os.UserHandle
+import android.provider.Settings
 import androidx.compose.runtime.snapshotFlow
 import com.android.systemui.ActivityIntentHelper
 import com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings
@@ -35,33 +36,31 @@ import com.android.systemui.common.shared.model.Icon as UiIcon
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
-import com.android.systemui.media.NotificationMediaManager
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.media.controls.shared.model.MediaData
+import com.android.systemui.media.controls.shared.model.getActionById
 import com.android.systemui.media.remedia.data.model.MediaDataModel
+import com.android.systemui.media.remedia.data.model.MediaDataUtils
 import com.android.systemui.media.remedia.data.repository.MediaRepositoryImpl
 import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
 import com.android.systemui.media.remedia.shared.model.MediaSessionState
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.NotificationLockscreenUserManager
 import com.android.systemui.statusbar.phone.StatusBarLyricFetcher
+import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.quickactions.island.media.shared.model.LyricLine
 import com.android.systemui.statusbar.quickactions.island.media.shared.model.LyricWord
 import com.android.systemui.statusbar.quickactions.island.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.island.shared.DynamicIslandFeatureSettings.LYRICS
 import com.android.systemui.statusbar.quickactions.island.shared.DynamicIslandFeatureSettings.MEDIA_CONTROLS
 import com.android.systemui.statusbar.quickactions.island.shared.DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled
-import com.android.systemui.statusbar.NotificationLockscreenUserManager
-import com.android.systemui.statusbar.policy.KeyguardStateController
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -72,7 +71,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
-import android.provider.Settings
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 
 private const val PLAYBACK_POSITION_POLL_INTERVAL_MS = 1000L
 private const val LYRIC_FETCH_RETRY_DELAY_MS = 15_000L
@@ -529,8 +530,8 @@ private fun MediaDataModel.toMediaControlState(
     return MediaControlState(
         model =
             MediaControlChipModel(
-                appIcon = appIcon,
-                artworkIcon = background ?: appIcon,
+                appIcon = appIconModel.appIcon,
+                artworkIcon = background ?: appIconModel.appIcon,
                 appName = appName,
                 artistName = subtitle,
                 songName = title,
@@ -630,7 +631,7 @@ private fun PendingIntent?.toAction(
                     null,
                 )
             } else {
-                activityStarter.postStartActivityDismissingKeyguard(pendingIntent, null)
+                activityStarter.postStartActivityDismissingKeyguard(pendingIntent)
             }
         }
     }
@@ -729,7 +730,7 @@ private fun MediaController.resolvePlaybackInfo(context: Context): PlaybackInfo 
 
 private fun PlaybackState.computeActualPosition(durationMs: Long): Long {
     var currentPosition = position.coerceAtLeast(0L)
-    if (NotificationMediaManager.isPlayingState(state) && lastPositionUpdateTime > 0L) {
+    if (MediaDataUtils.isPlayingState(state) && lastPositionUpdateTime > 0L) {
         currentPosition =
             ((playbackSpeed * (SystemClock.elapsedRealtime() - lastPositionUpdateTime)).toLong() +
                     position)
@@ -743,7 +744,7 @@ private fun PlaybackState.toPlayPauseAction(
     controller: MediaController,
 ): MediaAction? {
     return when {
-        NotificationMediaManager.isPlayingState(state) && supportsPlaybackAction(PlaybackState.ACTION_PAUSE) ->
+        MediaDataUtils.isPlayingState(state) && supportsPlaybackAction(PlaybackState.ACTION_PAUSE) ->
             MediaAction(
                 icon = context.getDrawable(R.drawable.ic_media_pause_button),
                 action = Runnable { controller.togglePlayPause() },
@@ -763,7 +764,7 @@ private fun PlaybackState.toPlayPauseAction(
 
 // The action outlives the playback state it was built for, so decide at click time.
 private fun MediaController.togglePlayPause() {
-    if (playbackState?.let { NotificationMediaManager.isPlayingState(it.state) } == true) {
+    if (playbackState?.let { MediaDataUtils.isPlayingState(it.state) } == true) {
         transportControls.pause()
     } else {
         transportControls.play()

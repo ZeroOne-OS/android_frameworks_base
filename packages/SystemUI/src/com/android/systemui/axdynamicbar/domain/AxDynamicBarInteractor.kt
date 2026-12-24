@@ -112,7 +112,7 @@ constructor(
     
     val isPanelExpanded: StateFlow<Boolean> = _isPanelExpanded.asStateFlow()
     
-    val qsExpansion: StateFlow<Float> = shadeInteractor.qsExpansion
+    val qsExpansion: StateFlow<Float> = shadeInteractor.qsExpansionFlow
     
     val legacyShadeExpansion: StateFlow<Float> = shadeRepository.legacyShadeExpansion
     private val _isOnKeyguard = MutableStateFlow(false)

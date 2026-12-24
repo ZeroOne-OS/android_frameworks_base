@@ -161,6 +161,7 @@ import com.android.systemui.scene.ui.composable.Scene
 import com.android.systemui.scene.ui.composable.ShadeDimens
 import com.android.systemui.shade.LandscapeSplitShadeCutout
 import com.android.systemui.shade.shared.model.ShadeMode
+import com.android.systemui.shade.ui.composable.ShadeScene.Companion.SplitShadeInternalScenes
 import com.android.systemui.shade.ui.composable.ShadeScene.Companion.SplitShadeInternalScenes.Edit
 import com.android.systemui.shade.ui.composable.ShadeScene.Companion.SplitShadeInternalScenes.QS
 import com.android.systemui.shade.ui.viewmodel.ShadeHeaderViewModel
@@ -238,7 +239,7 @@ constructor(
             }
         val animatedBlurRadiusPxState: Float by
             animateFloatAsState(targetValue = targetBlur, label = "Shade-blurRadius")
-        val blurRadiusDp = with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }
+        val blurRadiusDp = with(LocalDensity.current) { animatedBlurRadiusPxState.toDp() }
         ShadeScene(
             notificationStackScrollView.get(),
             viewModel = viewModel,
@@ -985,7 +986,7 @@ private fun ContentScope.SplitShade(
                             rememberMutableSceneTransitionLayoutState(
                                 initialScene =
                                     remember { if (qsContainerViewModel.isEditing) Edit else QS },
-                                transitions = transitions,
+                                transitions = SplitShadeInternalScenes.transitions,
                             )
 
                         val coroutineScope = rememberCoroutineScope()

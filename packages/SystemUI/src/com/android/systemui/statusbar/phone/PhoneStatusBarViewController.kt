@@ -127,7 +127,7 @@ private constructor(
         }
 
     private val shadeInvocationSplitRatio: Float
-        get() = shadeModeInteractor.dualShadeGestureSplitRatio.value
+        get() = shadeModeInteractor.dualShadeGestureSplitRatio
 
     // Creates a [View.OnTouchListener] that only handles mouse click events.
     private fun createMouseClickListener(onClick: () -> Unit): View.OnTouchListener =

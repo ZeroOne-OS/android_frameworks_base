@@ -48,7 +48,7 @@ constructor(
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
         combine(
-            shadeModeInteractor.shadeMode,
+            shadeModeInteractor.shadeModeFlow,
             deviceEntryInteractor.isUnlocked,
             systemSettingsRepository.boolSetting(
                 name = "secure_lockscreen_qs_disabled",

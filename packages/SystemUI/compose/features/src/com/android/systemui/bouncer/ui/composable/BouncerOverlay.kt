@@ -141,7 +141,9 @@ private fun ContentScope.BouncerOverlay(
     val isBlurSupported = viewModel.isBlurCurrentlySupported
     val context = LocalContext.current
     val config = LocalConfiguration.current
-    val containerLayout = calculateBouncerContainerLayout()
+    // Tablet gesture positions are relative to the screen, not a centered container.
+    val containerLayout =
+        if (usesTabletPinLayout(viewModel)) null else calculateBouncerContainerLayout()
     val isContainerized = containerLayout != null
 
     // Color used for the full-screen scrim behind the containerized bouncer.
@@ -161,9 +163,6 @@ private fun ContentScope.BouncerOverlay(
         }
 
     DisposableEffect(Unit) { onDispose { viewModel.onUiDestroyed() } }
-    // Tablet gesture positions are relative to the screen, not a centered container.
-    val containerLayout = if (usesTabletPinLayout(viewModel)) null else calculateContainerLayout()
-    val isContainerized = containerLayout != null
     val insets = WindowInsets.navigationBars.union(WindowInsets.ime)
     Box(
         modifier

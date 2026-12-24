@@ -17,6 +17,7 @@
 package com.android.systemui.scene.ui.viewmodel
 
 import android.annotation.StringRes
+import android.content.res.Resources
 import android.view.MotionEvent
 import android.view.WindowInsetsController
 import androidx.compose.runtime.getValue
@@ -76,6 +77,7 @@ import kotlinx.coroutines.launch
 class SceneContainerViewModel
 @AssistedInject
 constructor(
+    @param:ShadeDisplayAware private val resources: Resources,
     @param:ShadeDisplayAware private val systemBarUtilsState: SystemBarUtilsState,
     private val sceneInteractor: LegacySceneInteractor,
     desktopInteractor: DesktopInteractor,
@@ -624,12 +626,11 @@ constructor(
                     }
             }
 
-        return interactionTypeOrNull?.let { interactionType ->
-            // Record the actual gesture classification after unlocking too, keeping falsing history consistent.
-            val isFalseTouch = falsingInteractor.isFalseTouch(interactionType)
-            val fromLockscreen = transition.currentSceneWhenTransitionStarted == Scenes.Lockscreen
-            !fromLockscreen || !isFalseTouch
-        } ?: true
+        // Record the actual gesture classification after unlocking too, keeping falsing history
+        // consistent.
+        val isFalseTouch = falsingInteractor.isFalseTouch(interactionType)
+        val fromLockscreen = transition.currentSceneWhenTransitionStarted == Scenes.Lockscreen
+        return !fromLockscreen || !isFalseTouch
     }
 
     /** Defines interface for classes that can handle externally-reported [MotionEvent]s. */

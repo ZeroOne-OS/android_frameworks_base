@@ -286,6 +286,13 @@ private fun AospChipPillIcon(
                     modifier = Modifier.size(SizeBadge),
                 )
             }
+            is OngoingActivityChipModel.ChipIcon.AppIcon -> {
+                Image(
+                    bitmap = renderIcon.drawable.toScaledBitmap(SizeBadge),
+                    contentDescription = null,
+                    modifier = Modifier.size(SizeBadge),
+                )
+            }
             is OngoingActivityChipModel.ChipIcon.StatusBarNotificationIcon -> {
                 val drawable = remember(event.active.managingPackageName) {
                     event.active.managingPackageName?.let { pkg ->

@@ -315,6 +315,7 @@ private fun MediaActionButton(
 
     val contentDescription =
         action.contentDescription?.toString()?.let { ContentDescription.Loaded(it) }
+    val icon = action.icon ?: return
     Box(
         modifier =
             Modifier.size(buttonSize)
@@ -324,7 +325,7 @@ private fun MediaActionButton(
         contentAlignment = Alignment.Center,
     ) {
         UiIconView(
-            icon = UiIcon.Loaded(action.icon, contentDescription),
+            icon = UiIcon.Loaded(icon, contentDescription),
             modifier = Modifier.size(iconSize).padding(start = if (emphasized) 1.dp else 0.dp),
             tint = iconTint,
         )
