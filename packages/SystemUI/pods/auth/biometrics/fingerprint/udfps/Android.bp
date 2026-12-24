@@ -39,7 +39,6 @@ java_library {
         "BiometricsSharedLib",
         "PlatformAnimationLib",
         "SystemUI-core", // b/505504480: Remove reliance on core.
-        "SystemUI-res",
         "SystemUI-statsd",
         "SystemUICustomizationLib",
         "SystemUILogLib",

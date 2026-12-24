@@ -919,8 +919,7 @@ public class PhoneUdfpsController implements UdfpsController {
             mWakefulnessLifecycle.addObserver(mWakefulnessLifecycleObserver);
         }
 
-        mUseMtkGhbmDimming = mContext.getResources().getBoolean(
-            com.android.systemui.res.R.bool.config_udfpsMtkGhbmDimming);
+        mUseMtkGhbmDimming = MtkUdfpsScrimController.isEnabled(mContext);
 
         if (com.android.internal.util.zeroone.zeroUtils.isPackageInstalled(mContext,
                 "org.derpfest.overlay.customization.udfps.animations")) {

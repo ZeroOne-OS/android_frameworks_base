@@ -36,6 +36,12 @@ public class MtkUdfpsScrimController {
 
     private final Context mContext;
 
+    /** Whether this device needs the scrim to dim around the lit up sensor. */
+    public static boolean isEnabled(Context context) {
+        return context.getResources().getBoolean(
+                com.android.systemui.res.R.bool.config_udfpsMtkGhbmDimming);
+    }
+
     public MtkUdfpsScrimController(Context context) {
         mContext = context;
     }
