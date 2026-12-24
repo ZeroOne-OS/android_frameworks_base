@@ -36568,6 +36568,7 @@ package android.os {
     method @Nullable public static android.os.DynamicEffect create(@Nullable String);
     method @Nullable public android.os.VibrationEffect cropToLengthOrNull(int);
     method public long getDuration();
+    method @FlaggedApi("android.os.vibrator.composition_api") @NonNull public java.util.List<android.os.VibrationEffect.Event> getEvents();
     method @NonNull public String getPatternInfo();
     method @NonNull public String toDebugString();
     method public void validate();
