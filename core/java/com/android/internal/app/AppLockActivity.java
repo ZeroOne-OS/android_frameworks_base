@@ -27,6 +27,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.app.AppLockExtras;
 import android.app.KeyguardManager;
 import android.app.admin.DevicePolicyManager;
 import android.app.role.RoleManager;
@@ -49,6 +50,7 @@ import android.os.CancellationSignal;
 import android.os.Process;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.security.applock.AppLockManager;
 import android.transition.Slide;
 import android.transition.TransitionManager;
 import android.util.Log;
@@ -141,6 +143,7 @@ public class AppLockActivity extends Activity {
     private static final int REQUEST_CODE_SET_SCREEN_LOCK = 1;
     private static final int REQUEST_CODE_USER_EDUCATION_DIALOG = 2;
     private static final int REQUEST_CODE_APP_PERMISSION_REVIEW_DIALOG = 3;
+    private static final int REQUEST_CODE_SEPARATE_CREDENTIAL = 4;
 
     private static final Injector DEFAULT_INJECTOR = new Injector();
     @Nullable
@@ -383,6 +386,15 @@ public class AppLockActivity extends Activity {
         if (DEBUG) {
             Slog.d(TAG, "showBiometricPrompt called for " + packageName);
         }
+        // A separate App Lock credential must not be answered by the device's.
+        final AppLockManager appLockManager = getSystemService(AppLockManager.class);
+        if (appLockManager != null
+                && appLockManager.hasSeparateCredential(UserHandle.myUserId())) {
+            startActivityForResult(new Intent(AppLockExtras.ACTION_VERIFY_CREDENTIAL)
+                    .setClassName(SYSTEM_PACKAGE_NAME, AppLockCredentialActivity.class.getName()),
+                    REQUEST_CODE_SEPARATE_CREDENTIAL);
+            return;
+        }
         final BiometricPrompt.AuthenticationCallback authenticationCallback =
                 new BiometricPrompt.AuthenticationCallback() {
                     @Override
@@ -392,15 +404,7 @@ public class AppLockActivity extends Activity {
                         if (DEBUG) {
                             Slog.d(TAG, "Authentication succeeded");
                         }
-                        final boolean success = getPackageManager()
-                                .setPackageAppLockEnabled(packageName, newAppLockEnabled);
-                        if (!showSettingsPromoIfNeeded(success, newAppLockEnabled, packageLabel)) {
-                            showResultToast(success, packageName, packageLabel, newAppLockEnabled);
-                            if (DEBUG) {
-                                Slog.d(TAG, "Finishing, promo was not shown");
-                            }
-                            finish();
-                        }
+                        applyAppLockState(packageName, packageLabel, newAppLockEnabled);
                     }
 
                     @Override
@@ -433,6 +437,21 @@ public class AppLockActivity extends Activity {
         final BiometricPrompt biometricPrompt = biometricPromptBuilder.build();
         biometricPrompt.authenticate(new CancellationSignal(), getMainExecutor(),
                 authenticationCallback);
+    }
+
+    /** Changes the state after the user authenticated. */
+    @SuppressLint("AndroidFrameworkRequiresPermission")
+    private void applyAppLockState(String packageName, CharSequence packageLabel,
+            boolean newAppLockEnabled) {
+        final boolean success = getPackageManager()
+                .setPackageAppLockEnabled(packageName, newAppLockEnabled);
+        if (!showSettingsPromoIfNeeded(success, newAppLockEnabled, packageLabel)) {
+            showResultToast(success, packageName, packageLabel, newAppLockEnabled);
+            if (DEBUG) {
+                Slog.d(TAG, "Finishing, promo was not shown");
+            }
+            finish();
+        }
     }
 
     /** Displays a user education dialog to the user which informs about the App Lock feature. */
@@ -635,6 +654,9 @@ public class AppLockActivity extends Activity {
             }
             case REQUEST_CODE_APP_PERMISSION_REVIEW_DIALOG -> {
                 showBiometricPrompt(packageName, packageLabel, newAppLockEnabled);
+            }
+            case REQUEST_CODE_SEPARATE_CREDENTIAL -> {
+                applyAppLockState(packageName, packageLabel, newAppLockEnabled);
             }
             default -> {
                 Slog.w(TAG, "Received unknown request code: " + requestCode);
