@@ -343,7 +343,7 @@ void android_os_Process_setCgroupProcsProcessGroup(JNIEnv* env, jobject clazz, i
     }
 
     //set process group for current process
-    android_os_Process_setProcessGroup(env, clazz, pid, grp);
+    android_os_Process_nativeSetProcessGroup(env, clazz, pid, grp);
 
     //find processes in the same cgroup.procs of current uid and pid
     snprintf(pathV1, sizeof(pathV1), "/acct/uid_%d/pid_%d/cgroup.procs", uid, pid);
@@ -400,7 +400,7 @@ void android_os_Process_setCgroupProcsProcessGroup(JNIEnv* env, jobject clazz, i
                     }
                 }
                 //set cgroup of temp_pid follow pid
-                android_os_Process_setProcessGroup(env, clazz, temp_pid, grp);
+                android_os_Process_nativeSetProcessGroup(env, clazz, temp_pid, grp);
             }
         }
         close(fd);
