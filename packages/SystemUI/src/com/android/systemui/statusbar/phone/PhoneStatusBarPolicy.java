@@ -88,6 +88,7 @@ import com.android.systemui.statusbar.policy.UserInfoController;
 import com.android.systemui.statusbar.policy.ZenModeController;
 import com.android.systemui.statusbar.policy.domain.interactor.ZenModeInteractor;
 import com.android.systemui.statusbar.policy.domain.model.ZenModeInfo;
+import com.android.systemui.statusbar.systemstatusicons.policy.data.repository.PolicyIconsRepository;
 import com.android.systemui.tuner.TunerService;
 import com.android.systemui.util.RingerModeTracker;
 import com.android.systemui.util.kotlin.JavaAdapter;
@@ -178,6 +179,7 @@ public class PhoneStatusBarPolicy
     private final PackageManager mPackageManager;
     private final ConnectivityManager mConnectivityManager;
     private final TunerService mTunerService;
+    private final PolicyIconsRepository mPolicyIconsRepository;
 
     private boolean mZenVisible;
     private boolean mVibrateVisible;
@@ -221,7 +223,8 @@ public class PhoneStatusBarPolicy
             ConnectedDisplayInteractor connectedDisplayInteractor,
             ZenModeInteractor zenModeInteractor,
             JavaAdapter javaAdapter,
-            TunerService tunerService
+            TunerService tunerService,
+            PolicyIconsRepository policyIconsRepository
     ) {
         mContext = context;
         mIconController = iconController;
@@ -255,6 +258,7 @@ public class PhoneStatusBarPolicy
         mPackageManager = packageManager;
         mJavaAdapter = javaAdapter;
         mTunerService = tunerService;
+        mPolicyIconsRepository = policyIconsRepository;
         mConnectivityManager = context.getSystemService(ConnectivityManager.class);
 
         mSlotConnectedDisplay = resources.getString(
@@ -492,7 +496,9 @@ public class PhoneStatusBarPolicy
     }
 
     private final void updateNfc() {
-        mIconController.setIconVisibility(mSlotNfc, getAdapter() != null && getAdapter().isEnabled());
+        final boolean enabled = getAdapter() != null && getAdapter().isEnabled();
+        mIconController.setIconVisibility(mSlotNfc, enabled);
+        mPolicyIconsRepository.isNfcEnabled().setValue(enabled);
     }
 
     private void updateVolumeZen() {
@@ -557,6 +563,7 @@ public class PhoneStatusBarPolicy
             }
         }
 
+        mPolicyIconsRepository.getBluetoothBatteryLevel().setValue(batteryLevel);
         mIconController.setBluetoothIcon(mSlotBluetooth,
                 new BluetoothIconState(bluetoothVisible, batteryLevel, contentDescription));
     }
@@ -722,6 +729,8 @@ public class PhoneStatusBarPolicy
                                             mIconController.setIconVisibility(mSlotFirewall,
                                                     showIcon);
                                             mFirewallVisible = showIcon;
+                                            mPolicyIconsRepository.isFirewallActive()
+                                                    .setValue(showIcon);
                                         }
                                     });
                                 }

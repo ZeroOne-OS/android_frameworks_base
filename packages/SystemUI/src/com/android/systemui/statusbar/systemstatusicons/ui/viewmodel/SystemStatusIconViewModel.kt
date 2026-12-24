@@ -46,6 +46,15 @@ sealed interface SystemStatusIconViewModel {
         val icon: Icon?
     }
 
+    /** Model for the Bluetooth icon, with the battery of the connected device next to it. */
+    interface Bluetooth : SystemStatusIconViewModel {
+        val icon: Icon?
+        /** The battery, or null when it is unknown or turned off. */
+        val batteryIcon: Icon?
+        /** True if the battery should be in the error color. */
+        val isBatteryLow: Boolean
+    }
+
     /** Model for the wifi icon, which could also contain activity in/out indicators. */
     interface Wifi : SystemStatusIconViewModel {
         /**

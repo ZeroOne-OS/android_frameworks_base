@@ -1034,7 +1034,13 @@ private fun StatusBarClock(
     WithAdaptiveTint(
         isDarkProvider = { bounds -> statusBarViewModel.areaDark.isDarkTheme(bounds) }
     ) { tint ->
-        Clock(clockViewModel = clockViewModel, textColor = tint, modifier = modifier)
+        StatusBarClockChip(modifier) { chipTextColor ->
+            Clock(
+                clockViewModel = clockViewModel,
+                textColor = chipTextColor ?: tint,
+                showDate = true,
+            )
+        }
     }
 }
 

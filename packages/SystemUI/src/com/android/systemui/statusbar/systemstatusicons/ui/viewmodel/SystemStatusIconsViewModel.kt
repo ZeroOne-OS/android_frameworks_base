@@ -37,6 +37,11 @@ import com.android.systemui.statusbar.systemstatusicons.ethernet.ui.viewmodel.Et
 import com.android.systemui.statusbar.systemstatusicons.heaset.ui.viewmodel.HeadsetIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.hotspot.ui.viewmodel.HotspotIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.mobile.ui.viewmodel.MobileSystemStatusIconsViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.FirewallIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.NfcIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoLteIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoNrIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoWifiIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.profile.ui.viewmodel.ManagedProfileIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.ringer.ui.viewmodel.MuteIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.ringer.ui.viewmodel.VibrateIconViewModel
@@ -96,6 +101,11 @@ constructor(
     vpnIconViewModel: VpnIconViewModel,
     wifiIconViewModel: WifiIconViewModel,
     zenModeIconViewModel: ZenModeIconViewModel,
+    firewallIconViewModel: FirewallIconViewModel,
+    nfcIconViewModel: NfcIconViewModel,
+    voLteIconViewModel: VoLteIconViewModel,
+    voNrIconViewModel: VoNrIconViewModel,
+    voWifiIconViewModel: VoWifiIconViewModel,
 ) : HydratedActivatable(), SystemStatusIconsViewModel {
 
     init {
@@ -157,6 +167,11 @@ constructor(
             vpnIconViewModel,
             wifiIconViewModel,
             zenModeIconViewModel,
+            firewallIconViewModel,
+            nfcIconViewModel,
+            voLteIconViewModel,
+            voNrIconViewModel,
+            voWifiIconViewModel,
         )
 
     private val viewModelMap: Map<String, SystemStatusIconViewModel> =

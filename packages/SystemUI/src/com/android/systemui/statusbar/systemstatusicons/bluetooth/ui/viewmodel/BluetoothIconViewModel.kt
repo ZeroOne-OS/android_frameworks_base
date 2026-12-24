@@ -26,6 +26,7 @@ import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.policy.bluetooth.domain.interactor.BluetoothConnectionStatusInteractor
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
+import com.android.systemui.statusbar.systemstatusicons.policy.data.repository.PolicyIconsRepository
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatusIconViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -38,8 +39,12 @@ import kotlinx.coroutines.flow.combine
 @SysUISingleton
 class BluetoothIconViewModel
 @Inject
-constructor(@Application context: Context, interactor: BluetoothConnectionStatusInteractor) :
-    SystemStatusIconViewModel.Default, HydratedActivatable() {
+constructor(
+    @Application context: Context,
+    interactor: BluetoothConnectionStatusInteractor,
+    policyIconsRepository: PolicyIconsRepository,
+) :
+    SystemStatusIconViewModel.Bluetooth, HydratedActivatable() {
     init {
         SystemStatusIconsInCompose.expectInNewMode()
     }
@@ -62,6 +67,17 @@ constructor(@Application context: Context, interactor: BluetoothConnectionStatus
     override val icon: Icon?
         get() = visible.toUiState()
 
+    private val batteryLevel: Int by policyIconsRepository.bluetoothBatteryLevel.hydratedStateOf()
+
+    override val batteryIcon: Icon?
+        get() =
+            BATTERY_ICONS.getOrNull((batteryLevel + 9).floorDiv(10))
+                ?.takeIf { batteryLevel >= 0 }
+                ?.let { Icon.Resource(it, contentDescription = null) }
+
+    override val isBatteryLow: Boolean
+        get() = batteryLevel <= 20
+
     private fun Boolean.toUiState(): Icon? =
         if (this) {
             Icon.Resource(
@@ -72,4 +88,22 @@ constructor(@Application context: Context, interactor: BluetoothConnectionStatus
         } else {
             null
         }
+
+    private companion object {
+        /** Empty, then one more for every 10 %, like ic_bluetooth_battery. */
+        val BATTERY_ICONS =
+            listOf(
+                R.drawable.ic_bluetooth_battery_0,
+                R.drawable.ic_bluetooth_battery_1,
+                R.drawable.ic_bluetooth_battery_2,
+                R.drawable.ic_bluetooth_battery_3,
+                R.drawable.ic_bluetooth_battery_4,
+                R.drawable.ic_bluetooth_battery_5,
+                R.drawable.ic_bluetooth_battery_6,
+                R.drawable.ic_bluetooth_battery_7,
+                R.drawable.ic_bluetooth_battery_8,
+                R.drawable.ic_bluetooth_battery_9,
+                R.drawable.ic_bluetooth_battery_10,
+            )
+    }
 }

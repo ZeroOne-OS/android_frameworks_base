@@ -34,6 +34,7 @@ import com.android.systemui.util.settings.repository.LineageSystemSettingsReposi
 import com.android.systemui.util.time.ChineseLunarCalendarUtil
 import com.android.systemui.util.time.DateFormatUtil
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -81,6 +82,26 @@ constructor(
     /** Whether the status bar clock should use bold text. */
     val useBoldStatusBarClock: Flow<Boolean> =
         systemSettingsRepository.boolSetting(Settings.System.STATUS_BAR_CLOCK_BOLD, false)
+
+    /** How the status bar clock shows the date; null for not at all. */
+    private val statusBarDateSettings: Flow<StatusBarDateSettings?> =
+        combine(
+            systemSettingsRepository.intSetting(Settings.System.STATUS_BAR_CLOCK_DATE_DISPLAY, 0),
+            systemSettingsRepository.intSetting(Settings.System.STATUS_BAR_CLOCK_DATE_STYLE, 0),
+            systemSettingsRepository.intSetting(Settings.System.STATUS_BAR_CLOCK_DATE_POSITION, 0),
+            systemSettingsRepository.stringSetting(Settings.System.STATUS_BAR_CLOCK_DATE_FORMAT),
+        ) { display, style, position, format ->
+            if (display == DATE_DISPLAY_GONE) {
+                null
+            } else {
+                StatusBarDateSettings(
+                    isSmall = display == DATE_DISPLAY_SMALL,
+                    style = style,
+                    isAfterTime = position == DATE_POSITION_RIGHT,
+                    format = format?.takeIf { it.isNotEmpty() } ?: DEFAULT_DATE_FORMAT,
+                )
+            }
+        }
 
     /** Whether the Chinese lunar date is appended to the date in the shade headers. */
     private val showLunarCalendar: Flow<Boolean> =
@@ -145,6 +166,40 @@ constructor(
                 started = SharingStarted.Eagerly,
                 initialValue = createFormattedDateTexts(formatters.value, currentTime.value, false),
             )
+
+    /** The date next to the time in the status bar; null when there is none. */
+    val formattedStatusBarDate: StateFlow<FormattedStatusBarDate?> =
+        combine(statusBarDateSettings, currentTime, currentTimeZone) {
+                settings,
+                currentTime,
+                timeZone ->
+                settings?.let { formatStatusBarDate(it, currentTime, timeZone) }
+            }
+            .flowOn(backgroundDispatcher)
+            .stateIn(
+                scope = backgroundScope,
+                started = SharingStarted.Eagerly,
+                initialValue = null,
+            )
+
+    private fun formatStatusBarDate(
+        settings: StatusBarDateSettings,
+        currentTime: Date,
+        timeZone: TimeZone,
+    ): FormattedStatusBarDate {
+        val calendar = Calendar.getInstance(timeZone).apply { time = currentTime }
+        val text = android.text.format.DateFormat.format(settings.format, calendar).toString()
+        return FormattedStatusBarDate(
+            text =
+                when (settings.style) {
+                    DATE_STYLE_LOWERCASE -> text.lowercase()
+                    DATE_STYLE_UPPERCASE -> text.uppercase()
+                    else -> text
+                },
+            isSmall = settings.isSmall,
+            isAfterTime = settings.isAfterTime,
+        )
+    }
 
     // Formats [currentTime] with the formatters from [formatters] that output the current time.
     // This function is not thread-safe because the formatters are not thread-safe.
@@ -248,6 +303,13 @@ constructor(
         const val AM_PM_STYLE_NORMAL = 0
         const val AM_PM_STYLE_SMALL = 1
         const val AM_PM_STYLE_GONE = 2
+
+        private const val DATE_DISPLAY_GONE = 0
+        private const val DATE_DISPLAY_SMALL = 1
+        private const val DATE_STYLE_LOWERCASE = 1
+        private const val DATE_STYLE_UPPERCASE = 2
+        private const val DATE_POSITION_RIGHT = 1
+        private const val DEFAULT_DATE_FORMAT = "EEE"
     }
 }
 
@@ -278,3 +340,17 @@ data class FormattedClockTexts(val clockTextAmPmShown: String, val clockTextAmPm
 
 /** Holds texts to be used for the date part on the UI. */
 data class FormattedDateTexts(val longerDate: String, val shorterDate: String)
+
+private data class StatusBarDateSettings(
+    val isSmall: Boolean,
+    val style: Int,
+    val isAfterTime: Boolean,
+    val format: String,
+)
+
+/** The date next to the time in the status bar. */
+data class FormattedStatusBarDate(
+    val text: String,
+    val isSmall: Boolean,
+    val isAfterTime: Boolean,
+)

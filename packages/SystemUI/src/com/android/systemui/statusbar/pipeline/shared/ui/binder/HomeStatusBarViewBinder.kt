@@ -34,12 +34,10 @@ import android.os.UserHandle
 import android.provider.Settings
 import android.view.View
 import android.view.ViewOutlineProvider
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.animation.Interpolators
-import com.android.settingslib.Utils
 import com.android.systemui.clock.ClockModernization
 import com.android.systemui.display.dagger.PerDisplaySingleton
 import com.android.systemui.lifecycle.repeatWhenAttached
@@ -319,7 +317,7 @@ constructor(
                                 lastChipStyle != state.chipStyle ||
                                     lastClockPosition != state.position ||
                                     lastChipAppearanceGeneration != generation ||
-                                    (state.chipStyle == CHIP_STYLE_WALLPAPER_THUMBNAIL &&
+                                    (state.chipStyle == ClockChipAppearance.STYLE_WALLPAPER_THUMBNAIL &&
                                         lastWallpaperEpoch != wpEpoch)
                             if (chipNeedsUpdate) {
                                 applyClockChip(
@@ -574,28 +572,9 @@ constructor(
             // Reset text color - Clock will handle it via DarkIconDispatcher
         }
 
-        // Chip styles that are outline-only (transparent fill). Use normal icon color
-        // so DarkIconDispatcher can adapt to light/dark status bar; filled chips use
-        // luminance-aware contrast against colorAccent, same as the battery icon glyph.
-        val outlineChipStyles = setOf(2, 8)
-
         fun apply(clock: Clock, style: Int) {
-            val clockBackgrounds = listOf(
-                R.drawable.sb_date_bg1,
-                R.drawable.sb_date_bg2,
-                R.drawable.sb_date_bg3,
-                R.drawable.sb_date_bg4,
-                R.drawable.sb_date_bg5,
-                R.drawable.sb_date_bg6,
-                R.drawable.sb_date_bg7,
-                R.drawable.sb_date_bg8,
-                R.drawable.sb_date_bg9,
-                R.drawable.sb_date_bg10,
-                R.drawable.sb_date_bg11,
-                R.drawable.sb_date_bg12
-            )
-
-            if (style < 1 || style > clockBackgrounds.size) {
+            val background = ClockChipAppearance.background(style)
+            if (background == null) {
                 clock.setChipTextColorOverride(null)
                 clock.setStaticColor(false)
                 clock.setShouldApplyPadding(true)
@@ -609,7 +588,7 @@ constructor(
             val chipLeftRightPadding = context.resources.getDimensionPixelSize(
                 R.dimen.status_bar_clock_chip_lr_padding)
 
-            clock.setBackgroundResource(clockBackgrounds[style - 1])
+            clock.setBackgroundResource(background)
             clock.setPaddingRelative(
                 chipLeftRightPadding,
                 chipTopBottomPadding,
@@ -617,9 +596,9 @@ constructor(
                 chipTopBottomPadding
             )
             clock.setTextAlignment(View.TEXT_ALIGNMENT_CENTER)
-            if (style !in outlineChipStyles) {
+            if (!ClockChipAppearance.isOutline(style)) {
                 clock.setStaticColor(true)
-                val chipBgColor = chipContrastBackground(context, style)
+                val chipBgColor = ClockChipAppearance.contrastBackground(context, style)
                 val chipTextColor = BatteryColors.textColorOnBackground(context, chipBgColor)
                 clock.setTextColor(chipTextColor)
                 clock.setChipTextColorOverride(chipTextColor)
@@ -640,7 +619,7 @@ constructor(
 
         if (chipStyle == 0) return
 
-        if (chipStyle == CHIP_STYLE_WALLPAPER_THUMBNAIL) {
+        if (chipStyle == ClockChipAppearance.STYLE_WALLPAPER_THUMBNAIL) {
             val clock = activeClock ?: return
             clock.setShouldApplyPadding(false)
             val chipTopBottomPadding =
@@ -682,26 +661,6 @@ constructor(
         }
 
         activeClock?.let { apply(it, chipStyle) }
-    }
-
-    /**
-     * Background color used for chip text contrast. Must match the battery icon, which tints glyphs
-     * against [Utils.getColorAccentDefaultColor] (light accent in dark theme → dark text).
-     *
-     * Style 5 sits on neumorph paper rather than accent; style 9 has a full-size scrim.
-     */
-    private fun chipContrastBackground(context: Context, style: Int): Int {
-        val accent = Utils.getColorAccentDefaultColor(context)
-        return when (style) {
-            5 ->
-                ColorUtils.blendARGB(
-                    context.getColor(R.color.neumorph_outline_start),
-                    context.getColor(R.color.neumorph_outline_end),
-                    0.5f,
-                )
-            9 -> ColorUtils.compositeColors(context.getColor(R.color.clock_chip_overlay), accent)
-            else -> accent
-        }
     }
 
     /**
@@ -862,7 +821,6 @@ constructor(
 
     companion object {
         /** Matches [Settings.System.STATUSBAR_CLOCK_CHIP] — home wallpaper thumbnail (live WP → black). */
-        private const val CHIP_STYLE_WALLPAPER_THUMBNAIL = 13
 
         /** Animation durations for status bar. Used to be defined in the fragment */
         const val FADE_IN_DURATION = 320

@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import com.android.systemui.clock.domain.interactor.ClockInteractor
 import com.android.systemui.clock.domain.interactor.FormattedClockTexts
 import com.android.systemui.clock.domain.interactor.FormattedDateTexts
+import com.android.systemui.clock.domain.interactor.FormattedStatusBarDate
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.lifecycle.HydratedActivatable
 import dagger.assisted.Assisted
@@ -56,6 +57,13 @@ constructor(
     /** Whether the status bar clock should use bold text. */
     val useBoldClock: Boolean by
         clockInteractor.useBoldStatusBarClock.hydratedStateOf(initialValue = false)
+
+    /** The date next to the time in the status bar; null when there is none. */
+    val statusBarDate: FormattedStatusBarDate? by
+        clockInteractor.formattedStatusBarDate.hydratedStateOf()
+
+    /** With seconds every digit has to be as wide as the others, or the clock moves each second. */
+    val showSeconds: Boolean by clockInteractor.showSeconds.hydratedStateOf()
 
     /** The current value of the texts to be used for the date on the UI. */
     val dateTexts: DateTexts by

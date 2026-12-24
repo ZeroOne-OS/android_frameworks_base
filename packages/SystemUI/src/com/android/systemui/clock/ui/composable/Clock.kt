@@ -30,10 +30,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
+import com.android.systemui.clock.domain.interactor.FormattedStatusBarDate
 import com.android.systemui.clock.ui.viewmodel.ClockTexts
 import com.android.systemui.clock.ui.viewmodel.ClockViewModel
 
 private const val SMALL_AM_PM_SCALE = 0.7f
+private const val SMALL_DATE_SCALE = 0.7f
 
 /** Composable for the clock UI that is shown on the top left of the status bar and the shade. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -43,16 +45,17 @@ fun Clock(
     textColor: Color,
     modifier: Modifier = Modifier,
     textStyle: TextStyle = MaterialTheme.typography.bodyMediumEmphasized,
+    showDate: Boolean = false,
 ) {
+    val date = if (showDate) clockViewModel.statusBarDate else null
     Text(
-        text = clockViewModel.clockTexts.toAnnotatedString(),
+        text = clockViewModel.clockTexts.toAnnotatedString().withDate(date),
         color = textColor,
         style =
-            if (clockViewModel.useBoldClock) {
-                textStyle.copy(fontWeight = FontWeight.Bold)
-            } else {
-                textStyle
-            },
+            textStyle.merge(
+                fontWeight = if (clockViewModel.useBoldClock) FontWeight.Bold else null,
+                fontFeatureSettings = if (clockViewModel.showSeconds) "tnum" else null,
+            ),
         // A tight width (shared-element interpolation, a wide last glyph) must not wrap or clip
         // the final digit. Visible lets the glyph paint into the padding beside the text.
         softWrap = false,
@@ -60,6 +63,26 @@ fun Clock(
         overflow = TextOverflow.Visible,
         modifier = modifier,
     )
+}
+
+private fun AnnotatedString.withDate(date: FormattedStatusBarDate?): AnnotatedString {
+    if (date == null) {
+        return this
+    }
+    val time = this
+    return buildAnnotatedString {
+        if (date.isAfterTime) {
+            append(time)
+            append(' ')
+        }
+        withStyle(if (date.isSmall) SpanStyle(fontSize = SMALL_DATE_SCALE.em) else SpanStyle()) {
+            append(date.text)
+        }
+        if (!date.isAfterTime) {
+            append(' ')
+            append(time)
+        }
+    }
 }
 
 private fun ClockTexts.toAnnotatedString(): AnnotatedString {

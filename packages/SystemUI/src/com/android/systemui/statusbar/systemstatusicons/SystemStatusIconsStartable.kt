@@ -29,6 +29,11 @@ import com.android.systemui.statusbar.systemstatusicons.ethernet.ui.viewmodel.Et
 import com.android.systemui.statusbar.systemstatusicons.heaset.ui.viewmodel.HeadsetIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.hotspot.ui.viewmodel.HotspotIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.mobile.ui.viewmodel.MobileSystemStatusIconsViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.FirewallIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.NfcIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoLteIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoNrIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoWifiIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.profile.ui.viewmodel.ManagedProfileIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.ringer.ui.viewmodel.MuteIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.ringer.ui.viewmodel.VibrateIconViewModel
@@ -63,6 +68,11 @@ constructor(
     private val vpnIconViewModel: Provider<VpnIconViewModel>,
     private val wifiIconViewModel: Provider<WifiIconViewModel>,
     private val zenModeIconViewModel: Provider<ZenModeIconViewModel>,
+    private val firewallIconViewModel: Provider<FirewallIconViewModel>,
+    private val nfcIconViewModel: Provider<NfcIconViewModel>,
+    private val voLteIconViewModel: Provider<VoLteIconViewModel>,
+    private val voNrIconViewModel: Provider<VoNrIconViewModel>,
+    private val voWifiIconViewModel: Provider<VoWifiIconViewModel>,
     @Application private val scope: CoroutineScope,
 ) : CoreStartable {
 
@@ -87,5 +97,10 @@ constructor(
         scope.launch { vpnIconViewModel.get().activate() }
         scope.launch { wifiIconViewModel.get().activate() }
         scope.launch { zenModeIconViewModel.get().activate() }
+        scope.launch { firewallIconViewModel.get().activate() }
+        scope.launch { nfcIconViewModel.get().activate() }
+        scope.launch { voLteIconViewModel.get().activate() }
+        scope.launch { voNrIconViewModel.get().activate() }
+        scope.launch { voWifiIconViewModel.get().activate() }
     }
 }
