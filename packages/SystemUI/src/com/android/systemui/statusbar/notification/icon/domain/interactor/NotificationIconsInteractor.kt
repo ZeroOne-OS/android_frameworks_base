@@ -263,20 +263,38 @@ constructor(
     settingsRepository: NotificationListenerSettingsRepository,
     systemSettingsRepository: SystemSettingsRepository,
 ) {
-    /** Total count of all notifications (for combined counter). */
+    /** Which notifications the status bar tells about; null for none of them. */
+    private val showLowPriorityOrNone: Flow<Boolean?> =
+        if (StatusBarSettings.isEnabled) {
+            settingsRepository.notificationIconsStatus.map { status ->
+                when (status) {
+                    is NotificationClutterModel.ShowAll -> true
+                    is NotificationClutterModel.HideSilent -> false
+                    is NotificationClutterModel.ShowNone -> null
+                }
+            }
+        } else {
+            settingsRepository.showSilentStatusIcons
+        }
+
+    /** Total count of the notifications (for the combined counter), of the same ones as the icons. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val notificationCount: Flow<Int> =
-        settingsRepository.showSilentStatusIcons
-            .flatMapLatest { showSilentIcons ->
-                iconsInteractor
-                    .filteredNotifSet(
-                        showAmbient = false,
-                        showLowPriority = showSilentIcons,
-                        showDismissed = false,
-                        showRepliedMessages = false,
-                        showAgentTask = false,
-                    )
-                    .map { notifs -> notifs.count { it.statusBarIcon != null } }
+        showLowPriorityOrNone
+            .flatMapLatest { showLowPriority ->
+                if (showLowPriority == null) {
+                    flowOf(0)
+                } else {
+                    iconsInteractor
+                        .filteredNotifSet(
+                            showAmbient = false,
+                            showLowPriority = showLowPriority,
+                            showDismissed = false,
+                            showRepliedMessages = false,
+                            showAgentTask = false,
+                        )
+                        .map { notifs -> notifs.count { it.statusBarIcon != null } }
+                }
             }
             .onStart { emit(0) }
             .flowOn(bgContext)
@@ -292,19 +310,12 @@ constructor(
             .distinctUntilChanged()
 
     private val visibleNotifs: Flow<Set<ActiveNotificationIconModel>> =
-        if (StatusBarSettings.isEnabled) {
-                settingsRepository.notificationIconsStatus.flatMapLatest { status ->
-                    when (status) {
-                        is NotificationClutterModel.ShowAll ->
-                            getFilteredNotifs(iconsInteractor, showLowPriority = true)
-                        is NotificationClutterModel.HideSilent ->
-                            getFilteredNotifs(iconsInteractor, showLowPriority = false)
-                        is NotificationClutterModel.ShowNone -> flowOf(emptySet())
-                    }
-                }
-            } else {
-                settingsRepository.showSilentStatusIcons.flatMapLatest { showSilentIcons ->
-                    getFilteredNotifs(iconsInteractor, showLowPriority = showSilentIcons)
+        showLowPriorityOrNone
+            .flatMapLatest { showLowPriority ->
+                if (showLowPriority == null) {
+                    flowOf(emptySet())
+                } else {
+                    getFilteredNotifs(iconsInteractor, showLowPriority)
                 }
             }
             .flowOn(bgContext)
