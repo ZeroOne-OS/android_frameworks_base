@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.quickactions.island.livescore.ui.viewmodel
 
+import android.app.Notification
 import android.content.Context
 import androidx.compose.runtime.getValue
 import com.android.systemui.ActivityIntentHelper
@@ -24,8 +25,12 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.lifecycle.Hydrator
+import com.android.systemui.notifications.content.shared.model.PromotedNotificationContentModel
+import com.android.systemui.notifications.data.model.ActiveNotificationModel
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.statusbar.NotificationLockscreenUserManager
+import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
+import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.quickactions.island.livescore.shared.model.LiveScoreChipModel
 import com.android.systemui.statusbar.quickactions.island.shared.DynamicIslandFeatureSettings.LIVE_SCORES
 import com.android.systemui.statusbar.quickactions.island.shared.DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled
@@ -36,9 +41,6 @@ import com.android.systemui.statusbar.quickactions.island.ui.model.PopupChipId
 import com.android.systemui.statusbar.quickactions.island.ui.model.PopupChipModel
 import com.android.systemui.statusbar.quickactions.island.ui.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.island.ui.viewmodel.IslandChipViewModel
-import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
-import com.android.systemui.notifications.data.model.ActiveNotificationModel
-import com.android.systemui.statusbar.policy.KeyguardStateController
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.combine
@@ -124,12 +126,20 @@ constructor(
     }
 }
 
+/** The short text the app wants shown, without timers and other values that count by themselves. */
+private val PromotedNotificationContentModel.criticalText: String?
+    get() =
+        ((compactContent as? Notification.ResolvedBasicCompactContent)?.text
+                as? Notification.Metric.FixedText)
+            ?.value
+            ?.toString()
+
 private fun ActiveNotificationModel.isLiveScoreCandidate(): Boolean {
     val content = promotedContent?.privateVersion ?: return false
     if (callType != com.android.systemui.notifications.data.model.CallType.None) {
         return false
     }
-    if (content.shortCriticalText.isNullOrBlank()) {
+    if (content.criticalText.isNullOrBlank()) {
         return false
     }
     return !content.title.isNullOrBlank() || !content.text.isNullOrBlank()
@@ -149,7 +159,7 @@ private fun ActiveNotificationModel.toLiveScoreModel(
         icon = statusBarIcon?.loadDrawable(context)?.let { Icon.Loaded(it, contentDescription) },
         appName = appName,
         title = content.title?.toString(),
-        score = content.shortCriticalText.orEmpty(),
+        score = content.criticalText.orEmpty(),
         subtitle = content.text?.toString(),
         onOpen =
             contentIntent.toActivityLaunchAction(

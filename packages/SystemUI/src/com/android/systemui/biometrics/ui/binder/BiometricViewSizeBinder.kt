@@ -67,6 +67,7 @@ import com.android.systemui.util.kotlin.Quint
 import com.android.systemui.utils.windowmanager.WindowManagerUtils
 import kotlin.math.abs
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 // Clearance margin between the indicator message text and mid guideline in two-pane mode
 private const val INDICATOR_MESSAGE_SAFETY_MARGIN_DP = 16
