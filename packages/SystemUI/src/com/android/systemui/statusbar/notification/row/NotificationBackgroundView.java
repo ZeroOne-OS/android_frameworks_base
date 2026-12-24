@@ -353,18 +353,6 @@ public class NotificationBackgroundView extends View implements Dumpable,
     }
 
     @Override
-    public void onTargetVisibilityChanged(boolean targetVisible) {
-        if (NotificationAddXOnHoverToDismiss.isUnexpectedlyInLegacyMode()) {
-            return;
-        }
-
-        if (mDrawDismissButtonCutout != targetVisible) {
-            mDrawDismissButtonCutout = targetVisible;
-            invalidate();
-        }
-    }
-
-    @Override
     protected void onDraw(Canvas canvas) {
         float clipTop = Math.max(mClipTopAmount, mTopOverlap);
         int clipBottomAmount = Math.max(mClipBottomAmount, mBottomOverlap);
