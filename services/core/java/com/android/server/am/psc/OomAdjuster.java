@@ -28,7 +28,7 @@ import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.net.NetworkPolicyManager;
 import android.os.Handler;
-import android.os.Message
+import android.os.Message;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.ArraySet;
