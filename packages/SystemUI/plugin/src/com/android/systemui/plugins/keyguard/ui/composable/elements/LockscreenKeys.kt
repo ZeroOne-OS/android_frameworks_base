@@ -59,11 +59,14 @@ object LockscreenMovableParentKeys {
 object LockscreenElementKeys {
     private val nestedInLockscreen = immutableArraySetOf(LockscreenMovableParentKeys.Lockscreen)
 
+    // NarrowLayout.SmallClock: ZeroOne Lock Studio keeps the large clock above the notifications, and
+    // composing a movable element in a content that is not listed here crashes SystemUI.
     val LargeClockContentPicker =
         DefaultElementContentPicker(
             contents =
                 immutableArraySetOf(
                     LockscreenMovableParentKeys.UpperRegion.NarrowLayout.LargeClock,
+                    LockscreenMovableParentKeys.UpperRegion.NarrowLayout.SmallClock,
                     LockscreenMovableParentKeys.UpperRegion.WideLayout.CenteredClock,
                     LockscreenMovableParentKeys.UpperRegion.WideLayout.TwoColumn.LargeClock,
                 ),
@@ -171,9 +174,11 @@ object LockscreenElementKeys {
                 LockscreenMovableParentKeys.UpperRegion.WideLayout.TwoColumn.SmallClock,
             )
 
+        // The same contents as [LargeClockContentPicker]
         private val largeClockDwaContents =
             immutableArraySetOf(
                 LockscreenMovableParentKeys.UpperRegion.NarrowLayout.LargeClock,
+                LockscreenMovableParentKeys.UpperRegion.NarrowLayout.SmallClock,
                 LockscreenMovableParentKeys.UpperRegion.WideLayout.CenteredClock,
                 LockscreenMovableParentKeys.UpperRegion.WideLayout.TwoColumn.LargeClock,
             )
