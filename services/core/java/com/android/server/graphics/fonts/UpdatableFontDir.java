@@ -838,7 +838,7 @@ final class UpdatableFontDir {
     private FontFileInfo installFontFile(
             FileDescriptor fd, byte[] pkcs7Signature, boolean isCustomFont)
             throws SystemFontException {
-        FontFileInfo fontFileInfo = installFontInternal(fd, pkcs7Signature);
+        FontFileInfo fontFileInfo = installFontInternal(fd, pkcs7Signature, isCustomFont);
         FontConfig fontConfig = getSystemFontConfig();
         if (!addFileToMapIfSameOrNewer(fontFileInfo, /* prioritizedFamily= */null, fontConfig,
                 /* deleteOldFile= */ false)) {
@@ -846,11 +846,13 @@ final class UpdatableFontDir {
                     FontManager.RESULT_ERROR_DOWNGRADING,
                     "Downgrading font file is forbidden.");
         }
+        return fontFileInfo;
     }
 
     private FontFileInfo installSupplementalFontFile(FileDescriptor fd, byte[] pkcs7Signature)
             throws SystemFontException {
-        FontFileInfo fontFileInfo = installFontInternal(fd, pkcs7Signature);
+        FontFileInfo fontFileInfo =
+                installFontInternal(fd, pkcs7Signature, /* isCustomFont= */ false);
         FontConfig fontConfig = getSystemFontConfig();
         FontFileInfo existingSupplementalInfo =
                 mSupplementalFontFileInfoMap.get(fontFileInfo.getPostScriptName());
@@ -912,7 +914,8 @@ final class UpdatableFontDir {
         }
     }
 
-    private FontFileInfo installFontInternal(FileDescriptor fd, byte[] pkcs7Signature)
+    private FontFileInfo installFontInternal(
+            FileDescriptor fd, byte[] pkcs7Signature, boolean isCustomFont)
             throws SystemFontException {
         File newDir = getRandomDir(mFilesDir);
         if (!newDir.mkdir()) {

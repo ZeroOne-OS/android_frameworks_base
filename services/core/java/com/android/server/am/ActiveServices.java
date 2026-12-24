@@ -6516,7 +6516,7 @@ public final class ActiveServices {
                         !((r.serviceInfo.applicationInfo.flags
                                 & ApplicationInfo.FLAG_PERSISTENT) == 0);
                 if (pRec != null) {
-                    isVisible = ((pRec.mProfile.getCurRawAdj()) == VISIBLE_APP_ADJ);
+                    isVisible = (pRec.getOomAdj() == VISIBLE_APP_ADJ);
                 }
                 if (top_rc != null) {
                     if (top_rc.launching && !r.shortInstanceName.contains(top_rc.packageName)

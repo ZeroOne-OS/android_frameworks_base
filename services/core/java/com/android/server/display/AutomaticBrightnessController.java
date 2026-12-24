@@ -1113,7 +1113,7 @@ public class AutomaticBrightnessController {
         }
         final long debounce = mMiuiPolicy != null
                 ? mMiuiPolicy.brighteningDebounce(mClock.uptimeMillis(), small)
-                : (small ? MIUI_SMALL_BRIGHTENING_DEBOUNCE_MS : mBrighteningLightDebounceConfig);
+                : (small ? MIUI_SMALL_BRIGHTENING_DEBOUNCE_MS : mAutoBrightnessConfigData.debounceConfig().brightening());
         return earliestValidTime + debounce;
     }
 
@@ -2335,7 +2335,8 @@ public class AutomaticBrightnessController {
                     i >= 0 && mAssistRingBuffer.getLux(i) < mAssistDarkeningThreshold; i--) {
                 earliestValidTime = mAssistRingBuffer.getTime(i);
             }
-            return earliestValidTime + mDarkeningLightDebounceConfig;
+            return earliestValidTime
+                    + mAutoBrightnessConfigData.debounceConfig().darkening();
         }
 
         private void updateAssistThresholds() {
@@ -2366,7 +2367,7 @@ public class AutomaticBrightnessController {
                         + ", mAmbientLux=" + mAmbientLux + ", mPreThresholdLux="
                         + mPreThresholdLux + ", mMainFastLux=" + mMainFastLux
                         + ", mAssistFastLux=" + mAssistFastLux);
-                mBrightnessRangeController.onAmbientLuxChange(mAmbientLux);
+                mHbmController.onAmbientLuxChange(mAmbientLux);
                 mShortTermModel.maybeReset(mAmbientLux);
                 if (updateBrightness) {
                     updateAutoBrightness(true /* sendUpdate */, false /* isManuallySet */);
@@ -2401,7 +2402,7 @@ public class AutomaticBrightnessController {
 
         long brighteningDebounce(long now, boolean small) {
             final long base = small
-                    ? MIUI_SMALL_BRIGHTENING_DEBOUNCE_MS : mBrighteningLightDebounceConfig;
+                    ? MIUI_SMALL_BRIGHTENING_DEBOUNCE_MS : mAutoBrightnessConfigData.debounceConfig().brightening();
             if (mTransientSpikeCount > 0 && mAmbientLux <= TRANSIENT_DIM_MAX_LUX) {
                 if (now - mLastTransientSpikeTime <= TRANSIENT_GUARD_HOLD_MS) {
                     final long guard = mTransientSpikeCount >= 2

@@ -21410,12 +21410,13 @@ public class ActivityManagerService extends IActivityManager.Stub
         }
 
         @Override
-        public boolean setOomAdjExt(@NonNull ProcessRecordInternal state, boolean forLmkdOnly) {
+        public boolean setOomAdjExt(@NonNull ProcessRecordInternal state, @OomAdjust int adj,
+                boolean forLmkdOnly) {
             final QtiBackgroundManager qtiBgManager = QtiBackgroundManager.getInstance();
             if (!qtiBgManager.useAppKeepaliveManager()) {
                 return false;
             }
-            ProcessList.setOomAdjExt(state.getPid(), state.uid, state.getCurAdj(),
+            ProcessList.setOomAdjExt(state.getPid(), state.uid, adj,
                     qtiBgManager.getProcKeepaliveWeight(state), forLmkdOnly);
             return true;
         }

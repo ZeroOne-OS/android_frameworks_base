@@ -460,7 +460,8 @@ public abstract class OomAdjuster {
          *
          * @return false when weights are not used: nothing was set, call {@link #setOomAdj}.
          */
-        default boolean setOomAdjExt(@NonNull ProcessRecordInternal state, boolean forLmkdOnly) {
+        default boolean setOomAdjExt(@NonNull ProcessRecordInternal state, @OomAdjust int adj,
+                boolean forLmkdOnly) {
             return false;
         }
 
@@ -2455,7 +2456,7 @@ public abstract class OomAdjuster {
                 if (state.isZramWrittenBack()) {
                     forLmkdOnly = true;
                 }
-                if (!mCallback.setOomAdjExt(state, forLmkdOnly)) {
+                if (!mCallback.setOomAdjExt(state, state.getCurAdj(), forLmkdOnly)) {
                     mCallback.setOomAdj(state.getPid(), state.uid, state.getCurAdj(), forLmkdOnly);
                 }
             }

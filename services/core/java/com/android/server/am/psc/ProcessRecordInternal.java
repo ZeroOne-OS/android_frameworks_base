@@ -1228,7 +1228,7 @@ public abstract class ProcessRecordInternal {
     }
 
     @GuardedBy(anyOf = {"mServiceLock", "mProcLock"})
-    int getSavedPriority() {
+    public int getSavedPriority() {
         return mSavedPriority;
     }
 

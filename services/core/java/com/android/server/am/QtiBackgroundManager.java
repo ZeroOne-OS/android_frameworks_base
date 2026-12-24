@@ -964,7 +964,7 @@ public class QtiBackgroundManager {
                 for (int i = 0; i < mAm.mPidsSelfLocked.size(); i++) {
                     final ProcessRecord app = mAm.mPidsSelfLocked.valueAt(i);
                     final ProcessRecordInternal state = app;
-                    if (state.getCurAdj() >= Constants.FOREGROUND_APP_ADJ) {
+                    if (state.getOomAdj() >= Constants.FOREGROUND_APP_ADJ) {
                         String appPackageName = app.info.packageName;
                         if (app.info.isSystemApp() || initiatorPackage.equals(appPackageName)) {
                             continue;
@@ -1193,7 +1193,7 @@ public class QtiBackgroundManager {
 
     private boolean isUsingForegroundService(ProcessRecord app) {
         final ProcessRecordInternal state = app;
-        final int curSchedGroup = state.getCurrentSchedulingGroup();
+        final int curSchedGroup = state.getSchedGroup();
 
         if (curSchedGroup == Constants.SCHED_GROUP_BACKGROUND) {
             if (mUseDebug) {
@@ -1209,14 +1209,14 @@ public class QtiBackgroundManager {
     private String getUnfreezeLogInfo(ProcessRecord app) {
         return String.format("Process: %s, UID: %d, PID: %d, Adj: %d, Frozen: %b",
                 app.processName, app.uid, app.getPid(),
-                ((ProcessRecordInternal)app).getCurAdj(), app.mOptRecord.isFrozen());
+                ((ProcessRecordInternal)app).getOomAdj(), app.mOptRecord.isFrozen());
     }
 
     private String getFreezeLogInfo(ProcessRecord app) {
         return String.format(
                 "Process: %s, UID: %d, PID: %d, Adj: %d, Frozen: %b, Services: %d",
                 app.processName, app.uid, app.getPid(),
-                ((ProcessRecordInternal)app).getCurAdj(), app.mOptRecord.isFrozen(),
+                ((ProcessRecordInternal)app).getOomAdj(), app.mOptRecord.isFrozen(),
                 app.mServices.numberOfRunningServices());
     }
 
@@ -1291,7 +1291,7 @@ public class QtiBackgroundManager {
     private int freezeProcess(ProcessRecord app) {
         final ProcessCachedOptimizerRecord opt = app.mOptRecord;
         final ProcessRecordInternal state = app;
-        final int curAdj = state.getCurAdj();
+        final int curAdj = state.getOomAdj();
         int pid = app.getPid();
         int uid = app.uid;
         String processName = app.processName;
@@ -1310,7 +1310,7 @@ public class QtiBackgroundManager {
             return pid == 0 ? PID_NOT_FOUND : SKIP_FREEZE;
         }
 
-        if (state.getCurAdj() < mFreezeAdjThreshold) {
+        if (state.getOomAdj() < mFreezeAdjThreshold) {
             if (mUseDebug) {
                 Slog.d(TAG, String.format("  [SKIP] Adj below threshold (%d < %d)",
                     curAdj, mFreezeAdjThreshold));
@@ -1318,8 +1318,8 @@ public class QtiBackgroundManager {
             return SKIP_FREEZE;
         }
 
-        final boolean isHighPriorityApp = (state.getCurAdj() >= Constants.FOREGROUND_APP_ADJ
-                                   && state.getCurAdj() <= Constants.PERCEPTIBLE_APP_ADJ);
+        final boolean isHighPriorityApp = (state.getOomAdj() >= Constants.FOREGROUND_APP_ADJ
+                                   && state.getOomAdj() <= Constants.PERCEPTIBLE_APP_ADJ);
 
         if (isHighPriorityApp) {
             if (mUseAggressivePolicy) {

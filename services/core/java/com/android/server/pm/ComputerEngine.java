@@ -1347,7 +1347,8 @@ public class ComputerEngine implements Computer {
                     p, flags, ps.getUserStateOrDefault(userId), userId, ps,
                     shouldFixSystemAppInstalledInUserBehavior);
             if (ai == null && AxDualAppsService.get() != null && userId == AxDualAppsService.DUAL_APPS_USER_ID) {
-                ai = PackageInfoUtils.generateApplicationInfo(p, flags, ps.getUserStateOrDefault(0), 0, ps);
+                ai = PackageInfoUtils.generateApplicationInfo(p, flags, ps.getUserStateOrDefault(0),
+                        0, ps, shouldFixSystemAppInstalledInUserBehavior);
             }
             if (ai != null) {
                 ai.packageName = resolveExternalPackageName(p);

@@ -175,7 +175,7 @@ public final class AppLockLocalService implements AppLockInternal,
                     KeyguardManager.class);
             keyguardManager.addDeviceLockedStateListener(BackgroundThread.getExecutor(),
                     /* listener= */ this);
-            final ContentResolver resolver = context.getContentResolver();
+            final ContentResolver resolver = mContext.getContentResolver();
             final ContentObserver settingsObserver = new ContentObserver(mInjector.getHandler()) {
                 @Override
                 public void onChange(boolean selfChange, Uri uri, int userId) {
@@ -192,7 +192,7 @@ public final class AppLockLocalService implements AppLockInternal,
                 reloadSettingsForUser(UserHandle.myUserId());
                 getCredentialStore().getCredentialType(UserHandle.myUserId());
             });
-            context.registerReceiver(new BroadcastReceiver() {
+            mContext.registerReceiver(new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context receiverContext, Intent intent) {
                     handleScreenOff();

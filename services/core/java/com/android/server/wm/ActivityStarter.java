@@ -798,7 +798,7 @@ class ActivityStarter {
                 }
                 if (userInfo != null && userId == AxDualAppsService.DUAL_APPS_USER_ID
                         && userInfo.isCloneProfile()) {
-                    return AxDualAppsWmHelper.resolveIntentFallback(supervisor, intent, resolvedType,
+                    return AxDualAppsWmHelper.resolveIntentFallback(service.mTaskSupervisor, intent, resolvedType,
                             computeResolveFilterUid(callingUid, realCallingUid, filterCallingUid), realCallingPid);
                 }
             }

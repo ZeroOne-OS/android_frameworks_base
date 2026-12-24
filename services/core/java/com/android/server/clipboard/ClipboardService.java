@@ -1400,7 +1400,8 @@ public class ClipboardService extends SystemService {
             synchronized (mLock) {
                 if (clipboard.mAutoClearGen == gen && clipboard.primaryClip != null) {
                     setPrimaryClipInternalNoClassifyLocked(
-                            clipboard, null, Process.SYSTEM_UID, null);
+                            clipboard, null, Process.SYSTEM_UID, null,
+                            /* checkOnReadRequired= */ false);
                 }
             }
         };

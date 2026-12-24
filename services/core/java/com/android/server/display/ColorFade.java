@@ -212,6 +212,8 @@ final class ColorFade implements ScreenStateAnimator {
         // Set mPrepared here so if initialization fails, resources can be cleaned up.
         mPrepared = true;
 
+        final boolean isWideColor = displayInfo.colorMode == Display.COLOR_MODE_DISPLAY_P3;
+
         // Screen-on reveal masks animate a translucent overlay over live content, so no
         // screenshot capture is needed (and capturing while waking from OFF would fail/blank).
         if (mMode == MODE_WARM_UP) {
@@ -267,7 +269,6 @@ final class ColorFade implements ScreenStateAnimator {
             dismiss();
             return false;
         }
-        final boolean isWideColor = displayInfo.colorMode == Display.COLOR_MODE_DISPLAY_P3;
         final boolean isProtected = hasProtectedContent(hardwareBuffer.getHardwareBuffer());
         if (!createSurfaceControl(hardwareBuffer.containsSecureLayers())) {
             dismiss();

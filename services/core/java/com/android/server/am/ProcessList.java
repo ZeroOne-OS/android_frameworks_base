@@ -1604,7 +1604,7 @@ public final class ProcessList extends ProcessListInternal
         buf.putInt(LMK_PROCS_PRIO);
         for (int i = 0; i < totalApps; i++) {
             final int pid = apps.get(i).getPid();
-            final int amt = apps.get(i).getCurAdj();
+            final int amt = apps.get(i).getOomAdj();
             final int uid = apps.get(i).uid;
             final int weight = weights.get(i);
             final boolean forLmkdOnly = apps.get(i).isZramWrittenBack();
