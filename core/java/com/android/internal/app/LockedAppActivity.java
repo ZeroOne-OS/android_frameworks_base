@@ -826,7 +826,15 @@ public final class LockedAppActivity extends Activity {
                 AppLockExtras.DEFAULT_AUTO_BIOMETRIC_PROMPT, mUserId) != 0;
     }
 
+    /** Every way to unlock starts here: a separate credential must not be answered by the device's. */
     private void showAuthentication() {
+        final KeyguardManager km = mInjector.getKeyguardManager(this);
+        if (km != null && km.isKeyguardLocked()) {
+            mIsAuthFlowActive = true;
+            km.requestDismissKeyguard(this, new AppLockKeyguardDismissCallback());
+            return;
+        }
+
         if (!mHasSeparateCredential) {
             showBiometricPrompt();
             return;
@@ -896,18 +904,11 @@ public final class LockedAppActivity extends Activity {
     }
 
     private void showBiometricOnlyPrompt() {
-        final BiometricPrompt.Builder biometricPromptBuilder = mInjector.getBiometricPromptBuilder(
-                        this)
-                .setTitle(getString(R.string.biometric_dialog_default_title))
-                .setDescription(getString(R.string.locked_app_biometric_prompt_description))
-                .setLogoDescription(mPackageLabel.toString())
+        final BiometricPrompt biometricPrompt = createPromptBuilder()
                 .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG)
                 .setNegativeButton(getString(R.string.app_lock_use_credential_button),
-                        getMainExecutor(), (dialog, which) -> launchCredentialActivity());
-        if (mPackageLogo != null) {
-            biometricPromptBuilder.setLogoBitmap(mPackageLogo);
-        }
-        final BiometricPrompt biometricPrompt = biometricPromptBuilder.build();
+                        getMainExecutor(), (dialog, which) -> launchCredentialActivity())
+                .build();
         mCancellationSignal = new CancellationSignal();
 
         biometricPrompt.authenticate(mCancellationSignal, getMainExecutor(),
@@ -915,8 +916,21 @@ public final class LockedAppActivity extends Activity {
         mIsAuthFlowActive = true;
     }
 
+    /** Displays the {@link BiometricPrompt} that also takes the device credential. */
+    private void showBiometricPrompt() {
+        final BiometricPrompt biometricPrompt = createPromptBuilder()
+                .setAllowedAuthenticators(
+                        Authenticators.BIOMETRIC_STRONG | Authenticators.DEVICE_CREDENTIAL)
+                .build();
+        mCancellationSignal = new CancellationSignal();
+
+        biometricPrompt.authenticateUser(mCancellationSignal, getMainExecutor(),
+                mAuthenticationCallback, mUserId);
+        mIsAuthFlowActive = true;
+    }
+
     /**
-     * Builds and displays the {@link BiometricPrompt} to the user.
+     * Builds the {@link BiometricPrompt} without its authenticators.
      *
      * <p>For a single app, the {@link BiometricPrompt} is configured with that specific
      * application's label and icon. In multi-window or split-screen scenarios where multiple locked
@@ -924,23 +938,14 @@ public final class LockedAppActivity extends Activity {
      * to show labels of all such apps, and the prompt uses the Settings app icon as logo and
      * "App lock" as logo description.
      */
-    private void showBiometricPrompt() {
-        final KeyguardManager km = mInjector.getKeyguardManager(this);
-        if (km != null && km.isKeyguardLocked()) {
-            mIsAuthFlowActive = true;
-            km.requestDismissKeyguard(this, new AppLockKeyguardDismissCallback());
-            return;
-        }
-
+    private BiometricPrompt.Builder createPromptBuilder() {
         final List<String> appLabels = getPackagesWithVisibleAppLockOverlayLabels();
         final boolean areMultipleAppLockOverlaysVisible = appLabels.size() > 1;
 
         final BiometricPrompt.Builder biometricPromptBuilder = mInjector.getBiometricPromptBuilder(
                         this)
                 .setTitle(getString(R.string.biometric_dialog_default_title))
-                .setDescription(getBiometricPromptDescription(appLabels))
-                .setAllowedAuthenticators(
-                        Authenticators.BIOMETRIC_STRONG | Authenticators.DEVICE_CREDENTIAL);
+                .setDescription(getBiometricPromptDescription(appLabels));
 
         if (!areMultipleAppLockOverlaysVisible) {
             biometricPromptBuilder.setLogoDescription(mPackageLabel.toString());
@@ -958,12 +963,7 @@ public final class LockedAppActivity extends Activity {
             }
         }
 
-        final BiometricPrompt biometricPrompt = biometricPromptBuilder.build();
-        mCancellationSignal = new CancellationSignal();
-
-        biometricPrompt.authenticateUser(mCancellationSignal, getMainExecutor(),
-                mAuthenticationCallback, mUserId);
-        mIsAuthFlowActive = true;
+        return biometricPromptBuilder;
     }
 
     private String resolveSettingsPackageName() {
@@ -1215,10 +1215,10 @@ public final class LockedAppActivity extends Activity {
             if (DEBUG) {
                 Slog.d(TAG, "Keyguard dismiss succeeded, showing biometric prompt");
             }
-            // Reset mIsAuthFlowActive so that showBiometricPrompt() can proceed to
+            // Reset mIsAuthFlowActive so that showAuthentication() can proceed to
             // authenticate and correctly track the active auth flow state.
             mIsAuthFlowActive = false;
-            showBiometricPrompt();
+            showAuthentication();
         }
 
         @Override

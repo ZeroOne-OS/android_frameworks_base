@@ -16,6 +16,45 @@
 
 package com.android.server.am.psc;
 
+import android.annotation.IntDef;
+import android.annotation.NonNull;
+import android.annotation.Nullable;
+import android.annotation.UserIdInt;
+import android.app.ActivityManager.ProcessCapability;
+import android.app.ActivityManager.ProcessState;
+import android.app.ActivityManager;
+import android.app.ActivityManagerInternal.OomAdjReason;
+import android.app.ApplicationExitInfo;
+import android.content.Context;
+import android.net.NetworkPolicyManager;
+import android.os.Handler;
+import android.os.Message
+import android.os.Process;
+import android.os.SystemClock;
+import android.util.ArraySet;
+import android.util.BoostFramework;
+import android.util.IndentingPrintWriter;
+import android.util.Slog;
+import android.util.SparseArray;
+import android.util.SparseBooleanArray;
+import android.util.proto.ProtoOutputStream;
+import com.android.internal.annotations.CompositeRWLock;
+import com.android.internal.annotations.GuardedBy;
+import com.android.internal.annotations.VisibleForTesting;
+import com.android.internal.app.procstats.DumpUtils;
+import com.android.internal.dev.perfetto.sdk.PerfettoTrace;
+import com.android.internal.dev.perfetto.sdk.PerfettoTrackEventBuilder;
+import com.android.server.ServiceThread;
+import com.android.server.am.ActivityManagerServiceDumpProcessesProto;
+import com.android.server.am.Flags;
+import com.android.server.am.psc.Constants.OomAdjust;
+import com.android.server.am.psc.Constants.SchedGroup;
+import com.android.server.am.psc.ProcessGraph.ProcessNode;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import static android.app.ActivityManager.PROCESS_CAPABILITY_ALL;
 import static android.app.ActivityManager.PROCESS_CAPABILITY_BFSL;
 import static android.app.ActivityManager.PROCESS_CAPABILITY_CPU_TIME;
@@ -39,7 +78,6 @@ import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_ACTIVITY;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_ALLOWLIST;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_BACKUP;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_BATCH_UPDATE_REQUEST;
-import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_PREWARMING;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_BIND_SERVICE;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_COMPONENT_DISABLED;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_COUNT;
@@ -48,6 +86,7 @@ import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_FINISH_RECEIVER
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_FOLLOW_UP;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_GET_PROVIDER;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_NONE;
+import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_PREWARMING;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_PROCESS_BEGIN;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_PROCESS_END;
 import static android.app.ActivityManagerInternal.OOM_ADJ_REASON_RECONFIGURATION;
@@ -75,7 +114,6 @@ import static android.os.Process.THREAD_GROUP_TOP_APP;
 import static android.os.Process.THREAD_PRIORITY_DISPLAY;
 import static android.os.Process.THREAD_PRIORITY_TOP_APP_BOOST;
 import static android.os.Process.setCgroupProcsProcessGroup;
-
 import static com.android.internal.FrameworksBaseTrackEventOuterClass.AndroidProcessStateChangedEvent.CPU_TIME_REASONS;
 import static com.android.internal.FrameworksBaseTrackEventOuterClass.AndroidProcessStateChangedEvent.CUR_CAPABILITY_FLAGS;
 import static com.android.internal.FrameworksBaseTrackEventOuterClass.AndroidProcessStateChangedEvent.CUR_OOM_SCORE;
@@ -104,9 +142,9 @@ import static com.android.server.am.psc.Constants.INVALID_ADJ;
 import static com.android.server.am.psc.Constants.PERCEPTIBLE_APP_ADJ;
 import static com.android.server.am.psc.Constants.PERCEPTIBLE_LOW_APP_ADJ;
 import static com.android.server.am.psc.Constants.PERCEPTIBLE_MEDIUM_APP_ADJ;
-import static com.android.server.am.psc.Constants.PREWARMED_APP_ADJ_OFFSET;
 import static com.android.server.am.psc.Constants.PREVIOUS_APP_ADJ;
 import static com.android.server.am.psc.Constants.PREVIOUS_APP_MAX_ADJ;
+import static com.android.server.am.psc.Constants.PREWARMED_APP_ADJ_OFFSET;
 import static com.android.server.am.psc.Constants.SCHED_GROUP_BACKGROUND;
 import static com.android.server.am.psc.Constants.SCHED_GROUP_DEFAULT;
 import static com.android.server.am.psc.Constants.SCHED_GROUP_FOREGROUND_WINDOW;
@@ -139,48 +177,6 @@ import static com.android.server.wm.ActivityStateFlags.ACTIVITY_STATE_FLAG_PERCE
 import static com.android.server.wm.ActivityStateFlags.ACTIVITY_STATE_FLAG_RESUMED_SPLIT_SCREEN;
 import static com.android.server.wm.ActivityStateFlags.ACTIVITY_STATE_FLAG_VISIBLE_MULTI_WINDOW_MODE;
 import static com.android.server.wm.ActivityStateFlags.ACTIVITY_STATE_FLAG_VISUALLY_OCCLUDED_FREE_RESIZE;
-
-import android.annotation.IntDef;
-import android.annotation.NonNull;
-import android.annotation.Nullable;
-import android.annotation.UserIdInt;
-import android.app.ActivityManager;
-import android.app.ActivityManager.ProcessCapability;
-import android.app.ActivityManager.ProcessState;
-import android.app.ActivityManagerInternal.OomAdjReason;
-import android.app.ApplicationExitInfo;
-import android.content.Context;
-import android.net.NetworkPolicyManager;
-import android.os.Handler;
-import android.os.Process;
-import android.os.SystemClock;
-import android.util.ArraySet;
-import android.util.BoostFramework;
-import android.util.IndentingPrintWriter;
-import android.util.Slog;
-import android.util.SparseArray;
-import com.android.server.am.QtiBackgroundManager;
-import android.util.SparseBooleanArray;
-import android.util.proto.ProtoOutputStream;
-
-import com.android.internal.annotations.CompositeRWLock;
-import com.android.internal.annotations.GuardedBy;
-import com.android.internal.annotations.VisibleForTesting;
-import com.android.internal.app.procstats.DumpUtils;
-import com.android.internal.dev.perfetto.sdk.PerfettoTrace;
-import com.android.internal.dev.perfetto.sdk.PerfettoTrackEventBuilder;
-import com.android.server.ServiceThread;
-import com.android.server.am.ActivityManagerServiceDumpProcessesProto;
-import com.android.server.am.Flags;
-import com.android.server.am.psc.Constants.OomAdjust;
-import com.android.server.am.psc.Constants.SchedGroup;
-import com.android.server.am.psc.ProcessGraph.ProcessNode;
-
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 
 /**
  * All of the code required to compute proc states and oom_adj values.
@@ -459,12 +455,28 @@ public abstract class OomAdjuster {
         /** Sets the OOM adjustment score for a single process. */
         void setOomAdj(int pid, int uid, @OomAdjust int adj, boolean forLmkdOnly);
 
-        /** Like {@link #batchSetOomAdj}, with a keep-alive weight for each process. */
-        void batchSetOomAdjExt(ArrayList<ProcessRecordInternal> procsToOomAdj,
-                ArrayList<Integer> weights);
+        /**
+         * Like {@link #setOomAdj}, with a keep-alive weight for the process.
+         *
+         * @return false when weights are not used: nothing was set, call {@link #setOomAdj}.
+         */
+        default boolean setOomAdjExt(@NonNull ProcessRecordInternal state, boolean forLmkdOnly) {
+            return false;
+        }
 
-        /** Like {@link #setOomAdj}, with a keep-alive weight for the process. */
-        void setOomAdjExt(int pid, int uid, @OomAdjust int adj, int weight, boolean forLmkdOnly);
+        /**
+         * Handles a message of the process group handler that is not a process group update.
+         *
+         * @return true when it was handled.
+         */
+        default boolean handleProcessGroupMessage(@NonNull Message msg) {
+            return false;
+        }
+
+        /** Called when a process moved to another sched group, with the process group handler. */
+        default void onSchedGroupTransition(@NonNull ProcessRecordInternal state,
+                int oldSchedGroup, int curSchedGroup, @NonNull Handler handler) {
+        }
 
         /**
          * Notifies the client component to evaluate and apply process freeze state changes.
@@ -835,7 +847,7 @@ public abstract class OomAdjuster {
         }
 
         mProcessGroupHandler = new Handler(adjusterThread.getLooper(), msg -> {
-            if (QtiBackgroundManager.getInstance().handleProcessGroupMessage(msg)) {
+            if (mCallback.handleProcessGroupMessage(msg)) {
                 return true;
             }
             final int group = msg.what;
@@ -1470,13 +1482,7 @@ public abstract class OomAdjuster {
         }
 
         if (!mProcsToOomAdj.isEmpty()) {
-            if (QtiBackgroundManager.getInstance().useAppKeepaliveManager()) {
-                ArrayList<Integer> weights =
-                    QtiBackgroundManager.getInstance().getProcsKeepaliveWeight(mProcsToOomAdj);
-                mCallback.batchSetOomAdjExt(mProcsToOomAdj, weights);
-            } else {
-                mCallback.batchSetOomAdj(mProcsToOomAdj);
-            }
+            mCallback.batchSetOomAdj(mProcsToOomAdj);
             mProcsToOomAdj.clear();
         }
 
@@ -2445,17 +2451,11 @@ public abstract class OomAdjuster {
             if (isBatchingOomAdj) {
                 mProcsToOomAdj.add(state);
             } else {
-                if (QtiBackgroundManager.getInstance().useAppKeepaliveManager()) {
-                    int weight =
-                        QtiBackgroundManager.getInstance().getProcKeepaliveWeight(state);
-                    boolean forLmkdOnly = state.isZramWrittenBack();
-                    mCallback.setOomAdjExt(
-                            state.getPid(), state.uid, state.getCurAdj(), weight, forLmkdOnly);
-                } else {
-                    boolean forLmkdOnly = false;
-                    if (state.isZramWrittenBack()) {
-                        forLmkdOnly = true;
-                    }
+                boolean forLmkdOnly = false;
+                if (state.isZramWrittenBack()) {
+                    forLmkdOnly = true;
+                }
+                if (!mCallback.setOomAdjExt(state, forLmkdOnly)) {
                     mCallback.setOomAdj(state.getPid(), state.uid, state.getCurAdj(), forLmkdOnly);
                 }
             }
@@ -2566,7 +2566,7 @@ public abstract class OomAdjuster {
                 }
             }
 
-            QtiBackgroundManager.getInstance().handleSchedGroupTransition(state,
+            mCallback.onSchedGroupTransition(state,
                     oldSchedGroup, curSchedGroup, mProcessGroupHandler);
         }
         if (state.getHasRepForegroundActivities() != state.getHasForegroundActivities()) {

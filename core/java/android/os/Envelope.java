@@ -28,18 +28,18 @@ import java.util.List;
  */
 @Hide
 public final class Envelope extends VibrationEffect implements Parcelable {
-    public static final @NonNull Parcelable.Creator<Envelope> CREATOR =
+    public static final @NonNull Parcelable.Creator<android.os.Envelope> CREATOR =
             new Parcelable.Creator<>() {
                 @Override
-                public Envelope createFromParcel(@NonNull Parcel in) {
+                public android.os.Envelope createFromParcel(@NonNull Parcel in) {
                     // Skip the type token
                     in.readInt();
-                    return new Envelope(in);
+                    return new android.os.Envelope(in);
                 }
 
                 @Override
-                public @NonNull Envelope[] newArray(int size) {
-                    return new Envelope[size];
+                public @NonNull android.os.Envelope[] newArray(int size) {
+                    return new android.os.Envelope[size];
                 }
             };
     private final int[] relativeTimeArr;
@@ -133,7 +133,7 @@ public final class Envelope extends VibrationEffect implements Parcelable {
      * @param defaultAmplitude The default amplitude
      * @return This effect instance
      */
-    public Envelope resolve(int defaultAmplitude) {
+    public android.os.Envelope resolve(int defaultAmplitude) {
         return this;
     }
 
@@ -143,7 +143,7 @@ public final class Envelope extends VibrationEffect implements Parcelable {
      * @param scaleFactor The scale factor
      * @return This effect instance
      */
-    public Envelope scale(float scaleFactor) {
+    public android.os.Envelope scale(float scaleFactor) {
         return this;
     }
 
@@ -197,7 +197,7 @@ public final class Envelope extends VibrationEffect implements Parcelable {
 
     @Override
     public boolean equals(Object o) {
-        if (!(o instanceof Envelope other)) {
+        if (!(o instanceof android.os.Envelope other)) {
             return false;
         }
         int[] timeArr = other.getRelativeTimeArr();

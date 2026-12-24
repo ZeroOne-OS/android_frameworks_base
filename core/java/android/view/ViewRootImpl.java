@@ -14304,7 +14304,7 @@ public final class ViewRootImpl implements ViewParent,
             return;
         }
         final SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
-        transaction.setBlurRegions(surfaceControl, new float[0][]);
+        transaction.setBlurRegions(surfaceControl, new ArrayList<>());
         applyTransactionOnDraw(transaction);
     }
 

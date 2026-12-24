@@ -2275,7 +2275,6 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
         final int globallyFocusedTask = mFocusTransitionObserver.getGloballyFocusedTaskId();
         final WindowDecorationWrapper focusedDecor = mWindowDecorByTaskId.get(globallyFocusedTask);
         return globallyFocusedTask == taskInfo.taskId || focusedDecor == null;
-        return true;
     }
 
     private Context getDisplayContext(RunningTaskInfo taskInfo) {

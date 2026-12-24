@@ -21395,7 +21395,13 @@ public class ActivityManagerService extends IActivityManager.Stub
 
         @Override
         public void batchSetOomAdj(ArrayList<ProcessRecordInternal> procsToOomAdj) {
-            ProcessList.batchSetOomAdj(procsToOomAdj);
+            final QtiBackgroundManager qtiBgManager = QtiBackgroundManager.getInstance();
+            if (qtiBgManager.useAppKeepaliveManager()) {
+                ProcessList.batchSetOomAdjExt(procsToOomAdj,
+                        qtiBgManager.getProcsKeepaliveWeight(procsToOomAdj));
+            } else {
+                ProcessList.batchSetOomAdj(procsToOomAdj);
+            }
         }
 
         @Override
@@ -21404,15 +21410,26 @@ public class ActivityManagerService extends IActivityManager.Stub
         }
 
         @Override
-        public void batchSetOomAdjExt(ArrayList<ProcessRecordInternal> procsToOomAdj,
-                ArrayList<Integer> weights) {
-            ProcessList.batchSetOomAdjExt(procsToOomAdj, weights);
+        public boolean setOomAdjExt(@NonNull ProcessRecordInternal state, boolean forLmkdOnly) {
+            final QtiBackgroundManager qtiBgManager = QtiBackgroundManager.getInstance();
+            if (!qtiBgManager.useAppKeepaliveManager()) {
+                return false;
+            }
+            ProcessList.setOomAdjExt(state.getPid(), state.uid, state.getCurAdj(),
+                    qtiBgManager.getProcKeepaliveWeight(state), forLmkdOnly);
+            return true;
         }
 
         @Override
-        public void setOomAdjExt(int pid, int uid, @OomAdjust int adj, int weight,
-                boolean forLmkdOnly) {
-            ProcessList.setOomAdjExt(pid, uid, adj, weight, forLmkdOnly);
+        public boolean handleProcessGroupMessage(@NonNull Message msg) {
+            return QtiBackgroundManager.getInstance().handleProcessGroupMessage(msg);
+        }
+
+        @Override
+        public void onSchedGroupTransition(@NonNull ProcessRecordInternal state,
+                int oldSchedGroup, int curSchedGroup, @NonNull Handler handler) {
+            QtiBackgroundManager.getInstance().handleSchedGroupTransition(state,
+                    oldSchedGroup, curSchedGroup, handler);
         }
 
         @Override
