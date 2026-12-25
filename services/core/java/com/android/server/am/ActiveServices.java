@@ -2786,6 +2786,10 @@ public final class ActiveServices {
                         // on the same service after it's created, regardless of whether
                         // stopForeground() has been called or not.
 
+                        if (!r.isForeground()) {
+                            r.restoreFgsAllowances(SystemClock.uptimeMillis());
+                        }
+
                         // The second or later time startForeground() is called after service is
                         // started. Check for app state again.
                         setFgsRestrictionLocked(r.serviceInfo.packageName,
@@ -3125,6 +3129,11 @@ public final class ActiveServices {
 
                 synchronized (mFGSLogger) {
                     mFGSLogger.logForegroundServiceStop(getServiceUid(r), r);
+                }
+                if (!systemRequestedTransition && (r.getForegroundServiceType()
+                        & (ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+                                | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)) != 0) {
+                    r.keepFgsAllowances(r.mFgsExitTime);
                 }
                 // foregroundServiceType is used in logFGSStateChangeLocked(), so we can't clear it
                 // earlier.

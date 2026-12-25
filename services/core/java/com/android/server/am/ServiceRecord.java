@@ -292,6 +292,14 @@ final class ServiceRecord extends ServiceRecordInternal implements ComponentName
     @PowerExemptionManager.ReasonCode
     int mAllowStart_byBindings = REASON_DENIED;
 
+    // How long a call or microphone service may leave the foreground and still get these back.
+    private static final long KEEP_FGS_ALLOWANCES_MS = 1000;
+    @PowerExemptionManager.ReasonCode
+    private int mKeptAllowWiu = REASON_DENIED;
+    @PowerExemptionManager.ReasonCode
+    private int mKeptAllowStart = REASON_DENIED;
+    private long mKeptFgsAllowancesUntil;
+
     /**
      * The oom adj seq number snapshot of the host process. We're taking a snapshot
      * before executing the service. Since we may or may not bump the host process's
@@ -421,6 +429,36 @@ final class ServiceRecord extends ServiceRecordInternal implements ComponentName
      */
     boolean isFgsAllowedStart() {
         return getFgsAllowStart() != REASON_DENIED;
+    }
+
+    /**
+     * Remembers what a call or microphone service was allowed to do when it left the foreground by
+     * itself, for {@link #restoreFgsAllowances}.
+     */
+    void keepFgsAllowances(long nowUptime) {
+        mKeptAllowWiu = getFgsAllowWiu_forCapabilities();
+        mKeptAllowStart = getFgsAllowStart();
+        mKeptFgsAllowancesUntil = nowUptime + KEEP_FGS_ALLOWANCES_MS;
+    }
+
+    /**
+     * Gives the service back what it was allowed to do if it returns to the foreground at once.
+     *
+     * WhatsApp takes its call service out of the foreground during a call and puts it back a few
+     * milliseconds later. With the screen off that counts as a new start from the background: it
+     * is refused, the app loses the microphone, and the other side hears nothing. The service
+     * could have kept all of this by staying in the foreground.
+     */
+    void restoreFgsAllowances(long nowUptime) {
+        if (nowUptime <= mKeptFgsAllowancesUntil) {
+            if (mAllowWiu_noBinding == REASON_DENIED) {
+                mAllowWiu_noBinding = mKeptAllowWiu;
+            }
+            if (mAllowStart_noBinding == REASON_DENIED) {
+                mAllowStart_noBinding = mKeptAllowStart;
+            }
+        }
+        mKeptFgsAllowancesUntil = 0;
     }
 
     void clearFgsAllowWiu() {
