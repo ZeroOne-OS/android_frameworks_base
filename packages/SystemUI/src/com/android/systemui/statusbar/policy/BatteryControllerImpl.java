@@ -494,7 +494,7 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
 
     private void updateEstimateInBackground() {
         if (Flags.batteryChangeReportDeduplication()) {
-            if (mEstimates.isHybridNotificationEnabled()) {
+            if (mEstimates.isHybridNotificationEnabled() && isBatteryEstimateDisplayEnabled()) {
                 mEstimateProvider.get().getEstimate(estimate -> {
                     synchronized (mEstimateLock) {
                         mEstimate = estimate;
