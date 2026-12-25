@@ -263,6 +263,8 @@ data class ZeroOneCcStyleSpec(
     val twoLineTileLabels: Boolean = false,
     val isNothingLayout: Boolean = false,
     val useHorizontalGlassDeck: Boolean = false,
+    // The connected devices are a small pill beside the ringer instead of a strip of their own
+    val pairsDevicesWithRinger: Boolean = false,
     // ColorOS 17 Living Flow / Liquid Acrylic extensions
     val useCometMediaProgress: Boolean = false,
     val useContourGlow: Boolean = false,
@@ -400,7 +402,10 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 footerIconTint = if (isDark) Color.White.copy(alpha = 0.92f) else Color(0xFF1A1C1E),
                 useColumnAlignedSliders = true,
                 useSemanticHyperOsAccents = true,
+                showHyperOsSmartHub = true,
                 defaultSecondaryWideRow = true,
+                defaultRingerModule = true,
+                pairsDevicesWithRinger = true,
                 twoLineTileLabels = true,
             )
         }

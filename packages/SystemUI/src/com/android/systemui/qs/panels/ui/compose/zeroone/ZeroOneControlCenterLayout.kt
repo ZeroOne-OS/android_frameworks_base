@@ -724,7 +724,15 @@ fun ContentScope.ZeroOneControlCenterLayout(
         }
 
         val ringer: @Composable () -> Unit = {
-            if (showRingerModule) {
+            if (spec.pairsDevicesWithRinger) {
+                ZeroOneDevicesAndRingerRow(
+                    showDevices = showSmartHubModule,
+                    showRinger = showRingerModule,
+                    spec = spec,
+                    onDevicesClick = onVolumeSettingsClicked,
+                    modifier = Modifier.dualShadePart(rank = 1.5f, key = "zo_cc_devices_ringer"),
+                )
+            } else if (showRingerModule) {
                 ZeroOneRingerModePill(
                     spec = spec,
                     modifier =
@@ -758,7 +766,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
         }
 
         val devices: @Composable () -> Unit = {
-            if (showSmartHubModule) {
+            if (showSmartHubModule && !spec.pairsDevicesWithRinger) {
                 ZeroOneHyperOsSmartHubStrip(
                     spec = spec,
                     allTiles = allTiles,
@@ -3171,7 +3179,7 @@ private fun Context.resolveTileIcon(icon: IconProvider): SysUiIcon {
  * layouts and Nothing OS Control Center. Syncs live with [AudioManager.RINGER_MODE_CHANGED_ACTION].
  */
 @Composable
-private fun ZeroOneRingerModePill(
+internal fun ZeroOneRingerModePill(
     spec: ZeroOneCcStyleSpec,
     modifier: Modifier = Modifier,
     height: Dp = 58.dp,
