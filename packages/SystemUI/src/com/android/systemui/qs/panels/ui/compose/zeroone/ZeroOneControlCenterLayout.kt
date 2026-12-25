@@ -78,6 +78,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -450,7 +451,8 @@ private fun ZeroOneQsPreset.sectionOrder(): List<ControlCenterSection> {
         // These have a layout of their own
         ZeroOneQsPreset.DEFAULT,
         ZeroOneQsPreset.NOTHING_OS,
-        ZeroOneQsPreset.BLOCKS -> ControlCenterSection.entries
+        ZeroOneQsPreset.BLOCKS,
+        ZeroOneQsPreset.ONE_UI -> ControlCenterSection.entries
     }
 }
 
@@ -3284,6 +3286,32 @@ private fun Context.resolveTileIcon(icon: IconProvider): SysUiIcon {
     } ?: SysUiIcon.Resource(R.drawable.ic_error_outline, null)
 }
 
+/** The ringer mode, kept up to date while shown. Writing it only changes what is drawn. */
+@Composable
+internal fun rememberRingerMode(audioManager: AudioManager?): MutableIntState {
+    val context = LocalContext.current
+    val mode = remember {
+        mutableIntStateOf(audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL)
+    }
+    DisposableEffect(context, audioManager) {
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    mode.intValue = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+                }
+            }
+        runCatching {
+            context.registerReceiver(
+                receiver,
+                IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION),
+                Context.RECEIVER_NOT_EXPORTED,
+            )
+        }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    return mode
+}
+
 /**
  * Live 3-way Ringer Mode segmented pill (Ring / Vibrate / Silent) used by OxygenOS 16 modular
  * layouts and Nothing OS Control Center. Syncs live with [AudioManager.RINGER_MODE_CHANGED_ACTION].
@@ -3297,26 +3325,7 @@ internal fun ZeroOneRingerModePill(
     val context = LocalContext.current
     val view = LocalView.current
     val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
-    var ringerMode by remember {
-        mutableIntStateOf(audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL)
-    }
-
-    DisposableEffect(context, audioManager) {
-        val receiver =
-            object : BroadcastReceiver() {
-                override fun onReceive(ctx: Context?, intent: Intent?) {
-                    ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
-                }
-            }
-        runCatching {
-            context.registerReceiver(
-                receiver,
-                IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION),
-                Context.RECEIVER_NOT_EXPORTED,
-            )
-        }
-        onDispose { runCatching { context.unregisterReceiver(receiver) } }
-    }
+    var ringerMode by rememberRingerMode(audioManager)
 
     val pillShape = RoundedCornerShape(height / 2)
     val items =

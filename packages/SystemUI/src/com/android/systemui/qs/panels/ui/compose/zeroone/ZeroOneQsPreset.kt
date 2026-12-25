@@ -102,7 +102,10 @@ enum class ZeroOneQsPreset(val id: Int) {
     LIQUID_ACRYLIC(11),
 
     /** Blocks: One card with three connections, sliders, a thin media strip and square tiles. */
-    BLOCKS(12);
+    BLOCKS(12),
+
+    /** One UI: Two pills, a card of round tiles, flat sliders with a button each and a media strip. */
+    ONE_UI(13);
 
     companion object {
         fun fromId(id: Int): ZeroOneQsPreset = entries.firstOrNull { it.id == id } ?: DEFAULT
@@ -142,7 +145,8 @@ fun rememberZeroOneCcShowLabels(preset: ZeroOneQsPreset): Boolean {
         else -> when (preset) {
             ZeroOneQsPreset.HYPER_OS,
             ZeroOneQsPreset.IOS_GLASS,
-            ZeroOneQsPreset.NOTHING_OS -> false
+            ZeroOneQsPreset.NOTHING_OS,
+            ZeroOneQsPreset.ONE_UI -> false
             else -> true
         }
     }
@@ -273,6 +277,8 @@ data class ZeroOneCcStyleSpec(
     /** How many of the first tiles are drawn large, in front of the grid. */
     val heroTileCount: Int = 2,
     val hasWideRow: Boolean = true,
+    /** The tiles and their page dots sit in a card. */
+    val usesTileCard: Boolean = false,
     /** One line of media instead of a card. */
     val useMediaStrip: Boolean = false,
     // ColorOS 17 Living Flow / Liquid Acrylic extensions
@@ -1488,6 +1494,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
         }
 
         ZeroOneQsPreset.BLOCKS -> blocksStyleSpec(isDark, scheme)
+        ZeroOneQsPreset.ONE_UI -> oneUiStyleSpec(isDark, scheme)
 
         ZeroOneQsPreset.DEFAULT -> {
             // Unused by Control Center layout (DEFAULT keeps stock AOSP/ZeroOne path),
@@ -1888,4 +1895,5 @@ fun zeroOneHorizontalSliderCorner(preset: ZeroOneQsPreset): Dp? =
         ZeroOneQsPreset.ZEROONE_GLASS -> 26.dp
         ZeroOneQsPreset.LIQUID_ACRYLIC -> 28.dp
         ZeroOneQsPreset.BLOCKS -> 24.dp
+        ZeroOneQsPreset.ONE_UI -> 30.dp
     }

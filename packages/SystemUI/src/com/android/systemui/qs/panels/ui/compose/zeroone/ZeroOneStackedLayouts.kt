@@ -5,9 +5,19 @@
 
 package com.android.systemui.qs.panels.ui.compose.zeroone
 
+import android.app.UiModeManager
+import android.media.AudioManager
+import android.view.HapticFeedbackConstants
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,19 +28,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,7 +69,9 @@ import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
+import com.android.systemui.res.R
 import com.android.systemui.shade.ui.composable.LocalDualShadeMotion
+import com.android.systemui.shade.ui.composable.dualShadeControlGesture
 import com.android.systemui.shade.ui.composable.dualShadePart
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 
@@ -168,6 +195,45 @@ internal fun ContentScope.ZeroOneStackedControlCenterLayout(
         )
     }
 
+    val heroRow: @Composable (List<TileViewModel>, String) -> Unit = { tiles, key ->
+        if (tiles.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().dualShadePart(rank = 0.6f, key = key),
+                horizontalArrangement = Arrangement.spacedBy(Gap),
+            ) {
+                tiles.forEachIndexed { index, tile ->
+                    ZeroOneHeroConnectivityPill(
+                        tile = tile,
+                        heroIndex = index,
+                        spec = spec,
+                        detailsViewModel = detailsViewModel,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (tiles.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+    val tileCard: @Composable (String) -> Unit = { key ->
+        if (pages.isNotEmpty()) {
+            val shape = RoundedCornerShape(spec.mediaCorner)
+            Column(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .dualShadePart(rank = 1.2f, key = key)
+                        .clip(shape)
+                        .background(spec.mediaCardBg, shape)
+                        .presetRim(spec.mediaCardBorder, shape)
+                        .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                tilePages(false, Modifier)
+                if (pages.size > 1) ZeroOnePageDots(pagerState, pages.size, spec)
+            }
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Gap)) {
         GridAnchor()
         if (infoWidgetMode > 0) {
@@ -214,10 +280,34 @@ internal fun ContentScope.ZeroOneStackedControlCenterLayout(
                 tilePages(true, Modifier.dualShadePart(rank = 2.4f, key = "zo_blocks_tiles"))
             }
 
+            // Pills, the tile card, sliders with a button beside each, one line of media
+            ZeroOneQsPreset.ONE_UI -> {
+                heroRow(heroes, "zo_oneui_pills")
+                wideRow()
+                tileCard("zo_oneui_tiles")
+                if (showSliders) {
+                    ZeroOneSlidersWithButtons(
+                        containerViewModel = containerViewModel,
+                        volumeSliderViewModel = volumeSliderViewModel,
+                        spec = spec,
+                        onVolumeSettingsClicked = onVolumeSettingsClicked,
+                        modifier = Modifier.dualShadePart(rank = 1.6f, key = "zo_oneui_sliders"),
+                    )
+                }
+                devicesAndRinger()
+                if (showMedia) {
+                    media(
+                        Modifier.fillMaxWidth()
+                            .height(StripHeight)
+                            .dualShadePart(rank = 2.6f, key = "zo_oneui_media")
+                    )
+                }
+            }
+
             else -> {}
         }
 
-        val dots = pages.size
+        val dots = if (spec.usesTileCard) 1 else pages.size
         if (dots > 1 || showEditButton || footerTelemetryMode > 0) {
             ZeroOneControlCenterFooter(
                 spec = spec,
@@ -327,6 +417,138 @@ private fun ZeroOneVerticalSliderPair(
     }
 }
 
+private val WideSliderHeight = 60.dp
+
+/** Brightness with the dark theme beside it, volume with the ringer mode beside it. */
+@Composable
+private fun ZeroOneSlidersWithButtons(
+    containerViewModel: QuickSettingsContainerViewModel,
+    volumeSliderViewModel: AudioStreamSliderViewModel?,
+    spec: ZeroOneCcStyleSpec,
+    onVolumeSettingsClicked: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val isDark = isSystemInDarkTheme()
+    val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
+    var ringerMode by rememberRingerMode(audioManager)
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Gap)) {
+        if (containerViewModel.isBrightnessSliderVisible) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                ZeroOneHorizontalBrightnessSlider(
+                    viewModel = containerViewModel.brightnessSliderViewModel,
+                    spec = spec,
+                    modifier = Modifier.weight(1f).height(WideSliderHeight),
+                )
+                ZeroOneRoundToggle(
+                    iconRes = R.drawable.moon,
+                    active = isDark,
+                    description = stringResource(R.string.quick_settings_ui_mode_night_label),
+                    spec = spec,
+                    onClick = {
+                        context
+                            .getSystemService(UiModeManager::class.java)
+                            ?.setNightModeActivated(!isDark)
+                    },
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            ZeroOneHorizontalVolumeSlider(
+                viewModel = volumeSliderViewModel,
+                spec = spec,
+                onSettingsClicked = onVolumeSettingsClicked,
+                modifier = Modifier.weight(1f).height(WideSliderHeight),
+            )
+            ZeroOneRoundToggle(
+                iconRes =
+                    when (ringerMode) {
+                        AudioManager.RINGER_MODE_VIBRATE -> R.drawable.ic_volume_ringer_vibrate
+                        AudioManager.RINGER_MODE_SILENT -> R.drawable.ic_volume_ringer_mute
+                        else -> R.drawable.ic_volume_ringer
+                    },
+                active = ringerMode != AudioManager.RINGER_MODE_NORMAL,
+                description = stringResource(R.string.zeroone_qs_module_ringer),
+                spec = spec,
+                onClick = {
+                    val next =
+                        when (ringerMode) {
+                            AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
+                            AudioManager.RINGER_MODE_VIBRATE -> AudioManager.RINGER_MODE_SILENT
+                            else -> AudioManager.RINGER_MODE_NORMAL
+                        }
+                    runCatching {
+                        audioManager?.ringerMode = next
+                        ringerMode = next
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ZeroOneRoundToggle(
+    @DrawableRes iconRes: Int,
+    active: Boolean,
+    description: String,
+    spec: ZeroOneCcStyleSpec,
+    onClick: () -> Unit,
+) {
+    val view = LocalView.current
+    val background by
+        animateColorAsState(
+            if (active) spec.tileActiveBg else spec.heroInactiveBg,
+            tween(180),
+            label = "RoundToggleBg",
+        )
+    val rim = if (active) spec.tileActiveBorder else spec.heroInactiveBorder
+    Box(
+        modifier =
+            Modifier.size(WideSliderHeight)
+                .dualShadeControlGesture()
+                .clip(CircleShape)
+                .background(background, CircleShape)
+                .presetRim(rim, CircleShape)
+                .clickable {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    onClick()
+                }
+                .semantics {
+                    contentDescription = description
+                    role = Role.Switch
+                    toggleableState = ToggleableState(active)
+                },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = safePainterResource(iconRes),
+            contentDescription = null,
+            tint = if (active) spec.tileActiveIcon else spec.heroIconInactiveTint,
+            modifier = Modifier.size(23.dp),
+        )
+    }
+}
+
+@Composable
+private fun ZeroOnePageDots(pagerState: PagerState, count: Int, spec: ZeroOneCcStyleSpec) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(count) { index ->
+            val selected = index == pagerState.currentPage
+            val width by animateDpAsState(if (selected) 12.dp else 5.dp, label = "PageDotWidth")
+            Box(
+                Modifier.size(width = width, height = 5.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) spec.footerDotActive else spec.footerDotInactive)
+            )
+        }
+    }
+}
+
 /**
  * The tiles that are left, in pages of [rows] rows. With [labelInside] and labels on, a tile fills
  * its column and carries its name; tiles that are round or a pill keep the name outside.
@@ -430,5 +652,5 @@ private fun ZeroOneTileRow(
     }
 }
 
-private fun Modifier.presetRim(rim: ZeroOneBorderSpec?, shape: RoundedCornerShape): Modifier =
+private fun Modifier.presetRim(rim: ZeroOneBorderSpec?, shape: Shape): Modifier =
     if (rim == null) this else border(rim.width, rim.brush, shape)

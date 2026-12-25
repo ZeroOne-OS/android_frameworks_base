@@ -5,6 +5,7 @@
 
 package com.android.systemui.qs.panels.ui.compose.zeroone
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
@@ -104,6 +105,7 @@ private fun stackedStyle(
 private val SmokedSurface = Color(0x6614110F)
 private val PaperSurface = Color(0xB8FFFFFF)
 private val DarkInk = Color(0xFF1A1C1E)
+private val WhiteInk = Color(0xF2FFFFFF)
 
 /** Connections in one card, flat sliders, square tiles; white over smoke with a touch of accent. */
 internal fun blocksStyleSpec(isDark: Boolean, scheme: ColorScheme): ZeroOneCcStyleSpec {
@@ -116,7 +118,7 @@ internal fun blocksStyleSpec(isDark: Boolean, scheme: ColorScheme): ZeroOneCcSty
             colors =
                 StackedColors(
                     surface = surface,
-                    onSurface = if (isDark) Color(0xF2FFFFFF) else DarkInk,
+                    onSurface = if (isDark) WhiteInk else DarkInk,
                     tile = surface,
                     active = active,
                     onActive = onActive,
@@ -134,3 +136,32 @@ internal fun blocksStyleSpec(isDark: Boolean, scheme: ColorScheme): ZeroOneCcSty
         )
         .copy(heroTileCount = 3, useMediaStrip = true)
 }
+
+/** Capsules, and the round tiles in a card; what is on takes the accent color. */
+internal fun oneUiStyleSpec(isDark: Boolean, scheme: ColorScheme): ZeroOneCcStyleSpec =
+    stackedStyle(
+            preset = ZeroOneQsPreset.ONE_UI,
+            colors =
+                StackedColors(
+                    surface = if (isDark) SmokedSurface else PaperSurface,
+                    onSurface = if (isDark) WhiteInk else DarkInk,
+                    tile = if (isDark) Color(0x40000000) else Color(0x12000000),
+                    active = scheme.primary,
+                    onActive = scheme.onPrimary,
+                    sliderFill = Color(0xF0FFFFFF),
+                    onSliderFill = DarkInk,
+                ),
+            heroCorner = 34.dp,
+            cardCorner = 34.dp,
+            sliderCorner = 32.dp,
+            tileShape = CircleShape,
+            tileSize = 52.dp,
+            topHeight = 148.dp,
+            columns = 4,
+            rows = 2,
+        )
+        .let {
+            // A white fill needs a track that is not white too
+            if (isDark) it else it.copy(sliderTrackBg = Color(0x99C3CAD4))
+        }
+        .copy(usesTileCard = true, useMediaStrip = true)
