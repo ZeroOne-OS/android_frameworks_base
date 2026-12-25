@@ -17,6 +17,7 @@ package com.android.server.multisensory.playback;
 
 import android.annotation.Hide;
 import android.annotation.NonNull;
+import android.annotation.Nullable;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
 import android.os.Binder;
@@ -27,6 +28,7 @@ import android.util.IndentingPrintWriter;
 import android.util.Slog;
 import android.util.SparseIntArray;
 
+import com.android.internal.annotations.GuardedBy;
 import com.android.server.LocalServices;
 import com.android.server.multisensory.MultisensoryServiceScope;
 import com.android.server.multisensory.repository.MultisensoryRepository;
@@ -50,6 +52,7 @@ public final class MultisensoryPlayerDefault {
 
     private final @NonNull AudioAttributes mAudioAttributes;
     private final SoundPool mSoundPool;
+    @GuardedBy("mTokenSoundIds")
     private final SparseIntArray mTokenSoundIds = new SparseIntArray();
     private int mCurrentSoundId = -1;
 
@@ -70,17 +73,28 @@ public final class MultisensoryPlayerDefault {
     public void loadAudioResources(@NonNull MultisensoryRepository repository) {
         int[] tokens = MultisensoryManager.getMultisensoryTokens();
         for (int token : tokens) {
-            String soundUri = repository.getSoundEffect(token);
-            if (soundUri != null) {
-                try {
-                    int soundId = mSoundPool.load(soundUri, 1);
-                    if (soundId != 0) {
-                        mTokenSoundIds.put(token, soundId);
-                    }
-                } catch (Exception e) {
-                    Slog.e(TAG, "Failed to load SoundPool resource for token " + token, e);
-                }
+            loadAudioResource(token, repository.getSoundEffect(token));
+        }
+    }
+
+    /**
+     * Load the sound of one token, in place of the one it had. A sound that cannot be loaded leaves
+     * the old one.
+     */
+    public void loadAudioResource(
+            @MultisensoryManager.Token int token, @Nullable String soundUri) {
+        if (soundUri == null) return;
+        try {
+            int soundId = mSoundPool.load(soundUri, 1);
+            if (soundId == 0) return;
+            int oldSoundId;
+            synchronized (mTokenSoundIds) {
+                oldSoundId = mTokenSoundIds.get(token, 0);
+                mTokenSoundIds.put(token, soundId);
             }
+            if (oldSoundId != 0) mSoundPool.unload(oldSoundId);
+        } catch (Exception e) {
+            Slog.e(TAG, "Failed to load SoundPool resource for token " + token, e);
         }
     }
 
@@ -123,7 +137,10 @@ public final class MultisensoryPlayerDefault {
                         mVibratorId, effect, attributes, reason, mBinderToken);
 
                 // Audio
-                int soundId = mTokenSoundIds.get(tokenConstant, -1);
+                int soundId;
+                synchronized (mTokenSoundIds) {
+                    soundId = mTokenSoundIds.get(tokenConstant, -1);
+                }
                 if (soundId != -1) {
                     mSoundPool.play(
                             soundId,
@@ -176,7 +193,9 @@ public final class MultisensoryPlayerDefault {
         ipw.println("Default Player:");
         ipw.increaseIndent();
         ipw.println("Target Vibrator ID: " + mVibratorId);
-        ipw.println("Loaded SoundPool sound count: " + mTokenSoundIds.size());
+        synchronized (mTokenSoundIds) {
+            ipw.println("Loaded SoundPool sound count: " + mTokenSoundIds.size());
+        }
         ipw.println("Audio attributes for audio playback: " + mAudioAttributes);
         ipw.decreaseIndent();
     }

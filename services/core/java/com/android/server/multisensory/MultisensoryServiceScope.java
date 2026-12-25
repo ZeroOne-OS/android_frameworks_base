@@ -23,6 +23,7 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresNoPermission;
 import android.content.ContentResolver;
+import android.database.ContentObserver;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.os.Trace;
@@ -33,16 +34,19 @@ import android.os.multisensory.IMultisensoryPlayer;
 import android.os.multisensory.IMultisensoryPlayerCapabilitiesCallback;
 import android.os.multisensory.IMultisensoryPlayerLoadCallback;
 import android.os.multisensory.MultisensoryManager;
+import android.provider.Settings;
 import android.util.IndentingPrintWriter;
 import android.util.Slog;
 
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.internal.os.BackgroundThread;
 import com.android.internal.util.RingBuffer;
 import com.android.server.multisensory.logging.MultisensoryPlaybackRecord;
 import com.android.server.multisensory.playback.MultisensoryPlayerDefault;
 import com.android.server.multisensory.playback.MultisensoryRemotePlayerScope;
 import com.android.server.multisensory.repository.MultisensoryRepository;
+import com.android.server.multisensory.repository.sound.MultisensorySoundData;
 
 import java.util.Locale;
 
@@ -130,6 +134,27 @@ public class MultisensoryServiceScope {
             @NonNull ContentResolver contentResolver) {
         mRepository.initialize(deviceVibrator, contentResolver);
         mDefaultPlayer.loadAudioResources(mRepository);
+        observeSounds(contentResolver);
+    }
+
+    /** A sound picked in ZeroOne Hub is used right away, not after the next boot. */
+    private void observeSounds(@NonNull ContentResolver contentResolver) {
+        for (int token : MultisensoryManager.getMultisensoryTokens()) {
+            String soundName = MultisensorySoundData.getSoundNameForToken(token);
+            if (soundName == null) continue;
+            contentResolver.registerContentObserver(
+                    Settings.Global.getUriFor(soundName),
+                    /* notifyForDescendants= */ false,
+                    new ContentObserver(BackgroundThread.getHandler()) {
+                        @Override
+                        public void onChange(boolean selfChange) {
+                            if (mRepository.reloadSoundEffect(token, contentResolver)) {
+                                mDefaultPlayer.loadAudioResource(
+                                        token, mRepository.getSoundEffect(token));
+                            }
+                        }
+                    });
+        }
     }
 
     private void onRemotePlayerDropped(long droppedPlayerId) {

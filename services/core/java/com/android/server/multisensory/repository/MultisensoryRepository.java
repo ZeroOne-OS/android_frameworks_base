@@ -28,6 +28,8 @@ import com.android.server.multisensory.repository.haptics.MultisensoryComposedEf
 import com.android.server.multisensory.repository.haptics.MultisensoryHapticEffect;
 import com.android.server.multisensory.repository.sound.MultisensorySoundData;
 
+import java.util.Objects;
+
 /**
  * The repository that contains and manages multisensory data
  */
@@ -55,15 +57,29 @@ public class MultisensoryRepository {
                             token,
                             deviceVibrator.getInfo(),
                             deviceVibrator.getEnvelopeEffectInfo()));
-            String soundResource = MultisensorySoundData.getSoundNameForToken(token);
-            String soundUri;
-            if (soundResource != null) {
-                soundUri = Settings.Global.getString(contentResolver, soundResource);
-            } else {
-                soundUri = null;
-            }
-            mSoundEffects.put(token, soundUri);
+            mSoundEffects.put(token, readSoundUri(token, contentResolver));
         }
+    }
+
+    private static @Nullable String readSoundUri(
+            @MultisensoryManager.Token int token, @NonNull ContentResolver contentResolver) {
+        String soundResource = MultisensorySoundData.getSoundNameForToken(token);
+        return soundResource != null
+                ? Settings.Global.getString(contentResolver, soundResource) : null;
+    }
+
+    /**
+     * Read the audio resource of a token again, after its setting changed.
+     *
+     * @return whether it is another one now.
+     */
+    public boolean reloadSoundEffect(
+            @MultisensoryManager.Token int token, @NonNull ContentResolver contentResolver) {
+        String soundUri = readSoundUri(token, contentResolver);
+        if (Objects.equals(soundUri, mSoundEffects.get(token))) return false;
+        // The key is there since initialize(), so this only swaps the value under its readers
+        mSoundEffects.put(token, soundUri);
+        return true;
     }
 
     /** Get the haptic effect for a given token */

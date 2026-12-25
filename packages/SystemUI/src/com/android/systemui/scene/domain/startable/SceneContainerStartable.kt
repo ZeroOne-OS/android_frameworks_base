@@ -19,10 +19,13 @@ package com.android.systemui.scene.domain.startable
 import android.app.DreamManager
 import android.app.StatusBarManager
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.PowerManager
 import android.os.UserHandle
 import android.os.VibrationAttributes
 import android.provider.Settings
+import android.util.Log
 import android.view.SurfaceControl
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.snapshotFlow
@@ -95,6 +98,7 @@ import com.google.android.msdl.data.model.MSDLToken
 import com.google.android.msdl.domain.InteractionProperties
 import com.google.android.msdl.domain.MSDLPlayer
 import dagger.Lazy
+import java.io.IOException
 import java.io.PrintWriter
 import java.util.Optional
 import javax.inject.Inject
@@ -434,10 +438,20 @@ constructor(
                         launch {
                             deviceEntryHapticsInteractor.playSuccessHapticOnDeviceEntry.collect {
                                 currentScene ->
+                                val playAudio = deviceEntryHapticsInteractor.isEntrySoundEnabled()
                                 if (!isFpHapticEnabled(Settings.System.FP_SUCCESS_VIBRATE)) {
+                                    // The haptic carries the unlock sound: turning the vibration
+                                    // off must not turn off the sound too.
+                                    if (
+                                        playAudio &&
+                                            Flags.useMultisensoryManagerFeedback() &&
+                                            android.os.multisensory.Flags
+                                                .enableMultisensoryFeedback()
+                                    ) {
+                                        withContext(backgroundDispatcher) { playUnlockSound() }
+                                    }
                                     return@collect
                                 }
-                                val playAudio = deviceEntryHapticsInteractor.isEntrySoundEnabled()
                                 if (
                                     Flags.useMultisensoryManagerFeedback() &&
                                         android.os.multisensory.Flags.enableMultisensoryFeedback()
@@ -469,6 +483,43 @@ constructor(
                     }
                 }
             }
+        }
+    }
+
+    /** Held until it is done: a player nobody refers to can be collected while it plays. */
+    @Volatile private var unlockSoundPlayer: MediaPlayer? = null
+
+    /** The unlock sound of the settings, without a vibration. */
+    private fun playUnlockSound() {
+        val path =
+            Settings.Global.getString(
+                applicationContext.contentResolver,
+                Settings.Global.UNLOCK_SOUND,
+            ) ?: return
+        unlockSoundPlayer?.release()
+        val player = MediaPlayer()
+        unlockSoundPlayer = player
+        try {
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            player.setOnCompletionListener { finished ->
+                finished.release()
+                if (unlockSoundPlayer === finished) unlockSoundPlayer = null
+            }
+            player.setOnErrorListener { failed, _, _ ->
+                failed.release()
+                true
+            }
+            player.setDataSource(path)
+            player.prepare()
+            player.start()
+        } catch (e: IOException) {
+            Log.w(TAG, "Cannot play the unlock sound", e)
+            player.release()
         }
     }
 
