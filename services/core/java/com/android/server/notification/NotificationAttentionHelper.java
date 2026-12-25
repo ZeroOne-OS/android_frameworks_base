@@ -1172,6 +1172,13 @@ public final class NotificationAttentionHelper {
     }
 
     private boolean isPoliteNotificationFeatureEnabled(final NotificationRecord record) {
+        // Apps set to always alert are not turned down by this cooldown either
+        synchronized (mLock) {
+            if (mZeroOneCooldownExempt.contains(record.getSbn().getPackageName())) {
+                return false;
+            }
+        }
+
         // The user can enable/disable all intelligence features in Settings
         if (!mIntelligenceEnabled.getOrDefault(record.getSbn().getNormalizedUserId(), true)) {
             return false;
