@@ -145,6 +145,7 @@ import com.android.systemui.controls.ui.ControlsActivity
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.controls.ui.view.MediaHost
 import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
+import com.android.systemui.media.remedia.shared.model.AppIconType
 import com.android.systemui.media.remedia.shared.model.MediaSessionState
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
@@ -1493,7 +1494,13 @@ private fun ZeroOneLiveMediaCardPage(
                             ) {
                                 SysUiComposeIcon(
                                     icon = card.appIconModel.appIcon,
-                                    tint = primaryInk,
+                                    // A tint turns an icon with its own colors into a plain disc
+                                    tint =
+                                        if (card.appIconModel.type == AppIconType.COLORIZED) {
+                                            primaryInk
+                                        } else {
+                                            Color.Unspecified
+                                        },
                                     modifier = Modifier.size(if (spec.useThumbnailMediaCard) 20.dp else 16.dp),
                                 )
                             }
