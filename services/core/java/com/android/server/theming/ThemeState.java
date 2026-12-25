@@ -45,6 +45,7 @@ import java.util.Set;
  * @param contrast      The user-selected contrast level.
  * @param style         The theme style, e.g., TONAL_SPOT, VIBRANT.
  * @param blackTheme    {@code true} if the dark theme uses pure black surfaces.
+ * @param tuning        The user's adjustments of the generated palettes.
  * @param childProfiles A set of user IDs for associated profiles.
  * @param timeStamp     A timestamp also used to force updates.
  */
@@ -57,6 +58,7 @@ public record ThemeState(
         float contrast,
         int style,
         boolean blackTheme,
+        ThemeTuning tuning,
         Set<Integer> childProfiles,
         long timeStamp
 ) {
@@ -64,7 +66,7 @@ public record ThemeState(
             @ThemeStyle.Type Integer style, boolean blackTheme, Set<Integer> childProfiles,
             long timeStamp) {
         this(userId, isSetup, seeds == null ? ThemeSeeds.of() : seeds,
-                contrast, style == null ? 0 : style, blackTheme,
+                contrast, style == null ? 0 : style, blackTheme, ThemeTuning.DEFAULT,
                 Collections.unmodifiableSet(new HashSet<>(childProfiles)),
                 timeStamp); // Delegates to canonical
     }
@@ -81,6 +83,7 @@ public record ThemeState(
                 contrast,
                 style,
                 blackTheme,
+                tuning,
                 childProfiles,
                 timeStamp
         );
@@ -98,6 +101,7 @@ public record ThemeState(
                 contrast,
                 newStyle,
                 blackTheme,
+                tuning,
                 childProfiles,
                 timeStamp
         );
@@ -115,6 +119,7 @@ public record ThemeState(
                 newContrast,
                 style,
                 blackTheme,
+                tuning,
                 childProfiles,
                 timeStamp
         );
@@ -132,6 +137,25 @@ public record ThemeState(
                 contrast,
                 style,
                 newBlackTheme,
+                tuning,
+                childProfiles,
+                timeStamp
+        );
+    }
+
+    ThemeState withTuning(ThemeTuning newTuning) {
+        if (tuning.equals(newTuning)) {
+            return this;
+        }
+
+        return new ThemeState(
+                userId,
+                isSetup,
+                seeds,
+                contrast,
+                style,
+                blackTheme,
+                newTuning,
                 childProfiles,
                 timeStamp
         );
@@ -152,6 +176,7 @@ public record ThemeState(
                 contrast,
                 style,
                 blackTheme,
+                tuning,
                 newChildProfiles,
                 timeStamp
         );
@@ -169,6 +194,7 @@ public record ThemeState(
                 contrast,
                 style,
                 blackTheme,
+                tuning,
                 childProfiles,
                 timeStamp
         );
@@ -189,6 +215,7 @@ public record ThemeState(
                 contrast,
                 style,
                 blackTheme,
+                tuning,
                 Collections.unmodifiableSet(newChildProfiles),
                 timeStamp
         );
@@ -203,6 +230,7 @@ public record ThemeState(
                 contrast,
                 style,
                 blackTheme,
+                tuning,
                 childProfiles,
                 System.currentTimeMillis()
         );
@@ -213,6 +241,7 @@ public record ThemeState(
         return "{" + "\"userId\":" + userId + "," + "\"isSetup\":" + isSetup + "," + "\"seeds\":"
                 + seeds + "," + "\"contrast\":" + contrast + "," + "\"style\":\""
                 + ThemeStyle.toString(style) + "\"," + "\"blackTheme\":" + blackTheme + ","
+                + "\"tuning\":\"" + tuning + "\","
                 + "\"childProfiles\":" + childProfiles + "," + "\"timeStamp\":" + timeStamp + "}";
     }
 
@@ -227,6 +256,7 @@ public record ThemeState(
         pw.println(prefix + "contrast: " + contrast);
         pw.println(prefix + "style: " + ThemeStyle.toString(style));
         pw.println(prefix + "blackTheme: " + blackTheme);
+        pw.println(prefix + "tuning: " + tuning);
         pw.println(prefix + "childProfiles: " + childProfiles);
         pw.println(prefix + "timeStamp: " + timeStamp);
     }

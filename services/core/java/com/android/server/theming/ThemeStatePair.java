@@ -80,6 +80,12 @@ public class ThemeStatePair {
     @GuardedBy("mLock")
     private ColorScheme mLightScheme;
 
+    ThemeStatePair(int userId, boolean isSetup, ThemeSeeds seedColors, float contrast,
+            @ThemeStyle.Type Integer style, boolean blackTheme, ThemeEnvironment environment) {
+        this(userId, isSetup, seedColors, contrast, style, blackTheme, ThemeTuning.DEFAULT,
+                environment);
+    }
+
     /**
      * Constructs a new ThemeStatePair object.
      *
@@ -89,6 +95,7 @@ public class ThemeStatePair {
      * @param contrast    The initial contrast value for the user's theme.
      * @param style       The initial style for the user's theme.
      * @param blackTheme  Whether the user's dark theme initially uses pure black surfaces.
+     * @param tuning      The user's initial adjustments of the generated palettes.
      * @param environment The system-wide theme environment.
      */
     @SuppressLint("WrongConstant")
@@ -99,19 +106,20 @@ public class ThemeStatePair {
             float contrast,
             @ThemeStyle.Type Integer style,
             boolean blackTheme,
+            ThemeTuning tuning,
             ThemeEnvironment environment) {
 
         this.userId = userId;
         this.mEnvironment = environment;
 
         ThemeState initialState = new ThemeState(userId, isSetup, seedColors, contrast, style,
-                blackTheme, Collections.unmodifiableSet(new HashSet<>()), 0);
+                blackTheme, Collections.unmodifiableSet(new HashSet<>()), 0).withTuning(tuning);
 
         List<Integer> seedArgb = toArgbList(seedColors.getAllSeeds());
-        mDarkScheme = new ColorScheme(seedArgb, true, style, contrast,
-                environment.getConfig().specVersion(), environment.getConfig().platform());
-        mLightScheme = new ColorScheme(seedArgb, false, style, contrast,
-                environment.getConfig().specVersion(), environment.getConfig().platform());
+        mDarkScheme = tuning.createScheme(seedArgb, true, style, contrast,
+                environment.getConfig());
+        mLightScheme = tuning.createScheme(seedArgb, false, style, contrast,
+                environment.getConfig());
 
         mPending = initialState;
         mCurrent = initialState;
@@ -167,6 +175,17 @@ public class ThemeStatePair {
     void applyBlackTheme(boolean newBlackTheme) {
         synchronized (mLock) {
             mPending = mPending.withBlackTheme(newBlackTheme);
+        }
+    }
+
+    /**
+     * Applies the user's adjustments of the generated palettes to the pending theme state.
+     *
+     * @param newTuning The new adjustments to apply.
+     */
+    void applyTuning(ThemeTuning newTuning) {
+        synchronized (mLock) {
+            mPending = mPending.withTuning(newTuning);
         }
     }
 
@@ -349,14 +368,10 @@ public class ThemeStatePair {
 
         Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: Monet Calculation");
         List<Integer> seedArgb = toArgbList(stateToCommit.seeds().getAllSeeds());
-        ColorScheme newDarkScheme = new ColorScheme(seedArgb, true,
-                stateToCommit.style(), stateToCommit.contrast(),
-                mEnvironment.getConfig().specVersion(),
-                mEnvironment.getConfig().platform());
-        ColorScheme newLightScheme = new ColorScheme(seedArgb, false,
-                stateToCommit.style(), stateToCommit.contrast(),
-                mEnvironment.getConfig().specVersion(),
-                mEnvironment.getConfig().platform());
+        ColorScheme newDarkScheme = stateToCommit.tuning().createScheme(seedArgb, true,
+                stateToCommit.style(), stateToCommit.contrast(), mEnvironment.getConfig());
+        ColorScheme newLightScheme = stateToCommit.tuning().createScheme(seedArgb, false,
+                stateToCommit.style(), stateToCommit.contrast(), mEnvironment.getConfig());
         Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
 
         synchronized (mLock) {
@@ -402,12 +417,13 @@ public class ThemeStatePair {
             return false;
         }
 
-        // Checks if overlay related state attributes (contrast, seedColor, Style and black theme)
-        // are different. Only in this case we must regenerate a new Overlay
+        // Checks if overlay related state attributes (contrast, seedColor, Style, black theme and
+        // tuning) are different. Only in this case we must regenerate a new Overlay
         if (Objects.equals(mCurrent.seeds(), mPending.seeds())
                 && mCurrent.contrast() == mPending.contrast()
                 && mCurrent.style() == mPending.style()
-                && mCurrent.blackTheme() == mPending.blackTheme()) {
+                && mCurrent.blackTheme() == mPending.blackTheme()
+                && Objects.equals(mCurrent.tuning(), mPending.tuning())) {
             Slog.d(TAG, "User " + userId + " state updated, but new overlay was not necessary");
             return false;
         }

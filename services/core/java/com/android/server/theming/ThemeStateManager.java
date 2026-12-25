@@ -79,6 +79,9 @@ public class ThemeStateManager {
     @GuardedBy("mLock")
     private final SparseArray<ThemeStatePair> mThemeStates = new SparseArray<>();
 
+    @GuardedBy("mLock")
+    private final SparseArray<ThemeCustomizations> mCustomizations = new SparseArray<>();
+
     private final Context mContext;
     private final ExecutorService mUpdateExecutor;
     private final ThemeEnvironment mEnvironment;
@@ -211,6 +214,49 @@ public class ThemeStateManager {
     }
 
     /**
+     * Called when a user's picked overlay packages or palette adjustments are loaded or change.
+     *
+     * @param userId         The ID of the user updating the theme.
+     * @param customizations The new customizations.
+     */
+    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    public void onCustomizationsChange(int userId, @NonNull ThemeCustomizations customizations) {
+        final ThemeStatePair statePair;
+        synchronized (mLock) {
+            mCustomizations.put(userId, customizations);
+            statePair = mThemeStates.get(userId);
+        }
+
+        applyOverlayPackages(userId);
+
+        // A user that is still loading gets the tuning with its first state.
+        if (statePair != null) {
+            statePair.applyTuning(customizations.tuning());
+            reevaluateSystemTheme();
+        }
+    }
+
+    /** Enables the overlay packages a user picked. Runs in order with the color updates. */
+    private void applyOverlayPackages(int userId) {
+        mUpdateExecutor.submit(() -> {
+            final ThemeCustomizations customizations;
+            final boolean isCurrentUser;
+            synchronized (mLock) {
+                customizations = mCustomizations.get(userId);
+                isCurrentUser = userId == mCurrentUserId;
+            }
+            if (customizations == null) return;
+
+            try {
+                mThemeOverlayHelper.applyOverlayPackages(userId, isCurrentUser,
+                        mEnvironment.getProfileIds(userId), customizations.overlayPackages());
+            } catch (RuntimeException e) {
+                Slog.e(TAG, "Failed to apply overlay packages for user " + userId, e);
+            }
+        });
+    }
+
+    /**
      * Called when the setup process is completed for a user.
      *
      * @param userId The ID of the user who completed setup.
@@ -236,6 +282,7 @@ public class ThemeStateManager {
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     public void onProfileAdd(int userId, int profile) {
         getState(userId).addProfile(profile);
+        applyOverlayPackages(userId);
         reevaluateSystemTheme();
     }
 
@@ -290,8 +337,10 @@ public class ThemeStateManager {
             } else {
                 // CASE 3: userId is a new user
                 Slog.d(TAG, "New user " + userId + " loaded.");
+                ThemeCustomizations customizations =
+                        mCustomizations.get(userId, ThemeCustomizations.DEFAULT);
                 ThemeStatePair newState = new ThemeStatePair(userId, isSetup, seedColors, contrast,
-                        style, blackTheme, mEnvironment);
+                        style, blackTheme, customizations.tuning(), mEnvironment);
                 int[] profiles = mEnvironment.getProfileIds(userId);
 
                 for (int profileId : profiles) {
@@ -336,6 +385,7 @@ public class ThemeStateManager {
             mCurrentUserId = to;
         }
         getState(to).forceUpdate();
+        applyOverlayPackages(to);
         reevaluateSystemTheme();
     }
 
@@ -348,6 +398,7 @@ public class ThemeStateManager {
     public void onUserStopped(int userId) {
         synchronized (mLock) {
             mThemeStates.remove(userId);
+            mCustomizations.remove(userId);
             for (int i = 0; i < mThemeStates.size(); i++) {
                 mThemeStates.valueAt(i).removeProfile(userId);
             }

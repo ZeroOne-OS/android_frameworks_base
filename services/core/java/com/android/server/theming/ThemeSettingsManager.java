@@ -227,6 +227,21 @@ public class ThemeSettingsManager {
     }
 
     /**
+     * Reads the overlay packages and palette adjustments the specified user picked.
+     *
+     * @param userId          The ID of the user.
+     * @param contentResolver The content resolver to use.
+     * @return the user's customizations, or the default look if there are none.
+     */
+    @NonNull
+    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    public ThemeCustomizations getCustomizations(@UserIdInt int userId,
+            @NonNull ContentResolver contentResolver) {
+        return ThemeCustomizations.fromJson(Settings.Secure.getStringForUser(contentResolver,
+                Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES, userId));
+    }
+
+    /**
      * Invalidates the settings cache for a specific user.
      * This forces the next getSettings call to read from disk.
      */

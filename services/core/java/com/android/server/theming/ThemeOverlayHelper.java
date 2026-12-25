@@ -39,6 +39,8 @@ import com.android.systemui.monet.ColorScheme;
 import com.android.systemui.monet.DynamicColors;
 
 import com.google.ux.material.libmonet.dynamiccolor.DynamicColor;
+import com.google.ux.material.libmonet.dynamiccolor.DynamicScheme;
+import com.google.ux.material.libmonet.palettes.TonalPalette;
 
 import java.util.HashMap;
 import java.util.List;
@@ -59,6 +61,11 @@ public class ThemeOverlayHelper {
     private static final String ANDROID_PACKAGE = "android";
 
     private static final String OVERLAY_NAME_DYNAMIC = "dynamic";
+
+    private static final String[] TUNED_CHECK_COLORS = {
+            "accent1_500", "accent2_500", "accent3_500", "neutral1_500", "neutral2_500",
+            "outline_variant", "primary_container"
+    };
 
     private final OverlayManagerInternal mOverlayManager;
 
@@ -143,6 +150,10 @@ public class ThemeOverlayHelper {
                 .createConfigurationContext(dayConfig).getResources();
 
         try {
+            if (darkScheme.isTuned() || lightScheme.isTuned()) {
+                return isTunedColorSchemeApplied(res, darkScheme, lightScheme);
+            }
+
             boolean result = checkColorMatch(res, R.color.system_accent1_500_dark,
                     darkScheme.getAccent1().getS500()) && checkColorMatch(res,
                     R.color.system_accent1_500_light, lightScheme.getAccent1().getS500())
@@ -178,6 +189,60 @@ public class ThemeOverlayHelper {
             Slog.w(TAG, "Resource not found while checking if ColorScheme is applied", e);
             return false;
         }
+    }
+
+    /**
+     * The palettes of a tuned ColorScheme only approximate the values of the overlay, so compare
+     * with the values the overlay is built from.
+     */
+    private boolean isTunedColorSchemeApplied(Resources res, ColorScheme darkScheme,
+            ColorScheme lightScheme) {
+        final Map<String, DynamicColor> colors = new HashMap<>();
+        colors.putAll(getAccentPalette(darkScheme));
+        colors.putAll(getNeutralPalette(darkScheme));
+        colors.putAll(DynamicColors.getAllDynamicColorsMapped());
+
+        for (String name : TUNED_CHECK_COLORS) {
+            final DynamicColor color = colors.get(name);
+            if (color == null) continue;
+            final String prefix = "system_" + name;
+            if (!checkColorMatch(res, getColorId(res, prefix + "_dark"),
+                    resolveColor(color, darkScheme))
+                    || !checkColorMatch(res, getColorId(res, prefix + "_light"),
+                    resolveColor(color, lightScheme))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int getColorId(Resources res, String name) {
+        return res.getIdentifier(name, "color", ANDROID_PACKAGE);
+    }
+
+    private static Map<String, DynamicColor> getAccentPalette(ColorScheme scheme) {
+        return DynamicColors.getAllAccentPalette(scheme.getLuminanceFactor(),
+                scheme.getChromaFactor(), scheme.isWholePalette());
+    }
+
+    private static Map<String, DynamicColor> getNeutralPalette(ColorScheme scheme) {
+        return scheme.isBackgroundTinted()
+                ? DynamicColors.getAllNeutralPalette(scheme.getLuminanceFactor(),
+                        scheme.getChromaFactor(), scheme.isWholePalette())
+                : DynamicColors.getAllNeutralPalette();
+    }
+
+    /** Resolves a color, taking the neutral ones from the background seed if there is one. */
+    private static int resolveColor(DynamicColor color, ColorScheme scheme) {
+        final DynamicScheme material = scheme.getMaterialScheme();
+        final DynamicScheme background = scheme.getBgMaterialScheme();
+        if (background != null && background != material) {
+            final TonalPalette palette = color.palette.apply(material);
+            if (palette == material.neutralPalette || palette == material.neutralVariantPalette) {
+                return color.getArgb(background);
+            }
+        }
+        return color.getArgb(material);
     }
 
     private boolean checkColorMatch(Resources res, int resId, int schemeValue) {
@@ -277,6 +342,65 @@ public class ThemeOverlayHelper {
         }
     }
 
+    /**
+     * Enables the overlay packages the user picked and disables the others of their categories.
+     * Commits only what differs, so repeated calls do not reload resources.
+     *
+     * @param userId        The user who picked the packages.
+     * @param applyToSystem Whether to apply them to the system user as well, for SystemUI.
+     * @param profileIds    The profiles of the user.
+     * @param selected      The picked overlay package of each category.
+     */
+    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    public void applyOverlayPackages(int userId, boolean applyToSystem, int[] profileIds,
+            Map<String, String> selected) {
+        final OverlayManagerTransaction.Builder transaction =
+                new OverlayManagerTransaction.Builder();
+        boolean changed = addOverlayPackages(transaction, userId, selected, /* isOwner */ true);
+        if (applyToSystem && userId != UserHandle.USER_SYSTEM) {
+            changed |= addOverlayPackages(transaction, UserHandle.USER_SYSTEM, selected,
+                    /* isOwner */ false);
+        }
+        for (int profileId : profileIds) {
+            if (profileId != userId) {
+                changed |= addOverlayPackages(transaction, profileId, selected,
+                        /* isOwner */ false);
+            }
+        }
+
+        if (changed) {
+            Slog.d(TAG, "Applying overlay packages of user " + userId + ": " + selected);
+            commitTransaction(transaction);
+        }
+    }
+
+    private boolean addOverlayPackages(OverlayManagerTransaction.Builder transaction, int userId,
+            Map<String, String> selected, boolean isOwner) {
+        boolean changed = false;
+        for (Map.Entry<String, Set<String>> entry
+                : ThemeCustomizations.CATEGORIES_BY_TARGET.entrySet()) {
+            final String target = entry.getKey();
+            // The launcher and the theme picker only run as the user who owns the theme.
+            if (!isOwner && (ThemeCustomizations.PACKAGE_LAUNCHER.equals(target)
+                    || ThemeCustomizations.PACKAGE_THEME_PICKER.equals(target))) {
+                continue;
+            }
+            for (OverlayInfo info : mOverlayManager.getOverlayInfosForTarget(target,
+                    UserHandle.of(userId))) {
+                if (!info.isMutable || info.category == null
+                        || !entry.getValue().contains(info.category)) {
+                    continue;
+                }
+                final boolean enable = info.packageName.equals(selected.get(info.category));
+                if (info.isEnabled() != enable) {
+                    transaction.setEnabled(info.getOverlayIdentifier(), enable, userId);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
     private boolean commitTransaction(OverlayManagerTransaction.Builder transaction) {
         Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: commitTransaction");
         try {
@@ -351,11 +475,11 @@ public class ThemeOverlayHelper {
                     OVERLAY_NAME_DYNAMIC + "_" + userId, ANDROID_PACKAGE).build();
 
             // Neutral palette
-            assignColorsToOverlay(overlay, DynamicColors.getAllNeutralPalette(),
+            assignColorsToOverlay(overlay, getNeutralPalette(darkColorScheme),
                     lightColorScheme, darkColorScheme, blackTheme, "neutral");
 
             // Accent palette
-            assignColorsToOverlay(overlay, DynamicColors.getAllAccentPalette(),
+            assignColorsToOverlay(overlay, getAccentPalette(darkColorScheme),
                     lightColorScheme, darkColorScheme, blackTheme, "accent");
 
             //Themed Colors
@@ -381,8 +505,8 @@ public class ThemeOverlayHelper {
         // 1. Calculate all Monet values
         Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: calculate_" + category);
         colors.forEach((name, color) -> {
-            int lightArgb = color.getArgb(lightColorScheme.getMaterialScheme());
-            int darkArgb = color.getArgb(darkColorScheme.getMaterialScheme());
+            int lightArgb = resolveColor(color, lightColorScheme);
+            int darkArgb = resolveColor(color, darkColorScheme);
             resolvedColors.put(name, new int[]{lightArgb, darkArgb});
 
             Integer blackArgb = blackTheme

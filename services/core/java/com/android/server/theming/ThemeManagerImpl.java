@@ -36,6 +36,7 @@ import android.graphics.Color;
 import android.os.FabricatedOverlayInternal;
 import android.os.RemoteCallbackList;
 import android.os.RemoteException;
+import android.os.SystemProperties;
 import android.os.Trace;
 import android.os.UserHandle;
 import android.provider.Settings;
@@ -82,6 +83,14 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
 
     private final ThemeUserLifecycle mUserLifecycle;
     private final ThemeEventObserver mEventObserver;
+
+    // The boot animation reads four colors: the circle, the sparks and two spare ones.
+    private static final int[] BOOT_ANIMATION_COLORS = {
+            android.R.color.system_accent1_400,
+            android.R.color.system_accent2_400,
+            android.R.color.system_accent1_200,
+            android.R.color.system_accent3_400,
+    };
 
     private final AtomicBoolean mIsThemeReady = new AtomicBoolean(false);
 
@@ -484,6 +493,7 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
         BackgroundThread.getHandler().post(() -> {
             mUserLifecycle.registerListeners();
             mEventObserver.registerListeners();
+            publishBootAnimationColors(mEnvironment.getCurrentUserId());
 
             // 7. Mark environment as ready (Transitions isBooting from true -> false)
             mEnvironment.setBootingComplete(mUserLifecycle);
@@ -530,6 +540,8 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
      */
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     public void notifyThemeChanged(int userId) {
+        publishBootAnimationColors(userId);
+
         final RemoteCallbackList<IThemeChangedCallback> userListeners;
         synchronized (mLock) {
             userListeners = mThemeChangedListeners.get(userId);
@@ -553,6 +565,28 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
             } finally {
                 userListeners.finishBroadcast();
             }
+        }
+    }
+
+    /**
+     * Stores the accents of the current user for the next boot animation, which runs before the
+     * theme is available.
+     */
+    private void publishBootAnimationColors(int userId) {
+        if (userId != mEnvironment.getCurrentUserId()) return;
+
+        try {
+            final Context userContext = mContext.createContextAsUser(UserHandle.of(userId), 0);
+            for (int i = 0; i < BOOT_ANIMATION_COLORS.length; i++) {
+                final String name = "persist.bootanim.color" + (i + 1);
+                final String value = Integer.toString(
+                        userContext.getColor(BOOT_ANIMATION_COLORS[i]));
+                if (!value.equals(SystemProperties.get(name))) {
+                    SystemProperties.set(name, value);
+                }
+            }
+        } catch (RuntimeException e) {
+            Slog.w(TAG, "Failed to store the boot animation colors", e);
         }
     }
 
@@ -623,6 +657,10 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
             userSettings = validateAndSyncWallpaperSeeds(userId, resolver, userSettings, null);
         }
 
+        // Before the state is loaded, so its first color schemes include the user's adjustments.
+        mStateManager.onCustomizationsChange(userId,
+                mThemeSettingsManager.getCustomizations(userId, resolver));
+
         UiModeManagerInternal uiModeManager = LocalServices.getService(UiModeManagerInternal.class);
         float contrast = uiModeManager != null ? uiModeManager.getContrast(userId) : 0f;
 
@@ -651,6 +689,8 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
         mThemeSettingsManager.invalidateCache(userId);
         ThemeSettings userSettings = mThemeSettingsManager.getSettingsOrDefault(userId, resolver);
 
+        mStateManager.onCustomizationsChange(userId,
+                mThemeSettingsManager.getCustomizations(userId, resolver));
         mStateManager.onSeedColorChange(userId, ThemeSeeds.of(userSettings.seedColors()), true);
         mStateManager.onStyleChange(userId, userSettings.themeStyle());
         notifySettingsChange(userId, oldSettings, userSettings);

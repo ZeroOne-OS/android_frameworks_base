@@ -72,7 +72,7 @@ public record ThemeConfig(
                 /* systemWideStyles */ java.util.Set.of(
                         ThemeStyle.EXPRESSIVE, ThemeStyle.SPRITZ, ThemeStyle.TONAL_SPOT,
                         ThemeStyle.FRUIT_SALAD, ThemeStyle.RAINBOW, ThemeStyle.VIBRANT,
-                        ThemeStyle.MONOCHROMATIC, ThemeStyle.CMF),
+                        ThemeStyle.MONOCHROMATIC, ThemeStyle.CMF, ThemeStyle.FIDELITY),
                 /* canSwitchToHeadlessSystemUser */ context.getResources()
                         .getBoolean(R.bool.config_canSwitchToHeadlessSystemUser));
     }
