@@ -159,6 +159,11 @@ constructor(
     private lateinit var airplaneModeButton: View
     private var doneButton: View? = null
     private var mobileToggleDivider: View? = null
+    private var mobileConnectedSpace: View? = null
+    private var fivegLayout: View? = null
+    private var fivegToggle: CompoundButton? = null
+    private var hotspotLayout: View? = null
+    private var hotspotToggle: CompoundButton? = null
     private lateinit var wifiButtonsContainer: ConstraintLayout
     private var alertDialog: AlertDialog? = null
     private var canChangeWifiState = false
@@ -300,6 +305,10 @@ constructor(
         // Set wifi, mobile and ethernet layouts
         setWifiLayout()
         setMobileLayout()
+        if (isFlagEnabledAndInDialog) {
+            setFivegLayout()
+            setHotspotLayout()
+        }
         ethernetLayout =
             contentView.requireViewById<LinearLayout>(R.id.ethernet_layout).apply {
                 setEntryMargins()
@@ -472,6 +481,35 @@ constructor(
         }
     }
 
+    private fun setFivegLayout() {
+        mobileConnectedSpace = contentView.findViewById(R.id.mobile_connected_space)
+        fivegLayout = contentView.findViewById(R.id.fiveg_layout)
+        fivegToggle =
+            contentView.findViewById<CompoundButton>(R.id.fiveg_toggle)?.apply {
+                setOnClickListener {
+                    val enable = isChecked
+                    backgroundExecutor.execute {
+                        internetDetailsContentController.setFivegEnabled(enable)
+                    }
+                }
+            }
+    }
+
+    private fun setHotspotLayout() {
+        hotspotLayout =
+            contentView.findViewById<View>(R.id.hotspot_layout)?.apply {
+                setOnClickListener { internetDetailsContentController.launchHotspotSetting(it) }
+            }
+        hotspotToggle =
+            contentView.findViewById<CompoundButton>(R.id.hotspot_toggle)?.apply {
+                setOnClickListener {
+                    if (internetDetailsContentController.isHotspotEnabled != isChecked) {
+                        internetDetailsContentController.setHotspotEnabled(isChecked)
+                    }
+                }
+            }
+    }
+
     /**
      * This function ensures the component is in the RESUMED state and sets up the internet details
      * content controller.
@@ -542,6 +580,7 @@ constructor(
 
         updateEthernetUI(internetContent)
         updateMobileUI(internetContent)
+        updateHotspotUI(internetContent)
         updateWifiUI(internetContent)
         updateButtonsLayout(internetContent)
     }
@@ -724,6 +763,7 @@ constructor(
         }
 
         if (showSatelliteUi(context, internetContent)) {
+            fivegLayout?.visibility = View.GONE
             return
         }
 
@@ -733,6 +773,7 @@ constructor(
         ) {
             mobileNetworkLayout.visibility = View.GONE
             secondaryMobileNetworkLayout?.visibility = View.GONE
+            mobileConnectedSpace?.visibility = View.GONE
             return
         }
         mobileNetworkLayout.visibility = View.VISIBLE
@@ -836,6 +877,8 @@ constructor(
         }
 
         secondaryMobileNetworkLayout?.visibility = nonDdsVisibility
+        mobileConnectedSpace?.visibility = if (isNetworkConnected) View.VISIBLE else View.GONE
+        updateFivegUI(internetContent, titleRes, entryContentColor)
 
         // Set airplane mode to the summary for carrier network
         if (internetContent.isAirplaneModeEnabled) {
@@ -849,6 +892,78 @@ constructor(
             airplaneModeSummaryTextView.visibility = View.GONE
         }
     }
+
+    /** The 5G row shares the background of the mobile data row, and so its content color. */
+    private fun updateFivegUI(internetContent: InternetContent, titleRes: Int, contentColor: Int) {
+        val layout = fivegLayout ?: return
+        if (!internetContent.isFivegSupported) {
+            layout.visibility = View.GONE
+            return
+        }
+        layout.visibility = View.VISIBLE
+
+        layout.requireViewById<ImageView>(R.id.fiveg_icon).setColorFilter(contentColor)
+        layout.requireViewById<TextView>(R.id.fiveg_title).apply {
+            setText(R.string.enable_fiveg)
+            setTextAppearance(titleRes)
+            setTextColor(contentColor)
+        }
+        layout.requireViewById<View>(R.id.fiveg_toggle_divider).apply {
+            visibility = if (canConfigMobileData) View.VISIBLE else View.INVISIBLE
+            setBackgroundColor(contentColor)
+        }
+        fivegToggle?.apply {
+            visibility = if (canConfigMobileData) View.VISIBLE else View.INVISIBLE
+            isChecked = internetContent.isFivegEnabled
+        }
+    }
+
+    private fun updateHotspotUI(internetContent: InternetContent) {
+        val layout = hotspotLayout ?: return
+        val hotspot = internetContent.hotspot
+        if (hotspot == null) {
+            layout.visibility = View.GONE
+            return
+        }
+        layout.visibility = View.VISIBLE
+
+        layout
+            .requireViewById<ImageView>(R.id.hotspot_icon)
+            .setImageResource(
+                if (hotspot.isOn) R.drawable.ic_internet_hotspot
+                else R.drawable.ic_internet_hotspot_disabled
+            )
+        layout.requireViewById<TextView>(R.id.hotspot_title).apply {
+            text = hotspot.name ?: context.getText(R.string.quick_settings_hotspot_label)
+            isEnabled = !hotspot.isDataSaverEnabled
+        }
+        layout.requireViewById<TextView>(R.id.hotspot_summary).apply {
+            text = getHotspotSummary(hotspot)
+            isEnabled = !hotspot.isDataSaverEnabled
+        }
+        hotspotToggle?.apply {
+            isChecked = hotspot.isOn
+            isEnabled = !hotspot.isDataSaverEnabled
+        }
+    }
+
+    private fun getHotspotSummary(hotspot: HotspotContent): String =
+        when {
+            hotspot.isDataSaverEnabled ->
+                context.getString(
+                    R.string.quick_settings_hotspot_secondary_label_data_saver_enabled
+                )
+            hotspot.isTransient ->
+                context.getString(R.string.quick_settings_hotspot_secondary_label_transient)
+            hotspot.isEnabled && hotspot.numDevices > 0 ->
+                context.resources.getQuantityString(
+                    R.plurals.quick_settings_internet_hotspot_summary_num_devices,
+                    hotspot.numDevices,
+                    hotspot.numDevices,
+                )
+            hotspot.isEnabled -> context.getString(R.string.switch_bar_on)
+            else -> context.getString(R.string.switch_bar_off)
+        }
 
     private fun showSatelliteUi(context: Context, internetContent: InternetContent): Boolean {
         if (
@@ -1270,6 +1385,9 @@ constructor(
         turnWifiOnLayout.setOnClickListener(null)
         turnMobileOnLayout?.setOnClickListener(null)
         mobileDataToggle.setOnClickListener(null)
+        fivegToggle?.setOnClickListener(null)
+        hotspotLayout?.setOnClickListener(null)
+        hotspotToggle?.setOnClickListener(null)
         shareWifiButton.setOnClickListener(null)
         airplaneModeButton.setOnClickListener(null)
 
@@ -1281,6 +1399,11 @@ constructor(
         wifiForgetButton = null
         doneButton = null
         mobileToggleDivider = null
+        mobileConnectedSpace = null
+        fivegLayout = null
+        fivegToggle = null
+        hotspotLayout = null
+        hotspotToggle = null
         internetDialogTitle = null
         internetDialogSubTitle = null
         if (SettingsFlags.receiveTroubleshootingMessageOnInternetDialog()) {
@@ -1328,6 +1451,25 @@ constructor(
             currentSatelliteState = internetDetailsContentController.getCurrentSatelliteState(),
             defaultSubSignalStrengthIcon =
                 internetDetailsContentController.getSignalStrengthDrawable(defaultDataSubId),
+            isFivegSupported =
+                isFlagEnabledAndInDialog && internetDetailsContentController.isFivegSupported,
+            isFivegEnabled =
+                isFlagEnabledAndInDialog && internetDetailsContentController.isFivegEnabled,
+            hotspot = if (isFlagEnabledAndInDialog) getHotspotContent() else null,
+        )
+    }
+
+    /** The state of the hotspot row, or null if the device has no hotspot to offer. */
+    private fun getHotspotContent(): HotspotContent? {
+        if (!internetDetailsContentController.isHotspotAvailable) {
+            return null
+        }
+        return HotspotContent(
+            name = internetDetailsContentController.wifiManager?.softApConfiguration?.ssid,
+            isEnabled = internetDetailsContentController.isHotspotEnabled,
+            isTransient = internetDetailsContentController.isHotspotTransient,
+            numDevices = internetDetailsContentController.hotspotNumDevices,
+            isDataSaverEnabled = internetDetailsContentController.isDataSaverEnabled,
         )
     }
 
@@ -1450,7 +1592,10 @@ constructor(
             }
 
             override fun onHotspotChanged() {
-                // Nothing for now
+                if (isFlagEnabledAndInDialog) {
+                    // A hotspot update may replace a pending mobile update, so include that too.
+                    updateContent(shouldUpdateMobileNetwork = true)
+                }
             }
 
             override fun onSatelliteNetworkStateChanged(state: Int) {
@@ -1485,7 +1630,22 @@ constructor(
         val activeDataSubId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID,
         val currentSatelliteState: Int = InternetDetailsContentController.SATELLITE_NOT_STARTED,
         val defaultSubSignalStrengthIcon: Drawable? = null,
+        val isFivegSupported: Boolean = false,
+        val isFivegEnabled: Boolean = false,
+        val hotspot: HotspotContent? = null,
     )
+
+    @VisibleForTesting
+    data class HotspotContent(
+        val name: String?,
+        val isEnabled: Boolean,
+        val isTransient: Boolean,
+        val numDevices: Int,
+        val isDataSaverEnabled: Boolean,
+    ) {
+        val isOn: Boolean
+            get() = isEnabled || isTransient
+    }
 
     companion object {
         private const val TAG = "InternetDetailsContent"
