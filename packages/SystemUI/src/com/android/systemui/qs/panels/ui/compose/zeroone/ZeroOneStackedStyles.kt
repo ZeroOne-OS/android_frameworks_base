@@ -199,3 +199,33 @@ internal fun nothingStackStyleSpec(isDark: Boolean): ZeroOneCcStyleSpec {
             defaultRingerModule = true,
         )
 }
+
+/** Smoked glass with white ink in both themes, as in the HyperOS style, and blue for what is on. */
+internal fun hyperStackStyleSpec(): ZeroOneCcStyleSpec =
+    stackedStyle(
+            preset = ZeroOneQsPreset.HYPER_STACK,
+            colors =
+                StackedColors(
+                    surface = Color(0x66121318),
+                    onSurface = WhiteInk,
+                    tile = Color(0x14FFFFFF),
+                    active = Color(0xFF1A66FF),
+                    onActive = Color.White,
+                    sliderFill = Color(0xF0F4F6FA),
+                    onSliderFill = DarkInk,
+                ),
+            heroCorner = 36.dp,
+            cardCorner = 28.dp,
+            sliderCorner = 38.dp,
+            tileShape = CircleShape,
+            tileSize = 48.dp,
+            topHeight = 152.dp,
+            columns = 5,
+            rows = 2,
+        )
+        .copy(
+            heroTileCount = 4,
+            hasWideRow = false,
+            usesTileCard = true,
+            useThumbnailMediaCard = true,
+        )

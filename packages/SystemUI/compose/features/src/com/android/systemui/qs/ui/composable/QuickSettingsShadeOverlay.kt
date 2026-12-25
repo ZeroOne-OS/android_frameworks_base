@@ -82,6 +82,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -934,6 +935,19 @@ private fun ZeroOneOemShadeHeader(
                     )
                 }
             }
+        } else if (preset == ZeroOneQsPreset.HYPER_STACK) {
+            BasicText(
+                text = stringResource(R.string.zeroone_qs_control_centre),
+                style =
+                    TextStyle(
+                        color = Color.White.copy(alpha = 0.95f),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
         } else {
             BasicText(
                 text = dateText,

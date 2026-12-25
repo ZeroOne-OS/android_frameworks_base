@@ -108,7 +108,10 @@ enum class ZeroOneQsPreset(val id: Int) {
     ONE_UI(13),
 
     /** Nothing Stack: The matte Nothing look, player first, with pills, sliders and circles in one long page. */
-    NOTHING_STACK(14);
+    NOTHING_STACK(14),
+
+    /** HyperOS Stack: Player and sliders each beside two pills, blue discs, a card of small icons. */
+    HYPER_STACK(15);
 
     companion object {
         fun fromId(id: Int): ZeroOneQsPreset = entries.firstOrNull { it.id == id } ?: DEFAULT
@@ -150,7 +153,8 @@ fun rememberZeroOneCcShowLabels(preset: ZeroOneQsPreset): Boolean {
             ZeroOneQsPreset.IOS_GLASS,
             ZeroOneQsPreset.NOTHING_OS,
             ZeroOneQsPreset.ONE_UI,
-            ZeroOneQsPreset.NOTHING_STACK -> false
+            ZeroOneQsPreset.NOTHING_STACK,
+            ZeroOneQsPreset.HYPER_STACK -> false
             else -> true
         }
     }
@@ -1502,6 +1506,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
         ZeroOneQsPreset.BLOCKS -> blocksStyleSpec(isDark, scheme)
         ZeroOneQsPreset.ONE_UI -> oneUiStyleSpec(isDark, scheme)
         ZeroOneQsPreset.NOTHING_STACK -> nothingStackStyleSpec(isDark)
+        ZeroOneQsPreset.HYPER_STACK -> hyperStackStyleSpec()
 
         ZeroOneQsPreset.DEFAULT -> {
             // Unused by Control Center layout (DEFAULT keeps stock AOSP/ZeroOne path),
@@ -1904,4 +1909,5 @@ fun zeroOneHorizontalSliderCorner(preset: ZeroOneQsPreset): Dp? =
         ZeroOneQsPreset.BLOCKS -> 24.dp
         ZeroOneQsPreset.ONE_UI -> 30.dp
         ZeroOneQsPreset.NOTHING_STACK -> 28.dp
+        ZeroOneQsPreset.HYPER_STACK -> 28.dp
     }

@@ -453,7 +453,8 @@ private fun ZeroOneQsPreset.sectionOrder(): List<ControlCenterSection> {
         ZeroOneQsPreset.NOTHING_OS,
         ZeroOneQsPreset.BLOCKS,
         ZeroOneQsPreset.ONE_UI,
-        ZeroOneQsPreset.NOTHING_STACK -> ControlCenterSection.entries
+        ZeroOneQsPreset.NOTHING_STACK,
+        ZeroOneQsPreset.HYPER_STACK -> ControlCenterSection.entries
     }
 }
 

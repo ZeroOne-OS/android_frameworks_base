@@ -926,4 +926,5 @@ private fun presetDisplayName(preset: ZeroOneQsPreset): String =
         ZeroOneQsPreset.BLOCKS -> "Blocks"
         ZeroOneQsPreset.ONE_UI -> "One UI"
         ZeroOneQsPreset.NOTHING_STACK -> "Nothing Stack"
+        ZeroOneQsPreset.HYPER_STACK -> "HyperOS Stack"
     }

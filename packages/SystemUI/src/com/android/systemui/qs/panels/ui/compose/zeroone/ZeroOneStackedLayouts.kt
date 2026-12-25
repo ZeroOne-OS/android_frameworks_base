@@ -215,6 +215,9 @@ internal fun ContentScope.ZeroOneStackedControlCenterLayout(
             }
         }
     }
+    val pillColumn: @Composable (List<TileViewModel>, Modifier) -> Unit = { tiles, columnModifier ->
+        ZeroOnePillColumn(tiles, spec, detailsViewModel, columnModifier)
+    }
     val tileCard: @Composable (String) -> Unit = { key ->
         if (pages.isNotEmpty()) {
             val shape = RoundedCornerShape(spec.mediaCorner)
@@ -330,6 +333,35 @@ internal fun ContentScope.ZeroOneStackedControlCenterLayout(
                 )
             }
 
+            // The player beside two pills, two more beside the sliders, then the tile card
+            ZeroOneQsPreset.HYPER_STACK -> {
+                val upper = heroes.take(2)
+                val lower = heroes.drop(2)
+                if (showMedia) {
+                    HalvesRow(spec.bentoHeight, rank = 0.6f, key = "zo_hstack_media") {
+                        media(Modifier.weight(1f).fillMaxHeight())
+                        if (upper.isNotEmpty()) {
+                            pillColumn(upper, Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
+                } else {
+                    heroRow(upper, "zo_hstack_upper")
+                }
+                if (showSliders) {
+                    HalvesRow(spec.bentoHeight, rank = 1f, key = "zo_hstack_sliders") {
+                        if (lower.isNotEmpty()) {
+                            pillColumn(lower, Modifier.weight(1f).fillMaxHeight())
+                        }
+                        sliders(false, Modifier.weight(1f).fillMaxHeight())
+                    }
+                } else {
+                    heroRow(lower, "zo_hstack_lower")
+                }
+                devicesAndRinger()
+                tileCard("zo_hstack_tiles")
+            }
+
+            // Drawn by layouts of their own
             else -> {}
         }
 
@@ -498,20 +530,12 @@ private fun ZeroOneNothingStack(
             if (pills.isNotEmpty() || bluetooth != null) {
                 HalvesRow(twoRows, rank = 0.8f, key = "zo_nstack_connections") {
                     if (pills.isNotEmpty()) {
-                        Column(
+                        ZeroOnePillColumn(
+                            tiles = pills,
+                            spec = spec,
+                            detailsViewModel = detailsViewModel,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(Gap),
-                        ) {
-                            pills.forEachIndexed { index, tile ->
-                                ZeroOneHeroConnectivityPill(
-                                    tile = tile,
-                                    heroIndex = index,
-                                    spec = spec,
-                                    detailsViewModel = detailsViewModel,
-                                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                                )
-                            }
-                        }
+                        )
                     }
                     if (bluetooth != null) {
                         ZeroOneHeroConnectivityPill(
@@ -576,6 +600,27 @@ private fun ZeroOneNothingStack(
                     modifier = Modifier.dualShadePart(rank = 2.4f, key = "zo_nstack_tiles"),
                 )
             }
+        }
+    }
+}
+
+/** Pills on top of each other, sharing the height. */
+@Composable
+private fun ZeroOnePillColumn(
+    tiles: List<TileViewModel>,
+    spec: ZeroOneCcStyleSpec,
+    detailsViewModel: DetailsViewModel?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Gap)) {
+        tiles.forEachIndexed { index, tile ->
+            ZeroOneHeroConnectivityPill(
+                tile = tile,
+                heroIndex = index,
+                spec = spec,
+                detailsViewModel = detailsViewModel,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
         }
     }
 }
