@@ -7785,7 +7785,7 @@ public final class Settings {
                 "zeroone_wakelock_block_tags";
 
         /**
-         * Comma-separated package:scopes for Fake Empty Data privacy sandbox.
+         * Comma-separated packages that see no contacts, messages, calls or calendar events.
          */
         @Hide
         @Readable

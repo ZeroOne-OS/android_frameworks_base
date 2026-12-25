@@ -73,6 +73,7 @@ import android.util.SparseBooleanArray;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.dualapps.AxDualAppsManager;
 import com.android.internal.util.FrameworkStatsLog;
+import com.android.internal.util.zeroone.EmptyPersonalData;
 
 import java.io.File;
 import java.io.FileDescriptor;
@@ -264,7 +265,9 @@ public abstract class ContentProvider implements ContentInterface, ComponentCall
             uri = validateIncomingUri(uri);
             uri = maybeGetUriWithoutUserId(uri);
             if (enforceReadPermission(attributionSource, uri)
-                    != PermissionChecker.PERMISSION_GRANTED) {
+                    != PermissionChecker.PERMISSION_GRANTED
+                    || EmptyPersonalData.appliesTo(
+                            getContext(), uri, attributionSource.getPackageName())) {
                 // The caller has no access to the data, so return an empty cursor with
                 // the columns in the requested order. The caller may ask for an invalid
                 // column and we would not catch that but this is not a problem in practice.
