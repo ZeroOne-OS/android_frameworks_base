@@ -20,8 +20,12 @@ import android.os.Build;
 import android.os.SystemProperties;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
+import android.util.AtomicFile;
 import android.util.Log;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
@@ -40,6 +44,11 @@ public final class VerifiedBootState {
     private static final String REAL_VBMETA_PUBLIC_KEY_DIGEST_PROP =
             "ro.boot.vbmeta.public_key_digest";
     private static final int DIGEST_SIZE_BYTES = 32;
+
+    /** The hash the TEE gave last, below the build and slot it was read on. */
+    private static final File BOOT_HASH_FILE = new File("/data/system/tee_boot_hash");
+
+    private static volatile boolean sBootloaderLeftNoHash;
 
     /**
      * Chained vbmeta digest and AVB public-key digest of the mustang
@@ -66,26 +75,95 @@ public final class VerifiedBootState {
     }
 
     /**
-     * Publish the TEE's verified-boot hash when the bootloader left
-     * {@code ro.boot.vbmeta.digest} unset or zeroed. The property is
-     * replaceable, so DroidGuard and the hardware leaf then name the same
-     * measurement.
+     * Publish the verified-boot hash that an earlier boot of this build and slot read from the TEE,
+     * when the bootloader left {@code ro.boot.vbmeta.digest} unset or zeroed. The property is
+     * replaceable, so DroidGuard and the hardware leaf then name the same measurement.
+     *
+     * This does not talk to the TEE. Reading the hash there makes an attested key, and keystore
+     * asks RemoteProvisioningService for its certificate. That service starts later on the thread
+     * that calls this, so keystore only gave up after ten seconds, on every boot.
      */
-    public static void publishTeeBootHash() {
+    public static void publishCachedTeeBootHash() {
         if (isValidDigestHex(SystemProperties.get(REAL_VBMETA_DIGEST_PROP, ""))) {
             return;
         }
-        byte[] hash = readTeeBootHash();
-        if (hash == null || hash.length != DIGEST_SIZE_BYTES
-                || !isValidDigestHex(toHex(hash))) {
-            Log.w(TAG, "TEE boot hash unavailable");
+        sBootloaderLeftNoHash = true;
+        String hash = readCachedBootHash();
+        if (isValidDigestHex(hash)) {
+            setBootHash(hash);
+        }
+    }
+
+    /**
+     * Read the verified-boot hash from the TEE on a thread of its own, publish it if it is not the
+     * one {@link #publishCachedTeeBootHash} found, and keep it for the next boot. To be called once
+     * apps can be started, since keystore needs the remote provisioning app.
+     */
+    public static void refreshTeeBootHash() {
+        if (!sBootloaderLeftNoHash) {
             return;
         }
+        new Thread(() -> {
+            try {
+                byte[] hash = readTeeBootHash();
+                if (hash == null || hash.length != DIGEST_SIZE_BYTES
+                        || !isValidDigestHex(toHex(hash))) {
+                    Log.w(TAG, "TEE boot hash unavailable");
+                    return;
+                }
+                String hex = toHex(hash);
+                if (!hex.equals(SystemProperties.get(REAL_VBMETA_DIGEST_PROP, ""))) {
+                    setBootHash(hex);
+                }
+                if (!hex.equals(readCachedBootHash())) {
+                    writeCachedBootHash(hex);
+                }
+            } catch (Throwable t) {
+                // Nothing here is worth taking the system server down for
+                Log.e(TAG, "Failed to refresh TEE vbmeta digest", t);
+            }
+        }, "TeeBootHash").start();
+    }
+
+    private static void setBootHash(String hex) {
         try {
-            SystemProperties.set(REAL_VBMETA_DIGEST_PROP, toHex(hash));
+            SystemProperties.set(REAL_VBMETA_DIGEST_PROP, hex);
             Log.i(TAG, "Published TEE vbmeta digest");
         } catch (RuntimeException e) {
             Log.e(TAG, "Failed to publish TEE vbmeta digest", e);
+        }
+    }
+
+    /** The build and slot a cached hash belongs to; an update or a slot switch changes the hash. */
+    private static String cacheKey() {
+        return SystemProperties.get("ro.build.version.incremental", "")
+                + SystemProperties.get("ro.boot.slot_suffix", "");
+    }
+
+    private static String readCachedBootHash() {
+        if (!BOOT_HASH_FILE.exists()) {
+            return null;
+        }
+        try {
+            String[] lines = new String(new AtomicFile(BOOT_HASH_FILE).readFully(),
+                    StandardCharsets.UTF_8).split("\n");
+            return lines.length == 2 && lines[0].equals(cacheKey()) ? lines[1] : null;
+        } catch (IOException e) {
+            Log.w(TAG, "Failed to read the cached boot hash", e);
+            return null;
+        }
+    }
+
+    private static void writeCachedBootHash(String hex) {
+        AtomicFile file = new AtomicFile(BOOT_HASH_FILE);
+        FileOutputStream out = null;
+        try {
+            out = file.startWrite();
+            out.write((cacheKey() + "\n" + hex).getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(out);
+        } catch (IOException e) {
+            file.failWrite(out);
+            Log.w(TAG, "Failed to cache the boot hash", e);
         }
     }
 

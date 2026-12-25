@@ -1462,12 +1462,14 @@ public final class SystemServer implements Dumpable {
         mSystemServiceManager.startService(new OverlayManagerService(mSystemContext));
         t.traceEnd();
 
-        t.traceBegin("PublishTeeBootHash");
+        t.traceBegin("PublishCachedTeeBootHash");
         try {
-            VerifiedBootState.publishTeeBootHash();
+            VerifiedBootState.publishCachedTeeBootHash();
         } catch (Throwable e) {
             Slog.e(TAG, "Failed to publish TEE vbmeta digest", e);
         }
+        t.traceEnd();
+
         t.traceBegin("StartThemeEngineManagerService");
         mSystemServiceManager.startService(ThemeEngineManagerService.class);
         t.traceEnd();
@@ -3681,6 +3683,9 @@ public final class SystemServer implements Dumpable {
             }
             mSystemServiceManager.startBootPhase(t, SystemService.PHASE_THIRD_PARTY_APPS_CAN_START);
             t.traceEnd();
+
+            // Keystore can now reach the remote provisioning app this needs
+            VerifiedBootState.refreshTeeBootHash();
 
             if (hsumBootUserInitializer != null) {
                 t.traceBegin("HsumBootUserInitializer.systemRunning");
