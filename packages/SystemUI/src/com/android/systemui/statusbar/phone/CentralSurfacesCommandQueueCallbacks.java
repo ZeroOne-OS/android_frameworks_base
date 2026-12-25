@@ -625,7 +625,8 @@ public class CentralSurfacesCommandQueueCallbacks implements CommandQueue.Callba
             mKeyguardUpdateMonitor.onCameraLaunched();
         }
 
-        if (!mKeyguardStateController.isShowing()) {
+        if (!mKeyguardStateController.isShowing()
+                && mKeyguardStateController.canDismissLockScreen()) {
             switch (target) {
                 case LAUNCH_CAMERA_ON_GESTURE:
                     startInsecureCameraIntent(cameraLaunchSource);
