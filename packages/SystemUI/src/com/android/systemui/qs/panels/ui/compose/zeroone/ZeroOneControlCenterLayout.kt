@@ -452,7 +452,8 @@ private fun ZeroOneQsPreset.sectionOrder(): List<ControlCenterSection> {
         ZeroOneQsPreset.DEFAULT,
         ZeroOneQsPreset.NOTHING_OS,
         ZeroOneQsPreset.BLOCKS,
-        ZeroOneQsPreset.ONE_UI -> ControlCenterSection.entries
+        ZeroOneQsPreset.ONE_UI,
+        ZeroOneQsPreset.NOTHING_STACK -> ControlCenterSection.entries
     }
 }
 
@@ -969,6 +970,8 @@ internal fun ZeroOneHeroConnectivityPill(
     detailsViewModel: DetailsViewModel?,
     modifier: Modifier = Modifier,
     heroIndex: Int = -1,
+    /** A card with the icon at the top and the name at the bottom. */
+    square: Boolean = false,
 ) {
     LocalConfiguration.current
     val resources = LocalResources.current
@@ -1077,24 +1080,7 @@ internal fun ZeroOneHeroConnectivityPill(
                 null
             }
 
-        Row(
-            modifier =
-                Modifier.fillMaxSize()
-                    .combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = openDetailsOrClick,
-                        onLongClick = onLongClick,
-                    )
-                    .semantics {
-                        contentDescription = uiState.accessibilityUiState.contentDescription
-                        stateDescription = uiState.accessibilityUiState.stateDescription
-                        role = Role.Button
-                    }
-                    .padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        val badge: @Composable () -> Unit = {
             // Left icon / toggle disc (morphs circle -> squircle when preset requests it).
             // In HyperOS 3 mode, tapping the left icon zone toggles ON/OFF directly while tapping
             // the right label/status zone opens the in-shade network/device panel.
@@ -1135,12 +1121,11 @@ internal fun ZeroOneHeroConnectivityPill(
                     size = { if (spec.useSemanticHyperOsAccents) 24.dp else 21.dp },
                 )
             }
+        }
 
-            // Title + status subtitle
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center,
-            ) {
+        // Title + status subtitle
+        val texts: @Composable (Modifier) -> Unit = { textsModifier ->
+            Column(modifier = textsModifier, verticalArrangement = Arrangement.Center) {
                 BasicText(
                     text = uiState.label,
                     style =
@@ -1165,6 +1150,38 @@ internal fun ZeroOneHeroConnectivityPill(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+
+        val contentModifier =
+            Modifier.fillMaxSize()
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = openDetailsOrClick,
+                    onLongClick = onLongClick,
+                )
+                .semantics {
+                    contentDescription = uiState.accessibilityUiState.contentDescription
+                    stateDescription = uiState.accessibilityUiState.stateDescription
+                    role = Role.Button
+                }
+        if (square) {
+            Column(
+                modifier = contentModifier.padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                badge()
+                texts(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = contentModifier.padding(horizontal = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                badge()
+                texts(Modifier.weight(1f))
             }
         }
     }
@@ -3355,7 +3372,11 @@ internal fun ZeroOneRingerModePill(
                 animateColorAsState(
                     targetValue =
                         if (selected) {
-                            if (spec.isNothingLayout) Color(0xFF42454A) else Color(0xFFF7FFFFFF)
+                            when {
+                                spec.usesPlainRinger -> spec.tileActiveBg
+                                spec.isNothingLayout -> Color(0xFF42454A)
+                                else -> Color(0xFFF7FFFFFF)
+                            }
                         } else {
                             Color.Transparent
                         },
@@ -3367,6 +3388,7 @@ internal fun ZeroOneRingerModePill(
                     targetValue =
                         if (selected) {
                             when {
+                                spec.usesPlainRinger -> spec.tileActiveIcon
                                 spec.isNothingLayout -> Color.White
                                 mode == AudioManager.RINGER_MODE_NORMAL -> Color(0xFF2979FF)
                                 else -> Color(0xFFEF4444)
@@ -3396,12 +3418,16 @@ internal fun ZeroOneRingerModePill(
                         },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painter = safePainterResource(iconRes),
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(20.dp),
-                )
+                if (spec.usesPlainRinger && !selected) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(tint))
+                } else {
+                    Icon(
+                        painter = safePainterResource(iconRes),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }

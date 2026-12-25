@@ -165,3 +165,37 @@ internal fun oneUiStyleSpec(isDark: Boolean, scheme: ColorScheme): ZeroOneCcStyl
             if (isDark) it else it.copy(sliderTrackBg = Color(0x99C3CAD4))
         }
         .copy(usesTileCard = true, useMediaStrip = true)
+
+/** Flat grey on near black, or on light grey; what is on turns to the opposite. No accent color. */
+internal fun nothingStackStyleSpec(isDark: Boolean): ZeroOneCcStyleSpec {
+    val surface = if (isDark) Color(0xFF1C1D1F) else Color(0xFFD3D5D8)
+    val active = if (isDark) Color(0xFFE4E4E4) else DarkInk
+    val onActive = if (isDark) Color(0xFF101113) else Color.White
+    return stackedStyle(
+            preset = ZeroOneQsPreset.NOTHING_STACK,
+            colors =
+                StackedColors(
+                    surface = surface,
+                    onSurface = if (isDark) WhiteInk else DarkInk,
+                    tile = surface,
+                    active = active,
+                    onActive = onActive,
+                    sliderFill = active,
+                    onSliderFill = onActive,
+                ),
+            heroCorner = 37.dp,
+            cardCorner = 26.dp,
+            sliderCorner = 37.dp,
+            tileShape = CircleShape,
+            tileSize = 66.dp,
+            topHeight = 148.dp,
+            columns = 4,
+            rows = 4,
+        )
+        .copy(
+            hasWideRow = false,
+            useVerticalTileGrid = true,
+            usesPlainRinger = true,
+            defaultRingerModule = true,
+        )
+}

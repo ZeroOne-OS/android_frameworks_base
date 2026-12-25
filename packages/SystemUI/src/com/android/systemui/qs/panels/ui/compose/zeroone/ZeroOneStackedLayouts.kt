@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -304,10 +305,35 @@ internal fun ContentScope.ZeroOneStackedControlCenterLayout(
                 }
             }
 
+            ZeroOneQsPreset.NOTHING_STACK -> {
+                if (showMedia) {
+                    // As in the Nothing layout: 137dp of content, and more for a larger font
+                    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    media(
+                        Modifier.fillMaxWidth()
+                            .height(162.dp + 36.dp * (fontScale - 1f))
+                            .dualShadePart(rank = 0.5f, key = "zo_nstack_media")
+                    )
+                }
+                ZeroOneNothingStack(
+                    allTiles = allTiles,
+                    spec = spec,
+                    columns = columns,
+                    showLabels = showLabels,
+                    showSliders = showSliders,
+                    showRinger = showRinger,
+                    showDevices = showDevices,
+                    sliders = { sliders(true, it) },
+                    onDevicesClick = onVolumeSettingsClicked,
+                    pagerState = pagerState,
+                    detailsViewModel = detailsViewModel,
+                )
+            }
+
             else -> {}
         }
 
-        val dots = if (spec.usesTileCard) 1 else pages.size
+        val dots = if (spec.usesTileCard || spec.useVerticalTileGrid) 1 else pages.size
         if (dots > 1 || showEditButton || footerTelemetryMode > 0) {
             ZeroOneControlCenterFooter(
                 spec = spec,
@@ -414,6 +440,182 @@ private fun ZeroOneVerticalSliderPair(
             )
         }
         if (!volumeFirst) volume(slot)
+    }
+}
+
+/**
+ * Pills and circles in one long page: two pills beside the Bluetooth card, a pill beside two
+ * circles, the sliders beside four, the ringer beside two, then the rest of the tiles.
+ */
+@Composable
+private fun ZeroOneNothingStack(
+    allTiles: List<TileViewModel>,
+    spec: ZeroOneCcStyleSpec,
+    columns: Int,
+    showLabels: Boolean,
+    showSliders: Boolean,
+    showRinger: Boolean,
+    showDevices: Boolean,
+    sliders: @Composable (Modifier) -> Unit,
+    onDevicesClick: () -> Unit,
+    pagerState: PagerState,
+    detailsViewModel: DetailsViewModel?,
+) {
+    val bluetooth =
+        remember(allTiles) {
+            allTiles.firstOrNull {
+                val name = it.spec.spec.lowercase()
+                name == "bt" || "bluetooth" in name
+            }
+        }
+    val others =
+        remember(allTiles, bluetooth) {
+            if (bluetooth == null) allTiles else allTiles.filterNot { it.spec == bluetooth.spec }
+        }
+    val pills = others.take(2)
+    val single = others.drop(2).take(1)
+    val besideSingle = others.drop(3).take(2)
+    val besideSliders = if (showSliders) others.drop(5).take(4) else emptyList()
+    val ringerOnly = showRinger && !showDevices
+    val besideRinger =
+        if (ringerOnly) others.drop(5 + besideSliders.size).take(2) else emptyList()
+    val rest =
+        remember(others, besideSliders.size, besideRinger.size) {
+            others.drop(5 + besideSliders.size + besideRinger.size)
+        }
+    val cardSpec =
+        remember(spec) {
+            spec.copy(heroPillCorner = spec.mediaCorner, heroActiveCorner = spec.mediaCorner)
+        }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val circle = ((maxWidth - Gap * 3) / 4).coerceIn(54.dp, 74.dp)
+        val twoRows = circle * 2 + Gap
+        val circles: @Composable (List<TileViewModel>, Modifier) -> Unit = { tiles, modifier ->
+            ZeroOneCircleRow(tiles, circle, spec, detailsViewModel, modifier)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+            if (pills.isNotEmpty() || bluetooth != null) {
+                HalvesRow(twoRows, rank = 0.8f, key = "zo_nstack_connections") {
+                    if (pills.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(Gap),
+                        ) {
+                            pills.forEachIndexed { index, tile ->
+                                ZeroOneHeroConnectivityPill(
+                                    tile = tile,
+                                    heroIndex = index,
+                                    spec = spec,
+                                    detailsViewModel = detailsViewModel,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                    if (bluetooth != null) {
+                        ZeroOneHeroConnectivityPill(
+                            tile = bluetooth,
+                            spec = cardSpec,
+                            detailsViewModel = detailsViewModel,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            square = true,
+                        )
+                    }
+                }
+            }
+            single.firstOrNull()?.let { tile ->
+                HalvesRow(circle, rank = 1.2f, key = "zo_nstack_single") {
+                    ZeroOneHeroConnectivityPill(
+                        tile = tile,
+                        spec = spec,
+                        detailsViewModel = detailsViewModel,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    circles(besideSingle, Modifier.weight(1f))
+                }
+            }
+            if (showSliders) {
+                HalvesRow(twoRows, rank = 1.6f, key = "zo_nstack_sliders") {
+                    sliders(Modifier.weight(1f).fillMaxHeight())
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(Gap),
+                    ) {
+                        circles(besideSliders.take(2), Modifier.fillMaxWidth())
+                        circles(besideSliders.drop(2), Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            if (showRinger || showDevices) {
+                HalvesRow(circle, rank = 2f, key = "zo_nstack_ringer") {
+                    if (showRinger) {
+                        ZeroOneRingerModePill(
+                            spec = spec,
+                            modifier = Modifier.weight(1f),
+                            height = circle,
+                        )
+                    }
+                    if (showDevices) {
+                        ZeroOneDevicesPill(spec, onDevicesClick, Modifier.weight(1f), circle)
+                    } else {
+                        circles(besideRinger, Modifier.weight(1f))
+                    }
+                }
+            }
+            if (rest.isNotEmpty()) {
+                ZeroOneTilePages(
+                    pages = listOf(rest),
+                    columns = columns,
+                    rows = Int.MAX_VALUE,
+                    spec = spec,
+                    showLabels = showLabels,
+                    labelInside = false,
+                    pagerState = pagerState,
+                    detailsViewModel = detailsViewModel,
+                    modifier = Modifier.dualShadePart(rank = 2.4f, key = "zo_nstack_tiles"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HalvesRow(
+    height: Dp,
+    rank: Float,
+    key: String,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(height).dualShadePart(rank = rank, key = key),
+        horizontalArrangement = Arrangement.spacedBy(Gap),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** Up to two round tiles, each in the middle of its quarter of the panel. */
+@Composable
+private fun ZeroOneCircleRow(
+    tiles: List<TileViewModel>,
+    size: Dp,
+    spec: ZeroOneCcStyleSpec,
+    detailsViewModel: DetailsViewModel?,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier.height(size), horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        tiles.forEach { tile ->
+            ZeroOneControlCenterTile(
+                tile = tile,
+                spec = spec,
+                tileSize = size,
+                showLabel = false,
+                detailsViewModel = detailsViewModel,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        repeat((2 - tiles.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
     }
 }
 

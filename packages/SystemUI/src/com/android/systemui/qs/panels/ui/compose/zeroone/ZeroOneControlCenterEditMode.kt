@@ -925,4 +925,5 @@ private fun presetDisplayName(preset: ZeroOneQsPreset): String =
         ZeroOneQsPreset.LIQUID_ACRYLIC -> "Liquid Acrylic"
         ZeroOneQsPreset.BLOCKS -> "Blocks"
         ZeroOneQsPreset.ONE_UI -> "One UI"
+        ZeroOneQsPreset.NOTHING_STACK -> "Nothing Stack"
     }

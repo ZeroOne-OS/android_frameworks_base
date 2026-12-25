@@ -105,7 +105,10 @@ enum class ZeroOneQsPreset(val id: Int) {
     BLOCKS(12),
 
     /** One UI: Two pills, a card of round tiles, flat sliders with a button each and a media strip. */
-    ONE_UI(13);
+    ONE_UI(13),
+
+    /** Nothing Stack: The matte Nothing look, player first, with pills, sliders and circles in one long page. */
+    NOTHING_STACK(14);
 
     companion object {
         fun fromId(id: Int): ZeroOneQsPreset = entries.firstOrNull { it.id == id } ?: DEFAULT
@@ -146,7 +149,8 @@ fun rememberZeroOneCcShowLabels(preset: ZeroOneQsPreset): Boolean {
             ZeroOneQsPreset.HYPER_OS,
             ZeroOneQsPreset.IOS_GLASS,
             ZeroOneQsPreset.NOTHING_OS,
-            ZeroOneQsPreset.ONE_UI -> false
+            ZeroOneQsPreset.ONE_UI,
+            ZeroOneQsPreset.NOTHING_STACK -> false
             else -> true
         }
     }
@@ -277,6 +281,8 @@ data class ZeroOneCcStyleSpec(
     /** How many of the first tiles are drawn large, in front of the grid. */
     val heroTileCount: Int = 2,
     val hasWideRow: Boolean = true,
+    /** The ringer shows only the chosen mode, in the colors of an active tile. */
+    val usesPlainRinger: Boolean = false,
     /** The tiles and their page dots sit in a card. */
     val usesTileCard: Boolean = false,
     /** One line of media instead of a card. */
@@ -1495,6 +1501,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
 
         ZeroOneQsPreset.BLOCKS -> blocksStyleSpec(isDark, scheme)
         ZeroOneQsPreset.ONE_UI -> oneUiStyleSpec(isDark, scheme)
+        ZeroOneQsPreset.NOTHING_STACK -> nothingStackStyleSpec(isDark)
 
         ZeroOneQsPreset.DEFAULT -> {
             // Unused by Control Center layout (DEFAULT keeps stock AOSP/ZeroOne path),
@@ -1896,4 +1903,5 @@ fun zeroOneHorizontalSliderCorner(preset: ZeroOneQsPreset): Dp? =
         ZeroOneQsPreset.LIQUID_ACRYLIC -> 28.dp
         ZeroOneQsPreset.BLOCKS -> 24.dp
         ZeroOneQsPreset.ONE_UI -> 30.dp
+        ZeroOneQsPreset.NOTHING_STACK -> 28.dp
     }

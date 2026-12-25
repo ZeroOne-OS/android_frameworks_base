@@ -894,6 +894,7 @@ private fun ZeroOneOemShadeHeader(
     val spec = rememberZeroOneCcStyleSpec(preset)
     val dateText = headerViewModel.clockViewModel.dateTexts.shorterDateText.ifBlank { headerViewModel.clockViewModel.dateTexts.longerDateText }
     val showEditInHeader = preset != ZeroOneQsPreset.HYPER_OS
+    val editAtStart = preset == ZeroOneQsPreset.NOTHING_STACK
     val chipBg = spec.footerPillBg
     val chipFg = spec.footerIconTint
     val chipBorder = spec.footerPillBorder
@@ -910,6 +911,28 @@ private fun ZeroOneOemShadeHeader(
         ) {
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 QuickSettingsCarrierGroup(viewModel = headerViewModel)
+            }
+        } else if (editAtStart) {
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                Box(
+                    modifier =
+                        Modifier.size(width = 60.dp, height = 36.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.36f), CircleShape)
+                            .clickable(onClick = onEditClick)
+                            .semantics {
+                                contentDescription = editDesc
+                                role = Role.Button
+                            },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         } else {
             BasicText(
@@ -931,7 +954,7 @@ private fun ZeroOneOemShadeHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (showEditInHeader) {
+            if (showEditInHeader && !editAtStart) {
                 Box(
                     modifier =
                         Modifier.size(38.dp)
