@@ -116,7 +116,8 @@ internal fun ZeroOneControlCenterEditMode(
         selectedSpec = null
     }
 
-    val supportsWideRow = !spec.isNothingLayout && preset != ZeroOneQsPreset.HYPER_OS
+    val supportsWideRow =
+        !spec.isNothingLayout && preset != ZeroOneQsPreset.HYPER_OS && spec.hasWideRow
     val showWideRowModule =
         supportsWideRow &&
             rememberZeroOneCcModuleEnabled(
@@ -125,7 +126,7 @@ internal fun ZeroOneControlCenterEditMode(
                 spec.defaultSecondaryWideRow,
             )
 
-    val heroCount = if (spec.isNothingLayout) 0 else minOf(2, currentTiles.size)
+    val heroCount = if (spec.isNothingLayout) 0 else minOf(spec.heroTileCount, currentTiles.size)
     val heroTiles = remember(currentTiles, heroCount) { currentTiles.take(heroCount) }
     val wideTiles =
         remember(currentTiles, heroCount, showWideRowModule) {
@@ -390,30 +391,35 @@ internal fun ZeroOneControlCenterEditMode(
             if (heroTiles.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     EditSectionLabel(text = "Top quick controls", color = secondaryInk)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        heroTiles.forEachIndexed { idx, tile ->
-                            EditHeroTileSlot(
-                                tile = tile,
-                                spec = spec,
-                                selected = selectedIndex == idx,
-                                accentColor = accentColor,
-                                onSelect = { onActiveTileTap(idx, tile) },
-                                onRemove =
-                                    if (tile.isRemovable && currentTiles.size > 1) {
-                                        {
-                                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                            if (selectedIndex == idx) selectedSpec = null
-                                            onRemoveTile(tile.tileSpec)
-                                        }
-                                    } else null,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (heroTiles.size == 1) {
-                            Spacer(Modifier.weight(1f))
+                    heroTiles.chunked(2).forEachIndexed { row, rowTiles ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            rowTiles.forEachIndexed { column, tile ->
+                                val idx = row * 2 + column
+                                EditHeroTileSlot(
+                                    tile = tile,
+                                    spec = spec,
+                                    selected = selectedIndex == idx,
+                                    accentColor = accentColor,
+                                    onSelect = { onActiveTileTap(idx, tile) },
+                                    onRemove =
+                                        if (tile.isRemovable && currentTiles.size > 1) {
+                                            {
+                                                view.performHapticFeedback(
+                                                    HapticFeedbackConstants.CONTEXT_CLICK
+                                                )
+                                                if (selectedIndex == idx) selectedSpec = null
+                                                onRemoveTile(tile.tileSpec)
+                                            }
+                                        } else null,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (rowTiles.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -560,7 +566,7 @@ private fun PresetStyledModuleRow(
                 if (preset != ZeroOneQsPreset.HYPER_OS) {
                     add(ModuleItem(R.string.zeroone_qs_module_ringer, ZEROONE_QS_CC_SHOW_RINGER_KEY, spec.defaultRingerModule))
                 }
-                if (!spec.isNothingLayout && preset != ZeroOneQsPreset.HYPER_OS) {
+                if (!spec.isNothingLayout && preset != ZeroOneQsPreset.HYPER_OS && spec.hasWideRow) {
                     add(ModuleItem(R.string.zeroone_qs_module_wide_tiles, ZEROONE_QS_CC_SHOW_WIDE_ROW_KEY, spec.defaultSecondaryWideRow))
                 }
                 if (preset == ZeroOneQsPreset.HYPER_OS || spec.showHyperOsSmartHub) {
@@ -917,4 +923,5 @@ private fun presetDisplayName(preset: ZeroOneQsPreset): String =
         ZeroOneQsPreset.NOTHING_OS -> "Nothing OS"
         ZeroOneQsPreset.ZEROONE_GLASS -> "ZeroOne Glass"
         ZeroOneQsPreset.LIQUID_ACRYLIC -> "Liquid Acrylic"
+        ZeroOneQsPreset.BLOCKS -> "Blocks"
     }

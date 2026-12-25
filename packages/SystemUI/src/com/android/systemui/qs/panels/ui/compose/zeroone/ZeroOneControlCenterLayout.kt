@@ -176,7 +176,7 @@ import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.Au
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private data class CcTileSlotMetrics(
+internal data class CcTileSlotMetrics(
     val gap: Dp,
     val rowGap: Dp,
     val slotWidth: Dp,
@@ -184,7 +184,7 @@ private data class CcTileSlotMetrics(
     val inPillLabels: Boolean,
 )
 
-private fun resolveCcTileSlotMetrics(
+internal fun resolveCcTileSlotMetrics(
     maxWidth: Dp,
     cols: Int,
     spec: ZeroOneCcStyleSpec,
@@ -447,7 +447,10 @@ private fun ZeroOneQsPreset.sectionOrder(): List<ControlCenterSection> {
         ZeroOneQsPreset.SOFT_DEPTH -> listOf(connectivity, ringer, controls, wideTiles, devices, grid)
         ZeroOneQsPreset.ZEROONE_GLASS -> listOf(connectivity, controls, wideTiles, ringer, devices, grid)
         ZeroOneQsPreset.LIQUID_ACRYLIC -> listOf(connectivity, controls, wideTiles, ringer, devices, grid)
-        ZeroOneQsPreset.DEFAULT, ZeroOneQsPreset.NOTHING_OS -> ControlCenterSection.entries
+        // These have a layout of their own
+        ZeroOneQsPreset.DEFAULT,
+        ZeroOneQsPreset.NOTHING_OS,
+        ZeroOneQsPreset.BLOCKS -> ControlCenterSection.entries
     }
 }
 
@@ -505,6 +508,35 @@ fun ContentScope.ZeroOneControlCenterLayout(
             showEditButton = showEditButton,
             onEditClick = onEditClick,
             containerViewModel = containerViewModel,
+            mediaViewModelFactory = mediaViewModelFactory,
+            mediaUiBehavior = mediaUiBehavior,
+            onVolumeSettingsClicked = onVolumeSettingsClicked,
+            qsMediaHost = qsMediaHost,
+            qsMediaVisible = qsMediaVisible,
+            qsExpansion = qsExpansion,
+            listening = listening,
+            useSharedElements = useSharedElements,
+            modifier = modifier,
+        )
+        return
+    }
+
+    if (spec.isStackedLayout) {
+        ZeroOneStackedControlCenterLayout(
+            spec = spec,
+            allTiles = allTiles,
+            showLabels = showLabels,
+            showMedia = showMediaModule,
+            showSliders = showSlidersModule,
+            showRinger = showRingerModule,
+            showWideRow = showWideRowModule && spec.hasWideRow,
+            showDevices = showSmartHubModule,
+            infoWidgetMode = infoWidgetMode,
+            footerTelemetryMode = footerTelemetryMode,
+            showEditButton = showEditButton,
+            onEditClick = onEditClick,
+            containerViewModel = containerViewModel,
+            volumeSliderViewModel = volumeSliderViewModel,
             mediaViewModelFactory = mediaViewModelFactory,
             mediaUiBehavior = mediaUiBehavior,
             onVolumeSettingsClicked = onVolumeSettingsClicked,
@@ -929,7 +961,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
 }
 
 @Composable
-private fun ZeroOneHeroConnectivityPill(
+internal fun ZeroOneHeroConnectivityPill(
     tile: TileViewModel,
     spec: ZeroOneCcStyleSpec,
     detailsViewModel: DetailsViewModel?,
@@ -1137,7 +1169,7 @@ private fun ZeroOneHeroConnectivityPill(
 }
 
 @Composable
-private fun ZeroOneBentoMediaCard(
+internal fun ZeroOneBentoMediaCard(
     spec: ZeroOneCcStyleSpec,
     mediaViewModelFactory: MediaViewModel.Factory,
     mediaUiBehavior: MediaUiBehavior,
@@ -1150,8 +1182,12 @@ private fun ZeroOneBentoMediaCard(
 ) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(spec.mediaCorner)
+    // The old player does not fit in a strip
     val attachLegacyHost =
-        !MediaControlsInComposeFlag.isEnabled && qsMediaHost != null && qsMediaVisible
+        !MediaControlsInComposeFlag.isEnabled &&
+            qsMediaHost != null &&
+            qsMediaVisible &&
+            !spec.useMediaStrip
 
     Box(
         modifier =
@@ -1312,6 +1348,18 @@ private fun ZeroOneLiveMediaCardPage(
     val badgeBg = if (hasDarkBackdrop) Color.Black.copy(alpha = 0.48f) else spec.mediaContentPrimary.copy(alpha = 0.14f)
 
     val isPlaying = card.playPauseAction?.state == MediaSessionState.Playing
+
+    if (spec.useMediaStrip) {
+        ZeroOneLiveMediaStrip(
+            card = card,
+            spec = spec,
+            isPlaying = isPlaying,
+            onMediaKey = { dispatchFallbackKey(it) },
+            modifier = modifier,
+        )
+        return
+    }
+
     val playCorner by animateDpAsState(
         targetValue = if (isPlaying) 14.dp else 21.dp,
         animationSpec = tween(200),
@@ -1704,6 +1752,24 @@ private fun ZeroOneLegacyOrIdleMediaCard(
         }.getOrNull()
     }
 
+    if (spec.useMediaStrip) {
+        ZeroOneMediaStrip(
+            text = if (artist.isBlank()) title else "$title · $artist",
+            spec = spec,
+            ink = spec.mediaContentPrimary,
+            isPlaying = isPlaying,
+            onOutputClick = onVolumeSettingsClicked,
+            onPrevious = { controller.transportControls.skipToPrevious() },
+            onPlayPause = {
+                if (isPlaying) controller.transportControls.pause()
+                else controller.transportControls.play()
+            },
+            onNext = { controller.transportControls.skipToNext() },
+            modifier = modifier,
+        )
+        return
+    }
+
     val showsBackdropArt = !spec.hideMediaArtwork && !spec.useThumbnailMediaCard && artBitmap != null
     val primaryInk = if (showsBackdropArt) Color.White else spec.mediaContentPrimary
     val secondaryInk = if (showsBackdropArt) Color.White.copy(alpha = 0.80f) else spec.mediaContentSecondary
@@ -1932,6 +1998,21 @@ private fun ZeroOneIdleMediaCardContent(
         audioManager?.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
     }
 
+    if (spec.useMediaStrip) {
+        ZeroOneMediaStrip(
+            text = "Not playing",
+            spec = spec,
+            ink = spec.mediaContentSecondary,
+            isPlaying = false,
+            onOutputClick = onOutputClick,
+            onPrevious = { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) },
+            onPlayPause = { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) },
+            onNext = { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) },
+            modifier = modifier,
+        )
+        return
+    }
+
     Column(
         modifier = modifier.padding(horizontal = 14.dp, vertical = 13.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -2043,7 +2124,7 @@ private fun ZeroOneIdleMediaCardContent(
 }
 
 @Composable
-private fun MediaTransportIconButton(
+internal fun MediaTransportIconButton(
     iconRes: Int,
     tint: Color,
     onClick: () -> Unit,
@@ -2195,7 +2276,7 @@ private fun ZeroOneMediaProgressBar(
 }
 
 @Composable
-private fun ZeroOneControlCenterTile(
+internal fun ZeroOneControlCenterTile(
     tile: TileViewModel,
     spec: ZeroOneCcStyleSpec,
     tileSize: Dp,
@@ -2204,6 +2285,7 @@ private fun ZeroOneControlCenterTile(
     modifier: Modifier = Modifier,
     tileWidth: Dp = tileSize,
     inlinePillLabel: Boolean = false,
+    labelInside: Boolean = false,
 ) {
     LocalConfiguration.current
     val resources = LocalResources.current
@@ -2445,16 +2527,44 @@ private fun ZeroOneControlCenterTile(
                             },
                     contentAlignment = Alignment.Center,
                 ) {
-                    SmallTileContent(
-                        iconProvider = { resolveTileIcon(icon) },
-                        color = iconTint,
-                        size = { 25.dp },
-                    )
+                    if (labelInside) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SmallTileContent(
+                                iconProvider = { resolveTileIcon(icon) },
+                                color = iconTint,
+                                size = { 25.dp },
+                            )
+                            BasicText(
+                                text = uiState.label,
+                                style =
+                                    TextStyle(
+                                        color = iconTint,
+                                        fontSize = 11.5.sp,
+                                        fontWeight =
+                                            if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        lineHeight = 14.sp,
+                                    ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        SmallTileContent(
+                            iconProvider = { resolveTileIcon(icon) },
+                            color = iconTint,
+                            size = { 25.dp },
+                        )
+                    }
                 }
             }
         }
 
-        if (showLabel && !inlinePillLabel) {
+        if (showLabel && !inlinePillLabel && !labelInside) {
             BasicText(
                 text = uiState.label,
                 style =
@@ -2474,7 +2584,7 @@ private fun ZeroOneControlCenterTile(
 }
 
 @Composable
-private fun ZeroOneControlCenterFooter(
+internal fun ZeroOneControlCenterFooter(
     spec: ZeroOneCcStyleSpec,
     pagerState: PagerState,
     pageCount: Int,
@@ -2672,7 +2782,7 @@ private fun ZeroOneControlCenterFooter(
  * Refreshes only while QS is visible (zero idle drain).
  */
 @Composable
-private fun ZeroOneDateAlarmWidgetCard(
+internal fun ZeroOneDateAlarmWidgetCard(
     mode: Int,
     spec: ZeroOneCcStyleSpec,
     listening: () -> Boolean,
@@ -3293,7 +3403,7 @@ internal fun ZeroOneRingerModePill(
  * OS Row 4 wide pill). Tapping toggles or opens tile details.
  */
 @Composable
-private fun ZeroOneSecondaryWidePill(
+internal fun ZeroOneSecondaryWidePill(
     tile: TileViewModel,
     spec: ZeroOneCcStyleSpec,
     detailsViewModel: DetailsViewModel?,

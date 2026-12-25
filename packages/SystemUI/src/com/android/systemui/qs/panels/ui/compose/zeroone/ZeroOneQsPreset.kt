@@ -28,7 +28,7 @@ import com.android.compose.settings.rememberSystemIntSetting
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.QSTileBorder
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
 
-/** Settings.Secure key selecting the ZeroOne Control Center preset (0..10). */
+/** Settings.Secure key selecting the ZeroOne Control Center preset (a [ZeroOneQsPreset.id]). */
 const val ZEROONE_QS_CC_STYLE_KEY = "zeroone_qs_cc_style"
 
 /**
@@ -99,7 +99,10 @@ enum class ZeroOneQsPreset(val id: Int) {
     ZEROONE_GLASS(10),
 
     /** ColorOS 17 (Living Flow / Liquid Acrylic): Translucent frosted acrylic surfaces, Contour Glow rims, crisp white connectivity badges, comet-glow media player & pure-white vertical pill sliders. */
-    LIQUID_ACRYLIC(11);
+    LIQUID_ACRYLIC(11),
+
+    /** Blocks: One card with three connections, sliders, a thin media strip and square tiles. */
+    BLOCKS(12);
 
     companion object {
         fun fromId(id: Int): ZeroOneQsPreset = entries.firstOrNull { it.id == id } ?: DEFAULT
@@ -265,6 +268,13 @@ data class ZeroOneCcStyleSpec(
     val useHorizontalGlassDeck: Boolean = false,
     // The connected devices are a small pill beside the ringer instead of a strip of their own
     val pairsDevicesWithRinger: Boolean = false,
+    // Styles drawn by ZeroOneStackedControlCenterLayout
+    val isStackedLayout: Boolean = false,
+    /** How many of the first tiles are drawn large, in front of the grid. */
+    val heroTileCount: Int = 2,
+    val hasWideRow: Boolean = true,
+    /** One line of media instead of a card. */
+    val useMediaStrip: Boolean = false,
     // ColorOS 17 Living Flow / Liquid Acrylic extensions
     val useCometMediaProgress: Boolean = false,
     val useContourGlow: Boolean = false,
@@ -1477,6 +1487,8 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             )
         }
 
+        ZeroOneQsPreset.BLOCKS -> blocksStyleSpec(isDark, scheme)
+
         ZeroOneQsPreset.DEFAULT -> {
             // Unused by Control Center layout (DEFAULT keeps stock AOSP/ZeroOne path),
             // provided for completeness.
@@ -1875,4 +1887,5 @@ fun zeroOneHorizontalSliderCorner(preset: ZeroOneQsPreset): Dp? =
         ZeroOneQsPreset.NOTHING_OS -> 28.dp
         ZeroOneQsPreset.ZEROONE_GLASS -> 26.dp
         ZeroOneQsPreset.LIQUID_ACRYLIC -> 28.dp
+        ZeroOneQsPreset.BLOCKS -> 24.dp
     }
