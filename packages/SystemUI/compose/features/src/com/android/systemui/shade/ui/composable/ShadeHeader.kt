@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -486,6 +487,9 @@ fun ContentScope.ExpandedShadeHeader(
                                 viewModel = viewModel,
                                 modifier =
                                     Modifier.align(Alignment.CenterEnd)
+                                        // The unscaled clock is shorter than the carrier name and
+                                        // its icons, which clip themselves to the height they get.
+                                        .wrapContentHeight(unbounded = true)
                                         // The clock draws at ExpandedClockScale but only lays out
                                         // at 1x. Reserve that overflow so the carrier cannot cover
                                         // the last digit.
