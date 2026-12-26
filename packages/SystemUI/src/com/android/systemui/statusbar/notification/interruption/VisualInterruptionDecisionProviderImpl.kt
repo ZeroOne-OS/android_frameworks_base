@@ -173,6 +173,10 @@ constructor(
         addFilter(PulseEffectSuppressor())
         addFilter(PulseLockscreenVisibilityPrivateSuppressor())
         addFilter(PulseLowImportanceSuppressor())
+        addFilter(PulseImportantOnlySuppressor(systemSettings))
+        addFilter(
+            PulseRecentlyShownSuppressor(headsUpManager, statusBarStateController, systemClock)
+        )
         addFilter(BubbleNotAllowedSuppressor())
         addFilter(BubbleNoMetadataSuppressor())
         addFilter(HunGroupAlertBehaviorSuppressor())

@@ -358,6 +358,7 @@ public class SystemSettingsValidators {
         VALIDATORS.put(System.ZEROONE_APP_KEEP_SCREEN_ON, ANY_STRING_VALIDATOR);
         VALIDATORS.put(System.ZEROONE_CLIPBOARD_AUTO_CLEAR_SEC,
                 new InclusiveIntegerRangeValidator(0, 3600));
+        VALIDATORS.put(System.ZEROONE_PULSE_IMPORTANT_ONLY, BOOLEAN_VALIDATOR);
         VALIDATORS.put(System.ZEROONE_NOTIF_COOLDOWN_SEC,
                 new InclusiveIntegerRangeValidator(0, 300));
         VALIDATORS.put(System.ZEROONE_NOTIF_MUTE_KEYWORDS, ANY_STRING_VALIDATOR);

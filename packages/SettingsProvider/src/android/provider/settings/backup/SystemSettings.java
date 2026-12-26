@@ -175,6 +175,7 @@ public class SystemSettings {
                 Settings.System.ZEROONE_APP_KEEP_SCREEN_ON,
                 Settings.System.ZEROONE_CLIPBOARD_AUTO_CLEAR_SEC,
                 Settings.System.ZEROONE_NOTIF_COOLDOWN_SEC,
+                Settings.System.ZEROONE_PULSE_IMPORTANT_ONLY,
                 Settings.System.ZEROONE_NOTIF_MUTE_KEYWORDS,
                 Settings.System.ZEROONE_NOTIF_COOLDOWN_EXEMPT
         ));

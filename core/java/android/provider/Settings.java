@@ -7585,6 +7585,14 @@ public final class Settings {
                 "zeroone_notif_cooldown_sec";
 
         /**
+         * Whether only people, calls, alarms and reminders turn the screen on (0/1).
+         */
+        @Hide
+        @Readable
+        public static final String ZEROONE_PULSE_IMPORTANT_ONLY =
+                "zeroone_pulse_important_only";
+
+        /**
          * Pipe-separated lowercase keywords that silently mute matching notifications.
          */
         @Hide
