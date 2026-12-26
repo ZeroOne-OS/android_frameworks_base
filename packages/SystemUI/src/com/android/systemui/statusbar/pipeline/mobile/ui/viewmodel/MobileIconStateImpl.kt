@@ -31,7 +31,8 @@ class MobileIconStateImpl(viewModel: MobileIconViewModelCommon) :
     override val icon: SignalIconModel by viewModel.icon.hydratedStateOf(SignalIconModel.DEFAULT)
     override val contentDescription: MobileContentDescription? by
         viewModel.contentDescription.hydratedStateOf(null)
-    override val roaming: Boolean by viewModel.roaming.hydratedStateOf(false)
+    override val roaming: Boolean by viewModel.isRoamingVisible.hydratedStateOf(false)
+    override val showHd: Boolean by viewModel.showHd.hydratedStateOf(false)
     override val mobileContext: Context = viewModel.mobileContext
     override val networkTypeIcon: NetworkType? by viewModel.networkTypeIcon.hydratedStateOf(null)
     override val networkTypeBackground: Icon.Resource? by

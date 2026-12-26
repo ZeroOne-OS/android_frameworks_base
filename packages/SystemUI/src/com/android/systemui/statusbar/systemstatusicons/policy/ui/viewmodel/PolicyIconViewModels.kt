@@ -48,6 +48,40 @@ constructor(@Application context: Context, repository: PolicyIconsRepository) :
     override val icon: Icon? = Icon.Resource(R.drawable.stat_sys_firewall, null)
 }
 
+/** Shown while rotation is locked. Hidden unless the user turns it on in the status bar settings. */
+@SysUISingleton
+class RotationLockIconViewModel
+@Inject
+constructor(@Application context: Context, repository: PolicyIconsRepository) :
+    SystemStatusIconViewModel.Default, HydratedActivatable() {
+    override val slotName = context.getString(com.android.internal.R.string.status_bar_rotate)
+
+    private val isPortrait: Boolean? by repository.rotationLockedToPortrait.hydratedStateOf()
+
+    override val visible: Boolean
+        get() = isPortrait != null
+
+    override val icon: Icon?
+        get() =
+            when (isPortrait) {
+                true ->
+                    Icon.Resource(
+                        R.drawable.stat_sys_rotate_portrait,
+                        ContentDescription.Resource(
+                            R.string.accessibility_rotation_lock_on_portrait
+                        ),
+                    )
+                false ->
+                    Icon.Resource(
+                        R.drawable.stat_sys_rotate_landscape,
+                        ContentDescription.Resource(
+                            R.string.accessibility_rotation_lock_on_landscape
+                        ),
+                    )
+                null -> null
+            }
+}
+
 /** The dedicated VoLTE, VoWiFi and VoNR icons, each in its own slot. */
 abstract class ImsIconViewModel(override val slotName: String, source: ImsStatusBarIconViewModel) :
     SystemStatusIconViewModel.Default, HydratedActivatable() {

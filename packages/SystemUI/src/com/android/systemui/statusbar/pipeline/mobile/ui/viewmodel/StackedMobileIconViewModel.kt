@@ -170,7 +170,7 @@ constructor(
             .flatMapLatest { isVisible ->
                 if (isVisible) {
                         iconViewModelFlow.flatMapLatest { viewModels ->
-                            viewModels.firstOrNull()?.roaming ?: flowOf(false)
+                            viewModels.firstOrNull()?.isRoamingVisible ?: flowOf(false)
                         }
                     } else {
                         flowOf(false)

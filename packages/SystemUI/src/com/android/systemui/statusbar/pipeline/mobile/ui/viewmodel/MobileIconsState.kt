@@ -40,6 +40,10 @@ interface MobileIconState : Activatable {
     val icon: SignalIconModel
     val contentDescription: MobileContentDescription?
     val roaming: Boolean
+    /** True if the HD (VoLTE / VoNR) mark should be shown on the signal. */
+    val showHd: Boolean
+        get() = false
+
     /** [Context] to use when loading the [networkTypeIcon] */
     val mobileContext: Context
     /** The RAT icon (LTE, 3G, 5G, etc) to be displayed. Null if we shouldn't show anything */

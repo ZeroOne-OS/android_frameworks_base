@@ -22,6 +22,9 @@ class PolicyIconsRepository @Inject constructor() {
     /** Whether the app in front is kept off the network. */
     val isFirewallActive = MutableStateFlow(false)
 
+    /** Whether rotation is locked to portrait (true) or landscape (false), null when unlocked. */
+    val rotationLockedToPortrait = MutableStateFlow<Boolean?>(null)
+
     /** Battery level of the connected Bluetooth device, or -1 to not show one. */
     val bluetoothBatteryLevel = MutableStateFlow(-1)
 }

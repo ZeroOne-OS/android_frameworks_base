@@ -840,6 +840,8 @@ public class PhoneStatusBarPolicy
     public void onRotationLockStateChanged(boolean rotationLocked, boolean affordanceVisible) {
         boolean portrait = RotationLockTile.isCurrentOrientationLockPortrait(
                 mRotationLockController, mResources);
+        mPolicyIconsRepository.getRotationLockedToPortrait().setValue(
+                rotationLocked ? portrait : null);
         if (rotationLocked) {
             if (portrait) {
                 mIconController.setIcon(mSlotRotate, R.drawable.stat_sys_rotate_portrait,

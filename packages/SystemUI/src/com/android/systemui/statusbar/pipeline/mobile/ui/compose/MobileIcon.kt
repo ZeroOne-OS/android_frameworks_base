@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -164,7 +165,30 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
         Spacer(Modifier.size(netTypeSpacing))
     }
 
-    MobileSignalIcon(viewModel = iconModel, color = contentColor)
+    if (state.showHd) {
+        Spacer(Modifier.width(MobileIconDimensions.HdIconSpacing))
+        Box {
+            MobileSignalIcon(viewModel = iconModel, color = contentColor)
+            // Sits above the short bars, slightly outside of the signal
+            Image(
+                painter = painterResource(R.drawable.ic_hd_calling),
+                contentDescription = null,
+                modifier =
+                    Modifier.align(Alignment.TopStart)
+                        .offset(
+                            x = MobileIconDimensions.HdIconOffsetX,
+                            y = MobileIconDimensions.HdIconOffsetY,
+                        )
+                        .size(
+                            width = MobileIconDimensions.HdIconWidth,
+                            height = MobileIconDimensions.HdIconHeight,
+                        ),
+                colorFilter = ColorFilter.tint(contentColor, BlendMode.SrcIn),
+            )
+        }
+    } else {
+        MobileSignalIcon(viewModel = iconModel, color = contentColor)
+    }
 
     if (roaming) {
         Spacer(Modifier.size(spacing))
@@ -354,4 +378,9 @@ private object MobileIconDimensions {
     val NetworkTypeIconSpacing = 6.sp
     val RoamingIconHeightSp = 10.sp
     val RoamingIconPaddingTopSp = 1.sp
+    val HdIconSpacing = 2.5.dp
+    val HdIconWidth = 10.dp
+    val HdIconHeight = 6.8.dp
+    val HdIconOffsetX = (-1.5).dp
+    val HdIconOffsetY = (-3).dp
 }

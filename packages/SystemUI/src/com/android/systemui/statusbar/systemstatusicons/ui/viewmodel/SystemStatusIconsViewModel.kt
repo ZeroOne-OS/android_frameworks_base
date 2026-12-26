@@ -23,6 +23,7 @@ import com.android.app.displaylib.PerDisplayRepository
 import com.android.internal.statusbar.StatusBarIcon
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.statusbar.pipeline.shared.domain.interactor.HomeStatusBarIconBlockListInteractor
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.airplane.ui.viewmodel.AirplaneModeIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.alarm.ui.viewmodel.NextAlarmIconViewModel
@@ -39,6 +40,7 @@ import com.android.systemui.statusbar.systemstatusicons.hotspot.ui.viewmodel.Hot
 import com.android.systemui.statusbar.systemstatusicons.mobile.ui.viewmodel.MobileSystemStatusIconsViewModel
 import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.FirewallIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.NfcIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.RotationLockIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoLteIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoNrIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoWifiIconViewModel
@@ -53,6 +55,7 @@ import com.android.systemui.statusbar.systemstatusicons.zenmode.ui.viewmodel.Zen
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /**
@@ -84,6 +87,7 @@ constructor(
     @Assisted private val systemStatusIconBlocklistInteractor: SystemStatusIconBlocklistInteractor,
     private val orderedIconSlotNamesInteractor: OrderedIconSlotNamesInteractor,
     private val externalSystemStatusIconInteractor: ExternalSystemStatusIconInteractor,
+    private val homeStatusBarIconBlockListInteractor: HomeStatusBarIconBlockListInteractor,
     airplaneModeIconViewModel: AirplaneModeIconViewModel,
     bluetoothIconViewModel: BluetoothIconViewModel,
     connectedDisplayIconViewModel: ConnectedDisplayIconViewModel,
@@ -103,6 +107,7 @@ constructor(
     zenModeIconViewModel: ZenModeIconViewModel,
     firewallIconViewModel: FirewallIconViewModel,
     nfcIconViewModel: NfcIconViewModel,
+    rotationLockIconViewModel: RotationLockIconViewModel,
     voLteIconViewModel: VoLteIconViewModel,
     voNrIconViewModel: VoNrIconViewModel,
     voWifiIconViewModel: VoWifiIconViewModel,
@@ -169,6 +174,7 @@ constructor(
             zenModeIconViewModel,
             firewallIconViewModel,
             nfcIconViewModel,
+            rotationLockIconViewModel,
             voLteIconViewModel,
             voNrIconViewModel,
             voWifiIconViewModel,
@@ -183,9 +189,14 @@ constructor(
         )
 
     private val blockedSlots by
-        systemStatusIconBlocklistInteractor.blockedIconSlots.hydratedStateOf(
-            initialValue = emptySet()
-        )
+        // The icons the user hid stay hidden in the shade header and on the lock screen too
+        combine(
+                systemStatusIconBlocklistInteractor.blockedIconSlots,
+                homeStatusBarIconBlockListInteractor.userHiddenIconSlots,
+            ) { blocked, userHidden ->
+                blocked + userHidden
+            }
+            .hydratedStateOf(initialValue = emptySet())
 
     private val externalIcons by
         externalSystemStatusIconInteractor.icons

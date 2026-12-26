@@ -31,6 +31,7 @@ import com.android.systemui.statusbar.systemstatusicons.hotspot.ui.viewmodel.Hot
 import com.android.systemui.statusbar.systemstatusicons.mobile.ui.viewmodel.MobileSystemStatusIconsViewModel
 import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.FirewallIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.NfcIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.RotationLockIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoLteIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoNrIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.policy.ui.viewmodel.VoWifiIconViewModel
@@ -70,6 +71,7 @@ constructor(
     private val zenModeIconViewModel: Provider<ZenModeIconViewModel>,
     private val firewallIconViewModel: Provider<FirewallIconViewModel>,
     private val nfcIconViewModel: Provider<NfcIconViewModel>,
+    private val rotationLockIconViewModel: Provider<RotationLockIconViewModel>,
     private val voLteIconViewModel: Provider<VoLteIconViewModel>,
     private val voNrIconViewModel: Provider<VoNrIconViewModel>,
     private val voWifiIconViewModel: Provider<VoWifiIconViewModel>,
@@ -99,6 +101,7 @@ constructor(
         scope.launch { zenModeIconViewModel.get().activate() }
         scope.launch { firewallIconViewModel.get().activate() }
         scope.launch { nfcIconViewModel.get().activate() }
+        scope.launch { rotationLockIconViewModel.get().activate() }
         scope.launch { voLteIconViewModel.get().activate() }
         scope.launch { voNrIconViewModel.get().activate() }
         scope.launch { voWifiIconViewModel.get().activate() }
