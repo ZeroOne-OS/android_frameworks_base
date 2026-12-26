@@ -227,6 +227,8 @@ public class NotificationStackScrollLayout
     private boolean mSendingTouchesToSceneFramework;
     private boolean mGestureReachedScroller;
     private boolean mInterceptingDisabled;
+    /** The other notifications that pulse together with the first one on AOD. */
+    private final PulseSummary mPulseSummary = new PulseSummary(this);
     private boolean mAllowHorizontalSwipeToDismiss = true;
     private boolean mHorizontalSceneGesture;
     private float mDualShadeDownX;
@@ -1534,6 +1536,8 @@ public class NotificationStackScrollLayout
                 ? 0
                 : mScroller.getCurrVelocity());
         mStackScrollAlgorithm.resetViewStates(mAmbientState);
+        mPulseSummary.update(mAmbientState.getPulsingRow(), mAmbientState.getPulseSummaryRows(),
+                mAmbientState.isHideSensitive());
         if (!isCurrentlyAnimating() && !mNeedsAnimation) {
             applyCurrentState();
         } else {
@@ -1546,6 +1550,10 @@ public class NotificationStackScrollLayout
     private void onPreDrawDuringAnimation() {
         mShelf.updateAppearance();
         avoidNotificationOverlaps();
+        if (mPulseSummary.isActive()) {
+            // Drawn by this view, below a row that is moving
+            invalidate();
+        }
     }
 
     /**
@@ -7551,6 +7559,8 @@ public class NotificationStackScrollLayout
             }
             super.dispatchDraw(canvas);
         }
+        mPulseSummary.draw(canvas,
+                SceneContainerFlag.isEnabled() ? mAmbientState.getStackCutoff() : 0f);
         applySectionOverlay(canvas);
     }
 

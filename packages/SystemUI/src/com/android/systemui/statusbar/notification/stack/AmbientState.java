@@ -45,6 +45,8 @@ import com.android.systemui.statusbar.notification.stack.StackScrollAlgorithm.Se
 import com.android.systemui.statusbar.phone.StatusBarKeyguardViewManager;
 
 import java.io.PrintWriter;
+import java.util.Collections;
+import java.util.List;
 
 import javax.inject.Inject;
 
@@ -123,6 +125,23 @@ public class AmbientState implements Dumpable {
      * when the device started to transition from AOD to LockScreen.
      */
     private ExpandableNotificationRow mPulsingRow;
+
+    /** On AOD, the rows that pulse together with {@link #mPulsingRow}, see PulseSummary. */
+    private List<ExpandableNotificationRow> mPulseSummaryRows = Collections.emptyList();
+
+    public void setPulseSummaryRows(@NonNull List<ExpandableNotificationRow> rows) {
+        mPulseSummaryRows = rows;
+    }
+
+    @NonNull
+    public List<ExpandableNotificationRow> getPulseSummaryRows() {
+        return mPulseSummaryRows;
+    }
+
+    @Nullable
+    public ExpandableNotificationRow getPulsingRow() {
+        return mPulsingRow;
+    }
 
     /** Fraction of lockscreen to shade animation (on lockscreen swipe down). */
     private float mFractionToShade;

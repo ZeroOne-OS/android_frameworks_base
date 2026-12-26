@@ -509,6 +509,32 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         return mAxAppLockerHelper.needsAuth(sbn.getPackageName(), sbn.getUserId());
     }
 
+    /** The notification whose title and text stand for this row: the first child of a group. */
+    @Nullable
+    public StatusBarNotification getContentSbn() {
+        final ExpandableNotificationRow firstChild = getFirstAttachedChild();
+        return firstChild != null ? firstChild.getContentSbn() : getAppLockSbn();
+    }
+
+    /** Whether title and text of {@link #getContentSbn()} must not be shown. */
+    public boolean isContentRedacted(boolean hideSensitive) {
+        if ((mSensitive && hideSensitive) || isNotificationAppLocked()) return true;
+        final ExpandableNotificationRow firstChild = getFirstAttachedChild();
+        return firstChild != null && firstChild.isContentRedacted(hideSensitive);
+    }
+
+    @Nullable
+    private ExpandableNotificationRow getFirstAttachedChild() {
+        if (!mIsSummaryWithChildren || mChildrenContainer == null) return null;
+        final List<ExpandableNotificationRow> children = mChildrenContainer.getAttachedChildren();
+        return children != null && !children.isEmpty() ? children.get(0) : null;
+    }
+
+    @Nullable
+    public String getAppName() {
+        return mAppName;
+    }
+
     private boolean doesNotificationNeedAuth() {
         StatusBarNotification sbn = getAppLockSbn();
         if (sbn == null) return false;

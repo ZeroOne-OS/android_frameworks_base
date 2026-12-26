@@ -45,6 +45,7 @@ import com.android.systemui.statusbar.notification.row.ExpandableView;
 import com.android.systemui.statusbar.notification.row.StackScrollerDecorView;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -923,13 +924,12 @@ public class StackScrollAlgorithm {
             AmbientState ambientState) {
         int childCount = algorithmState.visibleChildren.size();
         ExpandableNotificationRow pulsingRow = null;
-        // On AOD every row was clamped to the start of the shelf, so rows that pulse together
-        // (from different apps, for example) would be drawn on top of each other. List them below
-        // each other instead, as far as there is room.
-        final boolean listPulsingRows =
+        // On AOD every row is clamped to the start of the shelf, so rows that pulse together (from
+        // different apps, for example) would be drawn on top of each other. Show the first one,
+        // PulseSummary draws the others as single lines below it.
+        final boolean summarizePulsingRows =
                 ambientState.getDozeAmount() == 1f && !ambientState.isPulseExpanding();
-        final float cutoff = SceneContainerFlag.isEnabled() ? ambientState.getStackCutoff() : 0f;
-        float nextPulsingTop = 0f;
+        List<ExpandableNotificationRow> summaryRows = null;
         for (int i = 0; i < childCount; i++) {
             View child = algorithmState.visibleChildren.get(i);
             if (!(child instanceof ExpandableNotificationRow row)) {
@@ -939,23 +939,22 @@ public class StackScrollAlgorithm {
                 continue;
             }
             ExpandableViewState viewState = row.getViewState();
-            if (listPulsingRows) {
-                final int height = getMaxAllowedChildHeight(row);
-                if (pulsingRow != null) {
-                    if (cutoff > 0f && nextPulsingTop + height > cutoff) {
-                        // No room left
-                        viewState.hidden = true;
-                        continue;
-                    }
-                    viewState.setYTranslation(nextPulsingTop,
-                            "StackScrollAlgorithm.updatePulsingStates");
+            if (summarizePulsingRows && pulsingRow != null) {
+                viewState.hidden = true;
+                if (row.isHeadsUp()) {
+                    if (summaryRows == null) summaryRows = new ArrayList<>();
+                    summaryRows.add(row);
                 }
-                viewState.height = height;
-                nextPulsingTop = viewState.getYTranslation() + height + mPaddingBetweenElements;
+                continue;
+            }
+            if (summarizePulsingRows) {
+                viewState.height = getMaxAllowedChildHeight(row);
             }
             viewState.hidden = false;
             pulsingRow = row;
         }
+        ambientState.setPulseSummaryRows(
+                summaryRows != null ? summaryRows : Collections.emptyList());
 
         // Set AmbientState#pulsingRow to the current pulsing row when on AOD.
         // Set AmbientState#pulsingRow=null when on lockscreen, since AmbientState#pulsingRow
