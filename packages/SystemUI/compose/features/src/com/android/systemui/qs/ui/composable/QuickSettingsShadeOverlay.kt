@@ -134,7 +134,9 @@ import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterLayout
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneStyleTheme
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneCcStyleSpec
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsBackdrop
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
@@ -263,6 +265,7 @@ constructor(
         }
 
         val zeroOnePreset = rememberZeroOneQsPreset()
+        val zeroOneBackdrop = rememberZeroOneQsBackdrop(contentViewModel.isTransparencyEnabled)
         val tileDetailsOverlay =
             activeTileDetailsWhileVisible(quickSettingsContainerViewModel.detailsViewModel)
         val isEditingOverlay = quickSettingsContainerViewModel.editModeViewModel.isEditing
@@ -289,7 +292,10 @@ constructor(
                 addShadow = contentViewModel.addShadow && !useFullBleedBackdrop,
                 onScrimClicked = contentViewModel::onScrimClicked,
                 panelTopSpacing = 8.dp,
-                panelBackgroundColor = if (useFullBleedBackdrop) Color.Transparent else null,
+                // The details of a tile come with a panel, dark for a style with a dark backdrop
+                panelBackgroundColor =
+                    if (useFullBleedBackdrop) Color.Transparent else zeroOneBackdrop,
+                fullBleedColor = zeroOneBackdrop,
                 onBackgroundPlaced = { bounds, topCornerRadius, bottomCornerRadius ->
                     contentViewModel.onShadeOverlayBoundsChanged(bounds)
                     contentViewModel.onPanelShapeInWindowChanged(
@@ -324,25 +330,29 @@ constructor(
                 header = {
                     if (contentViewModel.showHeader) {
                         val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
-                        OverlayShadeHeader(
-                            viewModel = headerViewModel,
-                            notificationsHighlight = headerViewModel.inactiveChipHighlight,
-                            quickSettingsHighlight = ChipHighlightModel.Strong,
-                            showClock = true,
-                            modifier =
-                                Modifier.element(QuickSettingsShade.Elements.StatusBar)
-                                    .shadePanelSwipe(
-                                        enabled = isDualShadeMode && !isEditingOverlay,
-                                    ),
-                        )
+                        ZeroOneStyleTheme(zeroOnePreset) {
+                            OverlayShadeHeader(
+                                viewModel = headerViewModel,
+                                notificationsHighlight = headerViewModel.inactiveChipHighlight,
+                                quickSettingsHighlight = ChipHighlightModel.Strong,
+                                showClock = true,
+                                modifier =
+                                    Modifier.element(QuickSettingsShade.Elements.StatusBar)
+                                        .shadePanelSwipe(
+                                            enabled = isDualShadeMode && !isEditingOverlay,
+                                        ),
+                            )
+                        }
                     }
                 },
             ) {
-                QuickSettingsContainer(
-                    contentViewModel = contentViewModel,
-                    containerViewModel = quickSettingsContainerViewModel,
-                    scrollState = scrollState,
-                )
+                ZeroOneStyleTheme(zeroOnePreset) {
+                    QuickSettingsContainer(
+                        contentViewModel = contentViewModel,
+                        containerViewModel = quickSettingsContainerViewModel,
+                        scrollState = scrollState,
+                    )
+                }
             }
             SnoozableHeadsUpPlaceholder(
                 tag = "QSShadeOverlay",

@@ -42,15 +42,20 @@ import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -93,6 +98,9 @@ import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibility
 import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.TileDetails
+import com.android.systemui.qs.panels.ui.compose.zeroone.LocalQsContentHeight
+import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneStyleTheme
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.ui.composable.QuickSettingsScene.Companion.InternalScenes.Edit
 import com.android.systemui.qs.ui.composable.QuickSettingsScene.Companion.InternalScenes.QS
@@ -270,6 +278,7 @@ private fun ContentScope.QuickSettingsScene(
                 sceneState.setTargetScene(QS, coroutineScope)
             }
         }
+        val zeroOnePreset = rememberZeroOneQsPreset()
         val scrimCornerRadiusPx =
             with(density) { dimensionResource(R.dimen.notification_scrim_corner_radius).toPx() }
         NestedSceneTransitionLayout(
@@ -282,31 +291,35 @@ private fun ContentScope.QuickSettingsScene(
         ) {
             scene(QS) {
                 Element(QS.rootElementKey, Modifier) {
-                    QuickSettingsContent(
-                        Modifier,
-                        viewModel,
-                        headerViewModel,
-                        this@QuickSettingsScene.verticalOverscrollEffect,
-                        { isTransitioningFromQuickSettingsToShade },
-                    )
+                    ZeroOneStyleTheme(zeroOnePreset) {
+                        QuickSettingsContent(
+                            Modifier,
+                            viewModel,
+                            headerViewModel,
+                            this@QuickSettingsScene.verticalOverscrollEffect,
+                            { isTransitioningFromQuickSettingsToShade },
+                        )
+                    }
                 }
             }
 
             scene(Edit) {
                 Element(Edit.rootElementKey, Modifier) {
                     GridAnchor()
-                    EditMode(
-                        viewModel.qsContainerViewModel.editModeViewModel,
-                        Modifier.testTag("edit_mode_scene")
-                            // Apply horizontal display cutout padding to cover landscape mode.
-                            .windowInsetsPadding(
-                                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
-                            )
-                            .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding)
-                            .padding(
-                                top = with(density) { headerViewModel.statusBarHeightPx.toDp() }
-                            ),
-                    )
+                    ZeroOneStyleTheme(zeroOnePreset) {
+                        EditMode(
+                            viewModel.qsContainerViewModel.editModeViewModel,
+                            Modifier.testTag("edit_mode_scene")
+                                // Apply horizontal display cutout padding to cover landscape mode.
+                                .windowInsetsPadding(
+                                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                                )
+                                .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding)
+                                .padding(
+                                    top = with(density) { headerViewModel.statusBarHeightPx.toDp() }
+                                ),
+                        )
+                    }
                 }
             }
         }
@@ -398,6 +411,8 @@ private fun ContentScope.QuickSettingsScene(
     }
 }
 
+private val HeaderSpacing = 16.dp
+
 @Composable
 private fun ContentScope.QuickSettingsContent(
     modifier: Modifier = Modifier,
@@ -474,6 +489,26 @@ private fun ContentScope.QuickSettingsContent(
                 Modifier
             }
 
+        // The header is measured with shared elements in it, whose size changes during a transition.
+        // Its largest size is the one it rests at.
+        val configuration = LocalConfiguration.current
+        var viewportHeight by remember { mutableIntStateOf(0) }
+        var headerHeight by
+            remember(
+                configuration.densityDpi,
+                configuration.fontScale,
+                configuration.screenWidthDp,
+            ) {
+                mutableIntStateOf(0)
+            }
+        val contentHeight =
+            if (viewportHeight > 0 && headerHeight > 0) {
+                with(LocalDensity.current) { (viewportHeight - headerHeight).toDp() } -
+                    HeaderSpacing
+            } else {
+                null
+            }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier =
@@ -481,7 +516,10 @@ private fun ContentScope.QuickSettingsContent(
                     .then(overscrollModifier)
                     .padding(bottom = paddingBottomPx),
         ) {
-            Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+            Box(
+                modifier =
+                    Modifier.fillMaxSize().weight(1f).onSizeChanged { viewportHeight = it.height }
+            ) {
                 Column(
                     modifier =
                         Modifier.disableSwipesWhenScrolling()
@@ -492,31 +530,40 @@ private fun ContentScope.QuickSettingsContent(
                             .align(Alignment.TopCenter)
                             .sysuiResTag("expanded_qs_scroll_view")
                 ) {
-                    with(LocalWindowSizeClass.current) {
-                        when {
-                            isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) ->
-                                CollapsedShadeHeader(
-                                    viewModel = headerViewModel,
-                                    isSplitShade = false,
-                                )
-                            else ->
-                                ExpandedShadeHeader(viewModel = headerViewModel)
+                    Box(
+                        Modifier.onSizeChanged {
+                            if (it.height > headerHeight) headerHeight = it.height
+                        }
+                    ) {
+                        with(LocalWindowSizeClass.current) {
+                            when {
+                                isWidthAtLeastBreakpoint(
+                                    WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND
+                                ) ->
+                                    CollapsedShadeHeader(
+                                        viewModel = headerViewModel,
+                                        isSplitShade = false,
+                                    )
+                                else -> ExpandedShadeHeader(viewModel = headerViewModel)
+                            }
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(HeaderSpacing))
                     if (tileDetails != null) {
                         TileDetails(
                             modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
                             detailsViewModel = detailsViewModel,
                         )
                     } else {
-                        QuickSettingsContent(
-                            viewModel = viewModel.qsContainerViewModel,
-                            mediaInRow = viewModel.qsContainerViewModel.showMediaInRow,
-                            isTransitioningFromQuickSettingsToShade =
-                                isTransitioningFromQuickSettingsToShade,
-                            modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
-                        )
+                        CompositionLocalProvider(LocalQsContentHeight provides contentHeight) {
+                            QuickSettingsContent(
+                                viewModel = viewModel.qsContainerViewModel,
+                                mediaInRow = viewModel.qsContainerViewModel.showMediaInRow,
+                                isTransitioningFromQuickSettingsToShade =
+                                    isTransitioningFromQuickSettingsToShade,
+                                modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
+                            )
+                        }
                     }
                 }
             }

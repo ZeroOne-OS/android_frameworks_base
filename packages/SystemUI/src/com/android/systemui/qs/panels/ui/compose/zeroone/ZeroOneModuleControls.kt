@@ -33,10 +33,12 @@ internal fun ZeroOneModuleControls(preset: ZeroOneQsPreset) {
             spec.defaultRingerModule,
         )
         if (!spec.isNothingLayout) {
-            ModuleChip(
-                preset, R.string.zeroone_qs_module_wide_tiles, ZEROONE_QS_CC_SHOW_WIDE_ROW_KEY,
-                spec.defaultSecondaryWideRow,
-            )
+            if (spec.hasWideRow) {
+                ModuleChip(
+                    preset, R.string.zeroone_qs_module_wide_tiles, ZEROONE_QS_CC_SHOW_WIDE_ROW_KEY,
+                    spec.defaultSecondaryWideRow,
+                )
+            }
             ModuleChip(
                 preset, R.string.zeroone_qs_module_connected_devices, ZEROONE_QS_CC_SHOW_SMARTHUB_KEY,
                 spec.showHyperOsSmartHub,

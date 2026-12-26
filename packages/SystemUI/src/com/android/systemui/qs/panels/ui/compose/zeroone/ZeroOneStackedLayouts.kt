@@ -15,7 +15,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -116,7 +115,19 @@ internal fun ContentScope.ZeroOneStackedControlCenterLayout(
         remember(afterHeroes, showWideRow) {
             if (showWideRow) afterHeroes.take(2) else emptyList()
         }
-    val gridTiles = remember(afterHeroes, wideTiles) { afterHeroes.drop(wideTiles.size) }
+    // OriginOS: next to the sliders, below the ringer
+    val sideTiles =
+        remember(afterHeroes, spec.preset, showRinger) {
+            if (spec.preset == ZeroOneQsPreset.ORIGIN_OS) {
+                afterHeroes.take(if (showRinger) 1 else 2)
+            } else {
+                emptyList()
+            }
+        }
+    val gridTiles =
+        remember(afterHeroes, wideTiles, sideTiles) {
+            afterHeroes.drop(wideTiles.size + sideTiles.size)
+        }
 
     val columns = rememberZeroOneCcGridColumns(spec.gridColumns)
     val rows = if (showLabels) spec.gridRowsWithLabels else spec.gridRowsIconOnly
@@ -284,6 +295,70 @@ internal fun ContentScope.ZeroOneStackedControlCenterLayout(
                 tilePages(true, Modifier.dualShadePart(rank = 2.4f, key = "zo_blocks_tiles"))
             }
 
+            // The connections beside the player, the ringer and a tile beside the sliders
+            ZeroOneQsPreset.ORIGIN_OS -> {
+                if (heroes.isNotEmpty() || showMedia) {
+                    HalvesRow(spec.bentoHeight, rank = 0.6f, key = "zo_origin_top") {
+                        if (heroes.isNotEmpty()) {
+                            ZeroOneOriginConnections(
+                                tiles = heroes,
+                                spec = spec,
+                                detailsViewModel = detailsViewModel,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                        if (showMedia) media(Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+                val side: @Composable RowScope.() -> Unit = {
+                    if (showRinger) {
+                        ZeroOneRingerButtons(spec, Modifier.weight(1f).fillMaxHeight())
+                    }
+                    sideTiles.forEach { tile ->
+                        ZeroOneHeroConnectivityPill(
+                            tile = tile,
+                            spec = spec,
+                            detailsViewModel = detailsViewModel,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                }
+                if (showSliders) {
+                    HalvesRow(spec.bentoHeight, rank = 1f, key = "zo_origin_sliders") {
+                        if (showRinger || sideTiles.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy(Gap),
+                            ) {
+                                if (showRinger) {
+                                    ZeroOneRingerButtons(spec, Modifier.weight(1f).fillMaxWidth())
+                                }
+                                sideTiles.forEach { tile ->
+                                    ZeroOneHeroConnectivityPill(
+                                        tile = tile,
+                                        spec = spec,
+                                        detailsViewModel = detailsViewModel,
+                                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                        sliders(true, Modifier.weight(1f).fillMaxHeight())
+                    }
+                } else if (showRinger || sideTiles.isNotEmpty()) {
+                    HalvesRow(StripHeight, rank = 1f, key = "zo_origin_side", content = side)
+                }
+                if (showDevices) {
+                    ZeroOneDevicesPill(
+                        spec,
+                        onVolumeSettingsClicked,
+                        Modifier.fillMaxWidth()
+                            .dualShadePart(rank = 1.9f, key = "zo_origin_devices"),
+                    )
+                }
+                tilePages(false, Modifier.dualShadePart(rank = 2.4f, key = "zo_origin_tiles"))
+            }
+
             // Pills, the tile card, sliders with a button beside each, one line of media
             ZeroOneQsPreset.ONE_UI -> {
                 heroRow(heroes, "zo_oneui_pills")
@@ -441,6 +516,155 @@ private fun ZeroOneConnectionsCard(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }
+    }
+}
+
+/** The first tile as a row with its name, the next two as discs below a line, in one card. */
+@Composable
+private fun ZeroOneOriginConnections(
+    tiles: List<TileViewModel>,
+    spec: ZeroOneCcStyleSpec,
+    detailsViewModel: DetailsViewModel?,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(spec.mediaCorner)
+    val rowSpec =
+        remember(spec) {
+            spec.copy(
+                heroActiveBg = Color.Transparent,
+                heroInactiveBg = Color.Transparent,
+                heroActiveBorder = null,
+                heroInactiveBorder = null,
+            )
+        }
+    Column(
+        modifier =
+            modifier
+                .clip(shape)
+                .background(spec.heroInactiveBg, shape)
+                .presetRim(spec.heroInactiveBorder, shape)
+    ) {
+        ZeroOneHeroConnectivityPill(
+            tile = tiles.first(),
+            heroIndex = 0,
+            spec = rowSpec,
+            detailsViewModel = detailsViewModel,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+        val discs = tiles.drop(1)
+        if (discs.isNotEmpty()) {
+            Box(
+                Modifier.padding(horizontal = 18.dp)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.White.copy(alpha = 0.22f))
+            )
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                discs.forEach { tile ->
+                    val discSpec =
+                        remember(spec, tile.spec) {
+                            val name = tile.spec.spec.lowercase()
+                            spec.copy(
+                                tileShape = CircleShape,
+                                tileActiveCorner = null,
+                                tileInactiveCorner = null,
+                                tileActiveBg =
+                                    if ("cell" in name || "mobiledata" in name) OriginGreen
+                                    else OriginBlue,
+                                tileActiveIcon = Color.White,
+                                tileActiveBorder = null,
+                                tileInactiveBorder = null,
+                            )
+                        }
+                    ZeroOneControlCenterTile(
+                        tile = tile,
+                        spec = discSpec,
+                        tileSize = 50.dp,
+                        showLabel = false,
+                        detailsViewModel = detailsViewModel,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Vibrate and silent, side by side. Tapping the one that is on brings the sound back. */
+@Composable
+private fun ZeroOneRingerButtons(spec: ZeroOneCcStyleSpec, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
+    var ringerMode by rememberRingerMode(audioManager)
+    val shape = RoundedCornerShape(spec.heroPillCorner)
+
+    @Composable
+    fun RowScope.Choice(mode: Int, @DrawableRes iconRes: Int, description: String) {
+        val selected = ringerMode == mode
+        val background by
+            animateColorAsState(
+                if (selected) spec.tileActiveBg else spec.heroIconDiscInactiveBg,
+                tween(180),
+                label = "RingerButtonBg",
+            )
+        Box(
+            modifier =
+                Modifier.weight(1f)
+                    .fillMaxHeight()
+                    .clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        val next = if (selected) AudioManager.RINGER_MODE_NORMAL else mode
+                        runCatching {
+                            audioManager?.ringerMode = next
+                            ringerMode = next
+                        }
+                    }
+                    .semantics {
+                        contentDescription = description
+                        role = Role.Switch
+                        toggleableState = ToggleableState(selected)
+                    },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier.size(46.dp).background(background, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = safePainterResource(iconRes),
+                    contentDescription = null,
+                    tint = if (selected) OriginOrange else spec.heroIconInactiveTint,
+                    modifier = Modifier.size(23.dp),
+                )
+            }
+        }
+    }
+
+    Row(
+        modifier =
+            modifier
+                .dualShadeControlGesture()
+                .clip(shape)
+                .background(spec.heroInactiveBg, shape)
+                .presetRim(spec.heroInactiveBorder, shape)
+                .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Choice(
+            AudioManager.RINGER_MODE_VIBRATE,
+            R.drawable.ic_volume_ringer_vibrate,
+            stringResource(R.string.accessibility_ringer_vibrate),
+        )
+        Box(Modifier.size(width = 1.dp, height = 26.dp).background(Color.White.copy(alpha = 0.22f)))
+        Choice(
+            AudioManager.RINGER_MODE_SILENT,
+            R.drawable.ic_volume_ringer_mute,
+            stringResource(R.string.accessibility_ringer_silent),
+        )
     }
 }
 
@@ -664,7 +888,7 @@ private fun ZeroOneCircleRow(
     }
 }
 
-private val WideSliderHeight = 60.dp
+private val WideSliderHeight = 66.dp
 
 /** Brightness with the dark theme beside it, volume with the ringer mode beside it. */
 @Composable
@@ -676,7 +900,7 @@ private fun ZeroOneSlidersWithButtons(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDeviceInDarkTheme()
     val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
     var ringerMode by rememberRingerMode(audioManager)
 
@@ -716,6 +940,8 @@ private fun ZeroOneSlidersWithButtons(
                         else -> R.drawable.ic_volume_ringer
                     },
                 active = ringerMode != AudioManager.RINGER_MODE_NORMAL,
+                // Every mode is one that is on
+                highlighted = true,
                 description = stringResource(R.string.zeroone_qs_module_ringer),
                 spec = spec,
                 onClick = {
@@ -742,15 +968,16 @@ private fun ZeroOneRoundToggle(
     description: String,
     spec: ZeroOneCcStyleSpec,
     onClick: () -> Unit,
+    highlighted: Boolean = active,
 ) {
     val view = LocalView.current
     val background by
         animateColorAsState(
-            if (active) spec.tileActiveBg else spec.heroInactiveBg,
+            if (highlighted) spec.tileActiveBg else spec.heroInactiveBg,
             tween(180),
             label = "RoundToggleBg",
         )
-    val rim = if (active) spec.tileActiveBorder else spec.heroInactiveBorder
+    val rim = if (highlighted) spec.tileActiveBorder else spec.heroInactiveBorder
     Box(
         modifier =
             Modifier.size(WideSliderHeight)
@@ -772,7 +999,7 @@ private fun ZeroOneRoundToggle(
         Icon(
             painter = safePainterResource(iconRes),
             contentDescription = null,
-            tint = if (active) spec.tileActiveIcon else spec.heroIconInactiveTint,
+            tint = if (highlighted) spec.tileActiveIcon else spec.heroIconInactiveTint,
             modifier = Modifier.size(23.dp),
         )
     }

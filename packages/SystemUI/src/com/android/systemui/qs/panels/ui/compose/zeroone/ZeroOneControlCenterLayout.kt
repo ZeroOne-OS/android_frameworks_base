@@ -79,11 +79,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,6 +95,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -99,12 +103,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
@@ -245,7 +251,8 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
     listening: () -> Boolean = { true },
     squishiness: () -> Float = { 1f },
 ) {
-    val spec = rememberZeroOneCcStyleSpec(preset)
+    val styleSpec = rememberZeroOneCcStyleSpec(preset)
+    val spec = if (isDeviceInDarkTheme()) styleSpec else remember(styleSpec) { styleSpec.onLightPanel() }
 
     // Authentic Nothing OS 3.0 QQS (first pull-down): Left 2x2 circles + Right 2x2 Bluetooth/Device card
     if (spec.isNothingLayout) {
@@ -427,6 +434,28 @@ fun ContentScope.ZeroOneQuickControlCenterLayout(
     }
 }
 
+/**
+ * How many rows of tiles fit between the header and the footer, so that the page dots and the edit
+ * button are not pushed out of sight. Works with what was measured: the panel without its rows is
+ * the part that stays the same.
+ */
+@Stable
+private class TileRowFit {
+    var panelHeight by mutableStateOf(0.dp)
+    var gridHeight by mutableStateOf(0.dp)
+    var rowHeight by mutableStateOf(0.dp)
+    var rowGap by mutableStateOf(0.dp)
+
+    fun rows(available: Dp?, most: Int): Int {
+        if (available == null || panelHeight <= gridHeight || rowHeight <= 0.dp) return most
+        if (gridHeight <= 0.dp) return most
+        val forRows = available - (panelHeight - gridHeight)
+        val fitting = ((forRows + rowGap) / (rowHeight + rowGap)).toInt()
+        // A panel that is full without any tiles scrolls anyway
+        return if (fitting < 1) most else minOf(fitting, most)
+    }
+}
+
 private enum class ControlCenterSection {
     CONNECTIVITY, CONTROLS, RINGER, WIDE_TILES, DEVICES, TILE_GRID,
 }
@@ -443,7 +472,6 @@ private fun ZeroOneQsPreset.sectionOrder(): List<ControlCenterSection> {
         ZeroOneQsPreset.COLOR_OS -> listOf(connectivity, controls, ringer, wideTiles, grid, devices)
         ZeroOneQsPreset.HYPER_OS -> listOf(connectivity, controls, wideTiles, ringer, devices, grid)
         ZeroOneQsPreset.IOS_GLASS -> listOf(connectivity, controls, wideTiles, ringer, devices, grid)
-        ZeroOneQsPreset.ORIGIN_OS -> listOf(connectivity, wideTiles, controls, ringer, devices, grid)
         ZeroOneQsPreset.ZEROONE_PRISM -> listOf(connectivity, controls, wideTiles, devices, ringer, grid)
         ZeroOneQsPreset.M3_EXPRESSIVE -> listOf(connectivity, wideTiles, controls, ringer, devices, grid)
         ZeroOneQsPreset.SOFT_DEPTH -> listOf(connectivity, ringer, controls, wideTiles, devices, grid)
@@ -451,6 +479,7 @@ private fun ZeroOneQsPreset.sectionOrder(): List<ControlCenterSection> {
         ZeroOneQsPreset.LIQUID_ACRYLIC -> listOf(connectivity, controls, wideTiles, ringer, devices, grid)
         // These have a layout of their own
         ZeroOneQsPreset.DEFAULT,
+        ZeroOneQsPreset.ORIGIN_OS,
         ZeroOneQsPreset.NOTHING_OS,
         ZeroOneQsPreset.BLOCKS,
         ZeroOneQsPreset.ONE_UI,
@@ -568,7 +597,12 @@ fun ContentScope.ZeroOneControlCenterLayout(
 
     val sections = remember(preset) { preset.sectionOrder() }
     val gridColumns = rememberZeroOneCcGridColumns(spec.gridColumns)
-    val rowsPerPage = if (showLabels) spec.gridRowsWithLabels else spec.gridRowsIconOnly
+    val rowFit = remember { TileRowFit() }
+    val rowsPerPage =
+        rowFit.rows(
+            available = LocalQsContentHeight.current,
+            most = if (showLabels) spec.gridRowsWithLabels else spec.gridRowsIconOnly,
+        )
     val pageSize = (gridColumns * rowsPerPage).coerceAtLeast(4)
     val pages =
         remember(gridTiles, pageSize, spec.useVerticalTileGrid) {
@@ -576,8 +610,12 @@ fun ContentScope.ZeroOneControlCenterLayout(
         }
     val pagerState = rememberPagerState(initialPage = 0) { pages.size.coerceAtLeast(1) }
 
+    val density = LocalDensity.current
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            modifier.fillMaxWidth().onSizeChanged {
+                rowFit.panelHeight = with(density) { it.height.toDp() }
+            },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         GridAnchor()
@@ -746,8 +784,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
                         }
                     }
                     if (
-                        preset == ZeroOneQsPreset.ORIGIN_OS ||
-                            preset == ZeroOneQsPreset.IOS_GLASS ||
+                        preset == ZeroOneQsPreset.IOS_GLASS ||
                             preset == ZeroOneQsPreset.COLOR_OS
                     ) {
                         sliders()
@@ -822,7 +859,11 @@ fun ContentScope.ZeroOneControlCenterLayout(
             if (gridTiles.isNotEmpty()) {
                 BoxWithConstraints(
                     modifier =
-                        Modifier.fillMaxWidth().dualShadePart(rank = 2.4f, key = "zo_cc_tile_pager")
+                        Modifier.fillMaxWidth()
+                            .onSizeChanged {
+                                rowFit.gridHeight = with(density) { it.height.toDp() }
+                            }
+                            .dualShadePart(rank = 2.4f, key = "zo_cc_tile_pager")
                 ) {
                     val cols = gridColumns.coerceAtLeast(1)
                     val metrics = resolveCcTileSlotMetrics(maxWidth, cols, spec, showLabels)
@@ -876,6 +917,10 @@ fun ContentScope.ZeroOneControlCenterLayout(
                         }
                         val rowHeight =
                             slotHeight + if (showLabels && !metrics.inPillLabels) labelHeight + 5.dp else 0.dp
+                        SideEffect {
+                            rowFit.rowHeight = rowHeight
+                            rowFit.rowGap = rowGap
+                        }
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxWidth(),
@@ -3180,7 +3225,21 @@ private fun ZeroOneHyperOsSmartHubStrip(
         }
     }
 
-    // Authentic HyperOS Smart Hub banner: title on the left + clustered floating trio of device bubbles on the right
+    if (spec.preset == ZeroOneQsPreset.HYPER_OS) {
+        ZeroOneCenteredSmartHub(
+            spec = spec,
+            shape = stripShape,
+            onClick = {
+                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                onMediaOutputClick()
+            },
+            onLongClick = { openControls(null) },
+            modifier = modifier,
+        )
+        return
+    }
+
+    // Title on the left + clustered floating trio of device bubbles on the right
     Row(
         modifier =
             modifier
@@ -3301,6 +3360,59 @@ private fun ZeroOneHyperOsSmartHubStrip(
     }
 }
 
+/** Three colored bubbles and the title, in the middle of the strip. */
+@Composable
+private fun ZeroOneCenteredSmartHub(
+    spec: ZeroOneCcStyleSpec,
+    shape: Shape,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .height(70.dp)
+                .dualShadeControlGesture()
+                .clip(shape)
+                .background(spec.mediaCardBg, shape)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.size(width = 34.dp, height = 30.dp)) {
+            fun bubble(x: Float, y: Float, radius: Float, from: Color, to: Color) {
+                val center = Offset(size.width * x, size.height * y)
+                val r = size.height * radius
+                drawCircle(
+                    brush =
+                        Brush.linearGradient(
+                            listOf(from, to),
+                            start = center - Offset(r, r),
+                            end = center + Offset(r, r),
+                        ),
+                    radius = r,
+                    center = center,
+                )
+            }
+            bubble(0.27f, 0.36f, 0.31f, Color(0xFF6C8CFF), Color(0xFFB07BFF))
+            bubble(0.80f, 0.40f, 0.21f, Color(0xFF8BE39A), Color(0xFF4FC3A1))
+            bubble(0.56f, 0.82f, 0.17f, Color(0xFFFF9A8B), Color(0xFFFF6F7D))
+        }
+        BasicText(
+            text = "ZeroOne Smart Hub",
+            style =
+                TextStyle(
+                    color = spec.mediaContentPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 private fun Context.resolveTileIcon(icon: IconProvider): SysUiIcon {
     return icon.icon?.let {
         if (it is QSTileImpl.ResourceIcon) {
@@ -3359,6 +3471,8 @@ internal fun ZeroOneRingerModePill(
             Triple(AudioManager.RINGER_MODE_VIBRATE, R.drawable.ic_volume_ringer_vibrate, "Vibrate"),
             Triple(AudioManager.RINGER_MODE_SILENT, R.drawable.ic_volume_ringer_mute, "Silent"),
         )
+            // Nothing puts the sound at the far end, after the quiet modes
+            .let { if (spec.usesPlainRinger) it.reversed() else it }
 
     Row(
         modifier =
@@ -3380,11 +3494,7 @@ internal fun ZeroOneRingerModePill(
                 animateColorAsState(
                     targetValue =
                         if (selected) {
-                            when {
-                                spec.usesPlainRinger -> spec.tileActiveBg
-                                spec.isNothingLayout -> Color(0xFF42454A)
-                                else -> Color(0xFFF7FFFFFF)
-                            }
+                            if (spec.usesPlainRinger) spec.tileActiveBg else Color(0xF7FFFFFF)
                         } else {
                             Color.Transparent
                         },
@@ -3397,7 +3507,6 @@ internal fun ZeroOneRingerModePill(
                         if (selected) {
                             when {
                                 spec.usesPlainRinger -> spec.tileActiveIcon
-                                spec.isNothingLayout -> Color.White
                                 mode == AudioManager.RINGER_MODE_NORMAL -> Color(0xFF2979FF)
                                 else -> Color(0xFFEF4444)
                             }
@@ -3412,7 +3521,7 @@ internal fun ZeroOneRingerModePill(
                     Modifier.weight(1f)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(bg)
+                        .thenIf(!spec.usesPlainRinger) { Modifier.background(bg) }
                         .clickable {
                             view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                             runCatching {
@@ -3426,6 +3535,14 @@ internal fun ZeroOneRingerModePill(
                         },
                 contentAlignment = Alignment.Center,
             ) {
+                if (spec.usesPlainRinger) {
+                    // A round disc, whichever way the third of the pill is longer
+                    Box(
+                        Modifier.fillMaxSize().drawBehind {
+                            drawCircle(bg, radius = size.minDimension / 2f)
+                        }
+                    )
+                }
                 if (spec.usesPlainRinger && !selected) {
                     Box(Modifier.size(5.dp).clip(CircleShape).background(tint))
                 } else {
@@ -3479,7 +3596,7 @@ internal fun ZeroOneSecondaryWidePill(
         }
     val targetBg =
         if (isActive) {
-            if (spec.isNothingLayout) Color(0xFFF4F4F4) else spec.tileActiveBg
+            spec.tileActiveBg
         } else {
             spec.tileInactiveBg
         }
@@ -3494,7 +3611,7 @@ internal fun ZeroOneSecondaryWidePill(
     val iconColor by
         animateColorAsState(
             if (isActive) {
-                if (spec.isNothingLayout) Color(0xFF141517) else activeSemantic
+                activeSemantic
             } else {
                 spec.tileInactiveIcon
             },
@@ -3503,7 +3620,7 @@ internal fun ZeroOneSecondaryWidePill(
         )
     val textColor =
         if (isActive) {
-            if (spec.isNothingLayout) Color(0xFF141517) else contrastInkFor(targetBg)
+            contrastInkFor(targetBg)
         } else {
             spec.tileLabelColor
         }
@@ -4127,11 +4244,11 @@ private fun ZeroOneNothingDeviceWidgetCard(
 
             Column(
                 modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Box(
-                    modifier = Modifier.size(56.dp),
+                    modifier =
+                        Modifier.size(42.dp).background(cardInk.copy(alpha = 0.08f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -4142,11 +4259,11 @@ private fun ZeroOneNothingDeviceWidgetCard(
                             ),
                         contentDescription = null,
                         tint = if (isActive) cardInk else cardInk.copy(alpha = 0.56f),
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(end = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     BasicText(
@@ -4154,21 +4271,15 @@ private fun ZeroOneNothingDeviceWidgetCard(
                         style =
                             TextStyle(
                                 color = cardInk,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
                             ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     BasicText(
                         text = subtitle,
-                        style =
-                            TextStyle(
-                                color = cardInk.copy(alpha = 0.62f),
-                                fontSize = 10.5.sp,
-                                textAlign = TextAlign.Center,
-                            ),
+                        style = TextStyle(color = cardInk.copy(alpha = 0.66f), fontSize = 11.5.sp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

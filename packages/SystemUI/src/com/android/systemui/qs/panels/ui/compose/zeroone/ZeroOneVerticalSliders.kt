@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -147,7 +148,11 @@ fun ZeroOneVerticalBrightnessSlider(
     val displayFraction = if (isDragging) dragFraction else animatedFraction
 
     val iconRes =
-        BrightnessSliderViewModel.getIconForPercentage((displayFraction * 100f).coerceIn(0f, 100f))
+        if (spec.sunIcon) {
+            R.drawable.zeroone_ic_sun
+        } else {
+            BrightnessSliderViewModel.getIconForPercentage((displayFraction * 100f).coerceIn(0f, 100f))
+        }
     val iconColor by
         animateColorAsState(
             targetValue =
@@ -493,7 +498,7 @@ private fun volumeIconForFraction(
     fraction: Float,
     preset: ZeroOneQsPreset = ZeroOneQsPreset.DEFAULT,
 ): Int =
-    if (preset == ZeroOneQsPreset.HYPER_OS) {
+    if (preset == ZeroOneQsPreset.HYPER_OS || preset == ZeroOneQsPreset.ORIGIN_OS) {
         if (fraction <= 0.01f) R.drawable.ic_speaker_mute else R.drawable.ic_speaker_on
     } else {
         when {
@@ -557,8 +562,12 @@ private fun ZeroOneVerticalCapsuleSlider(
     )
     val grabBarAlpha by animateFloatAsState(
         targetValue =
-            if (spec.preset == ZeroOneQsPreset.HYPER_OS) 0f
-            else if (fraction > 0.16f) (if (isDragging) 0.42f else 0.22f)
+            if (
+                spec.preset == ZeroOneQsPreset.HYPER_OS ||
+                    spec.preset == ZeroOneQsPreset.ORIGIN_OS
+            ) {
+                0f
+            } else if (fraction > 0.16f) (if (isDragging) 0.42f else 0.22f)
             else 0f,
         animationSpec = tween(160),
         label = "ZeroOneSliderGrabAlpha",
@@ -779,7 +788,7 @@ private fun ZeroOneVerticalCapsuleSlider(
                 contentAlignment = Alignment.Center,
             ) {
                 val sunRotation =
-                    if (!isVolume && spec.preset == ZeroOneQsPreset.HYPER_OS) fraction * 180f else 0f
+                    if (!isVolume && spec.sunIcon) fraction * 180f else 0f
                 Icon(
                     painter = safePainterResource(iconRes),
                     contentDescription = null,
@@ -794,30 +803,30 @@ private fun ZeroOneVerticalCapsuleSlider(
                         )
                             .graphicsLayer { rotationZ = sunRotation },
                 )
-                if (autoIndicatorActive && spec.preset == ZeroOneQsPreset.LIQUID_ACRYLIC) {
+                // An A for automatic brightness: in the sun when it is filled, beside it otherwise
+                if (autoIndicatorActive) {
+                    val color =
+                        when {
+                            !spec.sunIcon -> iconTint
+                            iconTint.luminance() > 0.7f -> Color(0xFF14161A)
+                            else -> Color.White
+                        }
                     BasicText(
                         text = "A",
                         style = TextStyle(
-                            color = iconTint,
-                            fontSize = 8.5.sp,
+                            color = color,
+                            fontSize = if (spec.sunIcon) 7.sp else 8.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                         ),
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 1.dp, bottom = 1.dp),
+                        modifier =
+                            if (spec.sunIcon) {
+                                Modifier
+                            } else {
+                                Modifier.align(Alignment.BottomEnd)
+                                    .padding(end = 1.dp, bottom = 1.dp)
+                            },
                     )
                 }
-            }
-            if (
-                autoIndicatorActive &&
-                    spec.preset != ZeroOneQsPreset.LIQUID_ACRYLIC &&
-                    spec.preset != ZeroOneQsPreset.HYPER_OS
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(width = 12.dp, height = 3.dp)
-                            .clip(CircleShape)
-                            .background(iconTint.copy(alpha = 0.90f))
-                )
             }
         }
 
@@ -884,7 +893,11 @@ fun ZeroOneHorizontalBrightnessSlider(
         )
     val displayFraction = if (isDragging) dragFraction else animatedFraction
     val iconRes =
-        BrightnessSliderViewModel.getIconForPercentage((displayFraction * 100f).coerceIn(0f, 100f))
+        if (spec.sunIcon) {
+            R.drawable.zeroone_ic_sun
+        } else {
+            BrightnessSliderViewModel.getIconForPercentage((displayFraction * 100f).coerceIn(0f, 100f))
+        }
     val hasAutoBrightness = remember(context) {
         context.resources.getBoolean(com.android.internal.R.bool.config_automatic_brightness_available)
     }

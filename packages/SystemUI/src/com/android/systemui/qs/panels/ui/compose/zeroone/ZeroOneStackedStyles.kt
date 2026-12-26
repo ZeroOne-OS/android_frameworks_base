@@ -8,6 +8,7 @@ package com.android.systemui.qs.panels.ui.compose.zeroone
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
@@ -137,34 +138,127 @@ internal fun blocksStyleSpec(isDark: Boolean, scheme: ColorScheme): ZeroOneCcSty
         .copy(heroTileCount = 3, useMediaStrip = true)
 }
 
-/** Capsules, and the round tiles in a card; what is on takes the accent color. */
-internal fun oneUiStyleSpec(isDark: Boolean, scheme: ColorScheme): ZeroOneCcStyleSpec =
-    stackedStyle(
+/** Lit from above: a thin edge that fades out toward the bottom. */
+private fun glassEdge(top: Float, bottom: Float) =
+    ZeroOneBorderSpec(
+        width = 0.8.dp,
+        brush =
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = top), Color.White.copy(alpha = bottom))
+            ),
+    )
+
+/** Grey glass with white text in both themes; what is on is a white disc with a dark icon. */
+internal fun oneUiStyleSpec(): ZeroOneCcStyleSpec {
+    val edge = glassEdge(top = 0.24f, bottom = 0.08f)
+    return stackedStyle(
             preset = ZeroOneQsPreset.ONE_UI,
             colors =
                 StackedColors(
-                    surface = if (isDark) SmokedSurface else PaperSurface,
-                    onSurface = if (isDark) WhiteInk else DarkInk,
-                    tile = if (isDark) Color(0x40000000) else Color(0x12000000),
-                    active = scheme.primary,
-                    onActive = scheme.onPrimary,
-                    sliderFill = Color(0xF0FFFFFF),
+                    surface = Color(0x4D1B1C21),
+                    onSurface = WhiteInk,
+                    tile = Color(0x4D101114),
+                    active = Color(0xFFF7F8FA),
+                    onActive = DarkInk,
+                    sliderFill = Color(0xFFF7F8FA),
                     onSliderFill = DarkInk,
                 ),
             heroCorner = 34.dp,
             cardCorner = 34.dp,
             sliderCorner = 32.dp,
             tileShape = CircleShape,
-            tileSize = 52.dp,
+            tileSize = 54.dp,
             topHeight = 148.dp,
             columns = 4,
             rows = 2,
         )
-        .let {
-            // A white fill needs a track that is not white too
-            if (isDark) it else it.copy(sliderTrackBg = Color(0x99C3CAD4))
+        .copy(
+            heroActiveBorder = edge,
+            heroInactiveBorder = edge,
+            mediaCardBorder = edge,
+            sliderTrackBg = Color(0x47FFFFFF),
+            sliderBorder = edge,
+            usesTileCard = true,
+            useMediaStrip = true,
+            sunIcon = true,
+        )
+}
+
+internal val OriginBlue = Color(0xFF3D8BFF)
+internal val OriginGreen = Color(0xFF4FCB74)
+internal val OriginOrange = Color(0xFFFFA62B)
+
+/**
+ * Clear glass with a thin edge and white text in both themes. What is on is a white squircle with
+ * a blue icon, and the connections have a colored disc each.
+ */
+internal fun originStyleSpec(): ZeroOneCcStyleSpec {
+    val glass = Color(0x29FFFFFF)
+    val edge = glassEdge(top = 0.36f, bottom = 0.10f)
+    return stackedStyle(
+            preset = ZeroOneQsPreset.ORIGIN_OS,
+            colors =
+                StackedColors(
+                    surface = glass,
+                    onSurface = WhiteInk,
+                    tile = glass,
+                    active = Color(0xFFF3F7FC),
+                    onActive = OriginBlue,
+                    sliderFill = Color(0xFFF1F3F6),
+                    onSliderFill = OriginBlue,
+                ),
+            heroCorner = 24.dp,
+            cardCorner = 24.dp,
+            sliderCorner = 22.dp,
+            tileShape = RoundedCornerShape(21.dp),
+            tileSize = 64.dp,
+            topHeight = 164.dp,
+            columns = 4,
+            rows = 3,
+        )
+        .copy(
+            heroIconDiscActiveBg = OriginBlue,
+            heroIconActiveTint = Color.White,
+            heroActiveBorder = edge,
+            heroInactiveBorder = edge,
+            mediaCardBorder = edge,
+            mediaAccentTint = Color.White,
+            sliderBorder = edge,
+            brightnessIconOnFill = OriginOrange,
+            brightnessIconOnTrack = OriginOrange,
+            volumeIconOnFill = OriginBlue,
+            volumeIconOnTrack = Color.White,
+            tileActiveBorder = edge,
+            tileInactiveBorder = edge,
+            footerPillBorder = edge,
+            heroTileCount = 3,
+            hasWideRow = false,
+            defaultRingerModule = true,
+            useThumbnailMediaCard = true,
+            sunIcon = true,
+        )
+}
+
+/**
+ * The style for the first pull-down. That one stands on the panel color of the theme, and clear
+ * glass with white on it cannot be read on a light one.
+ */
+internal fun ZeroOneCcStyleSpec.onLightPanel(): ZeroOneCcStyleSpec {
+    val glass =
+        when (preset) {
+            ZeroOneQsPreset.ORIGIN_OS -> Color(0xB33A4660)
+            ZeroOneQsPreset.ONE_UI -> Color(0xA63C4150)
+            ZeroOneQsPreset.HYPER_STACK -> Color(0x8F2A2C33)
+            else -> return this
         }
-        .copy(usesTileCard = true, useMediaStrip = true)
+    return copy(
+        heroActiveBg = glass,
+        heroInactiveBg = glass,
+        tileInactiveBg = glass,
+        tileUnavailableBg = glass.copy(alpha = glass.alpha * 0.6f),
+        tileLabelColor = DarkInk,
+    )
+}
 
 /** Flat grey on near black, or on light grey; what is on turns to the opposite. No accent color. */
 internal fun nothingStackStyleSpec(isDark: Boolean): ZeroOneCcStyleSpec {
@@ -228,4 +322,5 @@ internal fun hyperStackStyleSpec(): ZeroOneCcStyleSpec =
             hasWideRow = false,
             usesTileCard = true,
             useThumbnailMediaCard = true,
+            sunIcon = true,
         )

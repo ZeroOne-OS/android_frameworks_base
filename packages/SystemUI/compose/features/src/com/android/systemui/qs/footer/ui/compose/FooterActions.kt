@@ -106,6 +106,8 @@ import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsForegroundServic
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsSecurityButtonViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterTextButtonViewModel
+import com.android.systemui.qs.panels.ui.compose.zeroone.hasPlainPowerButton
+import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.viewmodel.TextFeedbackViewModel
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.ui.composable.QuickSettingsTheme
@@ -401,7 +403,17 @@ private fun IconButton(
     useModifierBasedExpandable: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colors = buttonColorsForModel(model)
+    val preset = rememberZeroOneQsPreset()
+    val colors =
+        if (
+            model is FooterActionsButtonViewModel.PowerActionViewModel &&
+                preset.hasPlainPowerButton &&
+                notificationShadeBlur()
+        ) {
+            FooterActionsDefaults.inactiveButtonColors()
+        } else {
+            buttonColorsForModel(model)
+        }
     CircleExpandable(
         color = colors.background,
         onClick = model.onClick,

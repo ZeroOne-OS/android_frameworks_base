@@ -101,6 +101,8 @@ fun ContentScope.OverlayShade(
     modifier: Modifier = Modifier,
     panelTopSpacing: Dp = 0.dp,
     panelBackgroundColor: Color? = null,
+    /** Behind a panel that has no color of its own; null for the panel color of the theme. */
+    fullBleedColor: Color? = null,
     onBackgroundPlaced: (bounds: Rect, topCornerRadius: Float, bottomCornerRadius: Float) -> Unit =
         { _, _, _ ->
         },
@@ -125,7 +127,7 @@ fun ContentScope.OverlayShade(
             showBackgroundColor = enableTransparency || isFullBleedPanel,
             backgroundColor =
                 if (isFullBleedPanel) {
-                    Colors.fullBleedBackdrop(enableTransparency)
+                    fullBleedColor ?: Colors.fullBleedBackdrop(enableTransparency)
                 } else {
                     Colors.ScrimBackground
                 },

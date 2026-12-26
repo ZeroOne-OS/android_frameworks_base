@@ -80,7 +80,7 @@ enum class ZeroOneQsPreset(val id: Int) {
     /** iOS 26 (Liquid Glass): Floating translucent glass capsules with glowing specular rims. */
     IOS_GLASS(4),
 
-    /** OriginOS 6: Vibrant Monet-tinted bento cards, vertical capsules, and squircle tile grid. */
+    /** OriginOS 6: Clear glass over a dimmed wallpaper, a card of connections, white squircles for what is on. */
     ORIGIN_OS(5),
 
     /** ZeroOne Prism: Smoked obsidian / frosted porcelain glass, Circle->Squircle morph, solar & acoustic sliders. */
@@ -92,7 +92,7 @@ enum class ZeroOneQsPreset(val id: Int) {
     /** Soft Depth Modern UI: Tactile spatial elevation, recessed slider wells, satin ceramic surfaces. */
     SOFT_DEPTH(8),
 
-    /** Nothing OS: High-contrast matte obsidian circles, 2x2 device widget, 3-way ringer pill & Nothing Red accent. */
+    /** Nothing OS: Matte grey circles that turn white when on, a 2x2 device card and a 3-way ringer pill. */
     NOTHING_OS(9),
 
     /** ZeroOne Glass: Frosted charcoal glass with specular rims, lavender hero pills, horizontal glass slider deck & squircle grid. */
@@ -104,7 +104,7 @@ enum class ZeroOneQsPreset(val id: Int) {
     /** Blocks: One card with three connections, sliders, a thin media strip and square tiles. */
     BLOCKS(12),
 
-    /** One UI: Two pills, a card of round tiles, flat sliders with a button each and a media strip. */
+    /** One UI 9: Grey glass, white discs for what is on, thick sliders with a button each and a media strip. */
     ONE_UI(13),
 
     /** Nothing Stack: The matte Nothing look, player first, with pills, sliders and circles in one long page. */
@@ -287,6 +287,8 @@ data class ZeroOneCcStyleSpec(
     val hasWideRow: Boolean = true,
     /** The ringer shows only the chosen mode, in the colors of an active tile. */
     val usesPlainRinger: Boolean = false,
+    /** A filled sun on the brightness slider instead of the icon that follows the level. */
+    val sunIcon: Boolean = false,
     /** The tiles and their page dots sit in a card. */
     val usesTileCard: Boolean = false,
     /** One line of media instead of a card. */
@@ -333,7 +335,8 @@ internal fun resolveHyperOsSemanticAccent(
 fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
     val isDark = isSystemInDarkTheme()
     val scheme = MaterialTheme.colorScheme
-    val sunAmber = Color(0xFFF5A623)
+    // On a white fill the light amber is hard to make out in a light panel
+    val sunAmber = if (isDark) Color(0xFFF5A623) else Color(0xFFD97706)
     val iOSBlue = Color(0xFF0A84FF)
     val oxygenBlue = Color(0xFF2979FF)
 
@@ -537,8 +540,8 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             // Translucent smoky dark squircle cards (22dp corners, zero borders),
             // crisp bright white active surfaces (#F5F4F6FA) with semantic per-tile icon accents,
             // bright white inactive Wi-Fi/BT icon & title, strict 2+1+1 column-aligned
-            // thumbnail Media card + 22dp sliders, "ZeroOne Smart Hub" banner with clustered
-            // floating device bubbles, and 4-column icon-only circular grid directly beneath.
+            // thumbnail Media card + 22dp sliders, a centered "ZeroOne Smart Hub" banner,
+            // and 4-column icon-only circular grid directly beneath.
             val smokedGlass = Color(0x52121318)
             val activeWhite = Color(0xF5F4F6FA)
             val hyperBlue = Color(0xFF3482FF)
@@ -568,13 +571,13 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 heroIconInactiveTint = Color.White.copy(alpha = 0.92f),
                 heroTitleActive = Color(0xFF000000),
                 heroTitleInactive = Color.White.copy(alpha = 0.92f),
-                heroSubtitleActive = Color(0x70000000),
-                heroSubtitleInactive = Color.White.copy(alpha = 0.52f),
+                heroSubtitleActive = Color(0x99000000),
+                heroSubtitleInactive = Color.White.copy(alpha = 0.64f),
                 mediaCardBg = smokedGlass,
                 mediaCardBrush = null,
                 mediaCardBorder = null,
                 mediaContentPrimary = Color.White,
-                mediaContentSecondary = Color(0x88FFFFFF),
+                mediaContentSecondary = Color(0xB3FFFFFF),
                 mediaAccentTint = hyperBlue,
                 sliderTrackBg = smokedGlass,
                 sliderTrackBrush = null,
@@ -608,6 +611,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 showHyperOsSmartHub = true,
                 useVerticalTileGrid = true,
                 useThumbnailMediaCard = true,
+                sunIcon = true,
             )
         }
 
@@ -699,96 +703,6 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 footerDotActive = Color.White,
                 footerDotInactive = Color.White.copy(alpha = 0.38f),
                 footerIconTint = if (isDark) Color.White else Color(0xFF14161A),
-            )
-        }
-
-        ZeroOneQsPreset.ORIGIN_OS -> {
-            // OriginOS 6: Vibrant Monet-tinted bento surfaces, gradient primary->tertiary hero cards,
-            // tall capsules with soft circular bottom icon badges, and 18dp rounded-squircle tiles.
-            val originTintSurface = lerp(
-                if (isDark) Color(0xFF1D2430) else Color(0xFFF0F4FA),
-                scheme.primaryContainer,
-                if (isDark) 0.28f else 0.36f,
-            ).copy(alpha = if (isDark) 0.78f else 0.82f)
-            val originActiveGrad = Brush.linearGradient(
-                listOf(scheme.primary, lerp(scheme.primary, scheme.tertiary, 0.55f))
-            )
-            val originRim = if (isDark) {
-                null
-            } else {
-                ZeroOneBorderSpec(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.80f),
-                            Color.White.copy(alpha = 0.05f),
-                        )
-                    ),
-                )
-            }
-            ZeroOneCcStyleSpec(
-                preset = preset,
-                heroPillCorner = 22.dp,
-                mediaCorner = 24.dp,
-                sliderCorner = 25.dp,
-                sliderWidth = 56.dp,
-                tileShape = RoundedCornerShape(21.dp),
-                tileSize = 64.dp,
-                bentoHeight = 172.dp,
-                gridColumns = 4,
-                gridRowsWithLabels = 3,
-                gridRowsIconOnly = 4,
-                heroUsesIconDisc = true,
-                heroActiveBg = scheme.primary,
-                heroActiveBrush = originActiveGrad,
-                heroInactiveBg = originTintSurface,
-                heroInactiveBrush = null,
-                heroActiveBorder = originRim,
-                heroInactiveBorder = originRim,
-                heroIconDiscActiveBg = Color.White.copy(alpha = 0.24f),
-                heroIconDiscInactiveBg = scheme.primary.copy(alpha = 0.16f),
-                heroIconActiveTint = scheme.onPrimary,
-                heroIconInactiveTint = if (isDark) Color.White.copy(alpha = 0.90f) else scheme.primary,
-                heroTitleActive = scheme.onPrimary,
-                heroTitleInactive = if (isDark) Color.White.copy(alpha = 0.92f) else Color(0xFF161A20),
-                heroSubtitleActive = scheme.onPrimary.copy(alpha = 0.82f),
-                heroSubtitleInactive = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF4D5460),
-                mediaCardBg = originTintSurface,
-                mediaCardBrush = null,
-                mediaCardBorder = originRim,
-                mediaContentPrimary = if (isDark) Color.White else Color(0xFF161A20),
-                mediaContentSecondary = if (isDark) Color.White.copy(alpha = 0.66f) else Color(0xFF4E5562),
-                mediaAccentTint = scheme.primary,
-                sliderTrackBg = originTintSurface,
-                sliderTrackBrush = null,
-                sliderFillBg = Color.White.copy(alpha = 0.95f),
-                sliderFillBrush = Brush.verticalGradient(
-                    listOf(Color.White, lerp(Color.White, scheme.primaryContainer, 0.22f))
-                ),
-                sliderBorder = originRim,
-                brightnessIconOnFill = sunAmber,
-                brightnessIconOnTrack = if (isDark) Color.White.copy(alpha = 0.88f) else scheme.primary,
-                volumeIconOnFill = scheme.primary,
-                volumeIconOnTrack = if (isDark) Color.White.copy(alpha = 0.88f) else scheme.primary,
-                sliderIconBadgeBg = scheme.primary.copy(alpha = 0.12f),
-                tileActiveBg = Color.White.copy(alpha = 0.95f),
-                tileActiveBrush = null,
-                tileInactiveBg = originTintSurface,
-                tileInactiveBrush = null,
-                tileUnavailableBg = originTintSurface.copy(alpha = 0.62f),
-                tileActiveIcon = scheme.primary,
-                tileInactiveIcon = if (isDark) Color.White.copy(alpha = 0.90f) else Color(0xFF1B2028),
-                tileUnavailableIcon = if (isDark) Color.White.copy(alpha = 0.48f) else Color.Black.copy(alpha = 0.40f),
-                tileActiveBorder = originRim,
-                tileInactiveBorder = originRim,
-                tileLabelColor = if (isDark) Color.White.copy(alpha = 0.90f) else Color(0xFF161A20),
-                footerPillBg = originTintSurface,
-                footerPillBorder = originRim,
-                footerDotActive = scheme.primary,
-                footerDotInactive = if (isDark) Color.White.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.24f),
-                footerIconTint = if (isDark) Color.White else Color(0xFF161A20),
-                defaultSecondaryWideRow = true,
-                useColumnAlignedSliders = true,
             )
         }
 
@@ -1157,16 +1071,13 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
         }
 
         ZeroOneQsPreset.NOTHING_OS -> {
-            // Authentic Nothing OS 3.0 (Dark & Light):
-            // Clean monochrome matte surfaces (Dark: #1F2124 inactive / #3E4147 active;
-            // Light: #C8CACD inactive / #FFFFFF active), reserving Nothing Red (#D71920)
-            // strictly for spotlight alert/utility tiles (Torch, Screen Record, DND, Mute).
-            val matteInactive = if (isDark) Color(0xFF1F2124) else Color(0xFFC8CACD)
-            val matteActive = if (isDark) Color(0xFF3E4147) else Color(0xFFFFFFFF)
-            val matteTrack = if (isDark) Color(0xFF1B1D20) else Color(0xFFC8CACD)
-            val sliderFill = if (isDark) Color(0xFF4A4D53) else Color(0xFFFFFFFF)
+            // Nothing OS 4 (Dark & Light): matte grey for what is off and near white for what is
+            // on, in both themes. Nothing Red (#D71920) is kept for the spotlight tiles (Torch,
+            // Screen Record, DND, Mute).
+            val matteInactive = if (isDark) Color(0xFF2B2C2F) else Color(0xFFC8CACD)
+            val matteActive = if (isDark) Color(0xFFE4E4E4) else Color(0xFFFFFFFF)
             val nothingRed = Color(0xFFD71920)
-            val onActive = if (isDark) Color.White else Color(0xFF141517)
+            val onActive = Color(0xFF141517)
             val onInactive = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF1E2023)
             ZeroOneCcStyleSpec(
                 preset = preset,
@@ -1201,9 +1112,9 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 mediaContentPrimary = if (isDark) Color.White else Color(0xFF141517),
                 mediaContentSecondary = if (isDark) Color.White.copy(alpha = 0.64f) else Color(0xFF5A5E63),
                 mediaAccentTint = nothingRed,
-                sliderTrackBg = matteTrack,
+                sliderTrackBg = matteInactive,
                 sliderTrackBrush = null,
-                sliderFillBg = sliderFill,
+                sliderFillBg = matteActive,
                 sliderFillBrush = null,
                 sliderBorder = null,
                 brightnessIconOnFill = onActive,
@@ -1224,10 +1135,11 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 tileLabelColor = onInactive,
                 footerPillBg = matteInactive,
                 footerPillBorder = null,
-                footerDotActive = onActive,
+                footerDotActive = onInactive,
                 footerDotInactive = onInactive.copy(alpha = 0.32f),
                 footerIconTint = onInactive,
                 useVerticalTileGrid = false,
+                usesPlainRinger = true,
                 defaultRingerModule = true,
                 isNothingLayout = true,
             )
@@ -1238,7 +1150,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             // rims, luminous lavender-Monet active hero pills & squircles, and a unified horizontal
             // frosted glass slider deck (Brightness + Auto + Volume).
             val glassCard = if (isDark) Color(0x78252C3A) else Color(0xCCF4F7FC)
-            val glassDeckTrack = if (isDark) Color(0x70565978) else Color(0x528A8CB5)
+            val glassDeckTrack = if (isDark) Color(0x70565978) else Color(0x4D3E4368)
             val glassRim = ZeroOneBorderSpec(
                 width = 0.85.dp,
                 brush = Brush.verticalGradient(
@@ -1262,9 +1174,10 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 if (isDark) lerp(scheme.primaryContainer, Color(0xFFAAB0FF), 0.48f)
                 else lerp(scheme.primaryContainer, Color(0xFFA8AEFF), 0.40f)
             val activeHeroBrush = Brush.horizontalGradient(listOf(activeLavenderStart, activeLavenderEnd))
+            // In a light panel what is on has to be darker than the glass around it to stand out
             val activeTilePlate =
                 if (isDark) lerp(Color(0xFFF0EEFF), scheme.primaryContainer, 0.32f)
-                else lerp(scheme.primaryContainer, Color(0xFFD8D6FF), 0.30f)
+                else lerp(scheme.primaryContainer, Color(0xFF8F96F5), 0.62f)
             val activeTileBrush = Brush.verticalGradient(
                 listOf(
                     lerp(activeTilePlate, Color.White, 0.36f),
@@ -1273,8 +1186,8 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             )
             val activeSliderBrush = Brush.horizontalGradient(
                 listOf(
-                    lerp(activeTilePlate, Color.White, 0.42f),
-                    activeLavenderStart,
+                    lerp(activeTilePlate, Color.White, if (isDark) 0.42f else 0.90f),
+                    if (isDark) activeLavenderStart else Color.White,
                 )
             )
             val activeRim = ZeroOneBorderSpec(
@@ -1365,7 +1278,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             // vivid ColorOS semantic icons, 4-column aligned chunky vertical sliders, 2-line
             // tile labels, comet-tail media card, and 3-way frosted ringer capsule.
             val colorOsBlue = Color(0xFF0A84FF)
-            val colorOsSun = Color(0xFFFFA000)
+            val colorOsSun = if (isDark) Color(0xFFFFA000) else Color(0xFFD97706)
             val acrylicCardBg = if (isDark) Color(0x5E15161E) else Color(0xC6FFFFFF)
             val acrylicActiveBg = if (isDark) Color(0x6E1B1D27) else Color(0xE0FFFFFF)
             val acrylicBrush = Brush.verticalGradient(
@@ -1469,7 +1382,8 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 mediaContentSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF4C5464),
                 mediaAccentTint = colorOsBlue,
                 sliderTrackBg = if (isDark) Color(0x5E15161E) else Color(0x42000000),
-                sliderTrackBrush = acrylicBrush,
+                // The light acrylic is as white as the fill and would hide the level
+                sliderTrackBrush = if (isDark) acrylicBrush else null,
                 sliderFillBg = Color(0xFFFFFFFF),
                 sliderFillBrush = null,
                 sliderBorder = contourGlowRim,
@@ -1503,8 +1417,9 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             )
         }
 
+        ZeroOneQsPreset.ORIGIN_OS -> originStyleSpec()
         ZeroOneQsPreset.BLOCKS -> blocksStyleSpec(isDark, scheme)
-        ZeroOneQsPreset.ONE_UI -> oneUiStyleSpec(isDark, scheme)
+        ZeroOneQsPreset.ONE_UI -> oneUiStyleSpec()
         ZeroOneQsPreset.NOTHING_STACK -> nothingStackStyleSpec(isDark)
         ZeroOneQsPreset.HYPER_STACK -> hyperStackStyleSpec()
 
