@@ -621,7 +621,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
         }
 
     @Test
-    fun initiallyFailLoadingThenFlashlightBecomesAvailable_beforeCooldown_userSetsLevel_doesNotConnect() =
+    fun initiallyFailLoadingThenFlashlightBecomesAvailable_beforeCooldown_connectsAfterCooldown() =
         kosmos.runTest {
             injectCameraCharacteristics(false, CameraCharacteristics.LENS_FACING_BACK)
 
@@ -631,12 +631,19 @@ class FlashlightRepositoryTest : SysuiTestCase() {
 
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
+            // Reported only once by the camera service, while the cooldown still runs.
             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds - 1000)
-
-            underTest.setLevel(BASE_TORCH_LEVEL)
+            runCurrent()
 
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+
+            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
+            runCurrent()
+
+            assertThat(state)
+                .isEqualTo(
+                    FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
+                )
         }
 
     @Test

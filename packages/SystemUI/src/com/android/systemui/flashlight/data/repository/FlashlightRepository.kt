@@ -116,6 +116,12 @@ constructor(
 
     private var canAttemptReconnect = AtomicBoolean(true)
 
+    /**
+     * Whether a camera or a user asked for a connection that [canAttemptReconnect] held back. The
+     * camera service reports each camera only once, so an ignored report has to be caught up on.
+     */
+    private val reconnectRequested = AtomicBoolean(false)
+
     private var _deviceSupportsFlashlight = false
 
     private val defaultEnabledLevelForUser = ConcurrentHashMap<Int, Int>()
@@ -155,7 +161,9 @@ constructor(
             is FlashlightInfo.Supported.LoadedSuccessfully -> true
             is FlashlightInfo.Supported.Initial,
             FlashlightInfo.Supported.ErrorLoading -> {
+                reconnectRequested.set(true)
                 if (canAttemptReconnect.getAndSet(false)) {
+                    reconnectRequested.set(false)
                     updateReconnect()
                     var foundCamera: Boolean
                     try {
@@ -178,7 +186,10 @@ constructor(
             }
         }
 
-    /** Prevent reconnect attempts until [RECONNECT_COOLDOWN] later. */
+    /**
+     * Prevent reconnect attempts until [RECONNECT_COOLDOWN] later, then make the one that was asked
+     * for in the meantime.
+     */
     private fun updateReconnect() {
         bgScope.launch {
             delay(RECONNECT_COOLDOWN)
@@ -190,6 +201,9 @@ constructor(
                 else -> RECONNECT_COOLDOWN
             }
             canAttemptReconnect.set(true)
+            if (reconnectRequested.get()) {
+                connectToCameraLoadFlashlightInfo()
+            }
         }
     }
 

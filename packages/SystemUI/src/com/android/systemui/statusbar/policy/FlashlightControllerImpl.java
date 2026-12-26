@@ -86,6 +86,8 @@ public class FlashlightControllerImpl implements FlashlightController {
 
     private final AtomicReference<String> mCameraId;
     private final AtomicBoolean mInitted = new AtomicBoolean(false);
+    /** Whether {@link #mCameraArrivalCallback} is registered. Only used on {@link #mExecutor}. */
+    private boolean mWaitingForCamera;
 
     private static final String FLASHLIGHT_BRIGHTNESS_SETTING = "flashlight_brightness";
 
@@ -138,8 +140,13 @@ public class FlashlightControllerImpl implements FlashlightController {
                 CameraCharacteristics c = mCameraManager.getCameraCharacteristics(id);
                 Boolean flashAvailable = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
                 if (flashAvailable != null && flashAvailable) {
-                    mDefaultLevel = c.get(CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL);
-                    mMaxLevel = c.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL);
+                    // Both are missing on devices without torch strength control.
+                    Integer defaultLevel =
+                            c.get(CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL);
+                    Integer maxLevel =
+                            c.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL);
+                    mDefaultLevel = defaultLevel != null ? defaultLevel : 0;
+                    mMaxLevel = maxLevel != null ? maxLevel : 0;
                     mStrengthControlSupported = (mMaxLevel > 1);
                     mCameraId.set(id);
 
@@ -158,11 +165,18 @@ public class FlashlightControllerImpl implements FlashlightController {
             }
         } catch (Throwable e) {
             Log.e(TAG, "Couldn't initialize.", e);
-            return;
         }
 
         if (mCameraId.get() != null) {
             mCameraManager.registerTorchCallback(mExecutor, mTorchCallback);
+            if (mWaitingForCamera) {
+                mWaitingForCamera = false;
+                mCameraManager.unregisterAvailabilityCallback(mCameraArrivalCallback);
+            }
+        } else if (!mWaitingForCamera) {
+            // SystemUI can start before the camera service has its cameras after a reboot.
+            mWaitingForCamera = true;
+            mCameraManager.registerAvailabilityCallback(mExecutor, mCameraArrivalCallback);
         }
     }
 
@@ -404,6 +418,16 @@ public class FlashlightControllerImpl implements FlashlightController {
             }
         }
     }
+
+    private final CameraManager.AvailabilityCallback mCameraArrivalCallback =
+            new CameraManager.AvailabilityCallback() {
+
+        @Override
+        @WorkerThread
+        public void onCameraAvailable(@NonNull String cameraId) {
+            tryInitCamera();
+        }
+    };
 
     private final CameraManager.TorchCallback mTorchCallback =
             new CameraManager.TorchCallback() {

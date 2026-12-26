@@ -270,7 +270,7 @@ public final class ZeroOneSmartSystemService extends SystemService {
             mSensorManager = mContext.getSystemService(SensorManager.class);
             mVibrator = mContext.getSystemService(Vibrator.class);
             mCameraManager = mContext.getSystemService(CameraManager.class);
-            initTorchCameraId();
+            registerTorchCallback();
 
             PowerManager pm = mContext.getSystemService(PowerManager.class);
             mScreenOn = pm == null || pm.isInteractive();
@@ -289,8 +289,9 @@ public final class ZeroOneSmartSystemService extends SystemService {
         }
     }
 
-    private void initTorchCameraId() {
-        if (mCameraManager == null) return;
+    /** The camera service may not have its cameras yet, so this is asked again when needed. */
+    private void findTorchCameraId() {
+        if (mCameraManager == null || mTorchCameraId != null) return;
         try {
             for (String id : mCameraManager.getCameraIdList()) {
                 CameraCharacteristics cc = mCameraManager.getCameraCharacteristics(id);
@@ -302,9 +303,17 @@ public final class ZeroOneSmartSystemService extends SystemService {
                     break;
                 }
             }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void registerTorchCallback() {
+        if (mCameraManager == null) return;
+        try {
             mCameraManager.registerTorchCallback(new CameraManager.TorchCallback() {
                 @Override
                 public void onTorchModeChanged(String cameraId, boolean enabled) {
+                    findTorchCameraId();
                     if (TextUtils.equals(cameraId, mTorchCameraId)) {
                         mTorchOn = enabled;
                     }
@@ -804,6 +813,7 @@ public final class ZeroOneSmartSystemService extends SystemService {
     }
 
     private void toggleTorch() {
+        findTorchCameraId();
         if (mCameraManager == null || TextUtils.isEmpty(mTorchCameraId)) return;
         try {
             mCameraManager.setTorchMode(mTorchCameraId, !mTorchOn);
