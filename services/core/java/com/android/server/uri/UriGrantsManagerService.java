@@ -1386,6 +1386,9 @@ public class UriGrantsManagerService extends IUriGrantsManager.Stub implements
             if ("com.android.settings.files".equals(grantUri.uri.getAuthority())
                     || "com.android.settings.module_licenses".equals(grantUri.uri.getAuthority())
                     || "com.android.axion.sandbox.vault".equals(grantUri.uri.getAuthority())
+                    || "org.zeroone.zerolog.fileprovider".equals(grantUri.uri.getAuthority())
+                    || "com.fakhrads.zeroengine.files".equals(grantUri.uri.getAuthority())
+                    || "org.lunaris.dolby.fileprovider".equals(grantUri.uri.getAuthority())
                     || "com.android.server.companion.universalclipboard.fileprovider"
                             .equals(grantUri.uri.getAuthority())) {
                 // Exempted authority for
@@ -1394,6 +1397,8 @@ public class UriGrantsManagerService extends IUriGrantsManager.Stub implements
                 // 2. sharing a generated license html file in TvSettings app
                 // 3. Sharing module license files from Settings app
                 // 4. sharing files copied from nearby devices owned by the same user.
+                // 5. sharing logs from ZeroLog, session reports from ZeroEngine and
+                //    presets from ZeroDolby, which all run as the system user
             } else {
                 Slog.w(TAG, "For security reasons, the system cannot issue a Uri permission"
                         + " grant to " + grantUri + "; use startActivityAsCaller() instead");
