@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 Fakhri Adi Saputra
+     SPDX-License-Identifier: Apache-2.0
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="@android:color/white">
+  <path
+      android:strokeColor="@android:color/white"
+      android:strokeWidth="1.8"
+      android:strokeLineCap="butt"
+      android:strokeLineJoin="miter"
+      android:pathData="M13.98,4.65L19.35,10.02L14.26,15.11M10.02,19.35L4.65,13.98L9.74,8.89"/>
+  <path
+      android:fillColor="@android:color/white"
+      android:fillType="evenOdd"
+      android:pathData="M13.06,12.21L17.16,16.31L12.57,16.81ZM6.84,7.69L10.94,11.79L11.43,7.19Z"/>
+</vector>

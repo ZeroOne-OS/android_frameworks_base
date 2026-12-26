@@ -181,6 +181,7 @@ internal fun oneUiStyleSpec(): ZeroOneCcStyleSpec {
             usesTileCard = true,
             useMediaStrip = true,
             sunIcon = true,
+            iconSet = ZeroOneIconSet.ROUND,
         )
 }
 
@@ -236,6 +237,7 @@ internal fun originStyleSpec(): ZeroOneCcStyleSpec {
             defaultRingerModule = true,
             useThumbnailMediaCard = true,
             sunIcon = true,
+            iconSet = ZeroOneIconSet.SOLID,
         )
 }
 
@@ -291,6 +293,7 @@ internal fun nothingStackStyleSpec(isDark: Boolean): ZeroOneCcStyleSpec {
             useVerticalTileGrid = true,
             usesPlainRinger = true,
             defaultRingerModule = true,
+            iconSet = ZeroOneIconSet.LINE,
         )
 }
 
@@ -323,4 +326,5 @@ internal fun hyperStackStyleSpec(): ZeroOneCcStyleSpec =
             usesTileCard = true,
             useThumbnailMediaCard = true,
             sunIcon = true,
+            iconSet = ZeroOneIconSet.SOLID,
         )

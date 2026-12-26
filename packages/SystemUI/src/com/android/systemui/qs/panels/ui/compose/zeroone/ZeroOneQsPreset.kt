@@ -289,6 +289,8 @@ data class ZeroOneCcStyleSpec(
     val usesPlainRinger: Boolean = false,
     /** A filled sun on the brightness slider instead of the icon that follows the level. */
     val sunIcon: Boolean = false,
+    /** Tile icons drawn for the style; null for the ones the tiles come with. */
+    val iconSet: ZeroOneIconSet? = null,
     /** The tiles and their page dots sit in a card. */
     val usesTileCard: Boolean = false,
     /** One line of media instead of a card. */
@@ -612,6 +614,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 useVerticalTileGrid = true,
                 useThumbnailMediaCard = true,
                 sunIcon = true,
+                iconSet = ZeroOneIconSet.SOLID,
             )
         }
 
@@ -1142,6 +1145,7 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
                 usesPlainRinger = true,
                 defaultRingerModule = true,
                 isNothingLayout = true,
+                iconSet = ZeroOneIconSet.LINE,
             )
         }
 
@@ -1488,7 +1492,9 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             )
         }
     }
-    return applyZeroOneCcCustomizations(base)
+    return applyZeroOneCcCustomizations(
+        if (base.iconSet != null && rememberHasIconPack()) base.copy(iconSet = null) else base
+    )
 }
 
 internal fun contrastInkFor(bg: Color): Color {

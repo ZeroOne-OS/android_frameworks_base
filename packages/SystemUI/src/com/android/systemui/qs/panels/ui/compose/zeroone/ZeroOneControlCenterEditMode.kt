@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.systemui.common.shared.model.Text
+import com.android.systemui.common.shared.model.Icon as SysUiIcon
 import com.android.systemui.common.ui.compose.Icon as SysUiComposeIcon
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
 import com.android.systemui.qs.pipeline.shared.TileSpec
@@ -681,7 +682,7 @@ private fun EditHeroTileSlot(
                 contentAlignment = Alignment.Center,
             ) {
                 SysUiComposeIcon(
-                    icon = tile.icon,
+                    icon = spec.iconOf(tile),
                     tint = if (spec.heroUsesIconDisc) spec.heroIconActiveTint else spec.heroIconInactiveTint,
                     modifier = Modifier.size(20.dp),
                 )
@@ -777,7 +778,7 @@ private fun EditPresetTileGrid(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     SysUiComposeIcon(
-                                        icon = tile.icon,
+                                        icon = spec.iconOf(tile),
                                         tint = spec.tileInactiveIcon,
                                         modifier = Modifier.size(23.dp),
                                     )
@@ -928,3 +929,6 @@ private fun presetDisplayName(preset: ZeroOneQsPreset): String =
         ZeroOneQsPreset.NOTHING_STACK -> "Nothing Stack"
         ZeroOneQsPreset.HYPER_STACK -> "HyperOS Stack"
     }
+
+private fun ZeroOneCcStyleSpec.iconOf(tile: EditTileViewModel): SysUiIcon =
+    iconSet?.iconFor(tile.tileSpec.spec)?.let { SysUiIcon.Resource(it, null) } ?: tile.icon

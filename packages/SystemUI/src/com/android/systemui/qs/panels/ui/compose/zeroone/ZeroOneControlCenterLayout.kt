@@ -165,6 +165,7 @@ import com.android.systemui.qs.panels.ui.compose.TileListener
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.IconProvider
+import com.android.systemui.qs.panels.ui.viewmodel.TileUiState
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
@@ -1163,7 +1164,7 @@ internal fun ZeroOneHeroConnectivityPill(
 
             Box(modifier = iconModifier, contentAlignment = Alignment.Center) {
                 SmallTileContent(
-                    iconProvider = { resolveTileIcon(icon) },
+                    iconProvider = { resolveTileIcon(icon, tile, uiState, spec) },
                     color = iconTint,
                     size = { if (spec.useSemanticHyperOsAccents) 24.dp else 21.dp },
                 )
@@ -2564,7 +2565,7 @@ internal fun ZeroOneControlCenterTile(
                     horizontalArrangement = Arrangement.spacedBy(if (tileWidth >= 140.dp) 10.dp else 7.dp),
                 ) {
                     SmallTileContent(
-                        iconProvider = { resolveTileIcon(icon) },
+                        iconProvider = { resolveTileIcon(icon, tile, uiState, spec) },
                         color = iconTint,
                         size = { if (tileWidth >= 140.dp) 22.dp else 19.dp },
                     )
@@ -2606,7 +2607,7 @@ internal fun ZeroOneControlCenterTile(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             SmallTileContent(
-                                iconProvider = { resolveTileIcon(icon) },
+                                iconProvider = { resolveTileIcon(icon, tile, uiState, spec) },
                                 color = iconTint,
                                 size = { 25.dp },
                             )
@@ -2627,7 +2628,7 @@ internal fun ZeroOneControlCenterTile(
                         }
                     } else {
                         SmallTileContent(
-                            iconProvider = { resolveTileIcon(icon) },
+                            iconProvider = { resolveTileIcon(icon, tile, uiState, spec) },
                             color = iconTint,
                             size = { 25.dp },
                         )
@@ -3413,7 +3414,15 @@ private fun ZeroOneCenteredSmartHub(
     }
 }
 
-private fun Context.resolveTileIcon(icon: IconProvider): SysUiIcon {
+private fun Context.resolveTileIcon(
+    icon: IconProvider,
+    tile: TileViewModel,
+    uiState: TileUiState,
+    spec: ZeroOneCcStyleSpec,
+): SysUiIcon {
+    spec.iconSet?.iconFor(tile.spec.spec, icon.icon, uiState.visualState)?.let {
+        return SysUiIcon.Resource(it, null)
+    }
     return icon.icon?.let {
         if (it is QSTileImpl.ResourceIcon) {
             SysUiIcon.Resource(it.resId, null)
@@ -3683,7 +3692,7 @@ internal fun ZeroOneSecondaryWidePill(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SmallTileContent(
-                iconProvider = { resolveTileIcon(icon) },
+                iconProvider = { resolveTileIcon(icon, tile, uiState, spec) },
                 color = iconColor,
                 size = { 21.dp },
             )
@@ -4254,8 +4263,12 @@ private fun ZeroOneNothingDeviceWidgetCard(
                     Icon(
                         painter =
                             safePainterResource(
-                                if (connectedDeviceName != null) R.drawable.ic_headset
-                                else R.drawable.ic_bluetooth_connected
+                                when {
+                                    connectedDeviceName != null -> R.drawable.ic_headset
+                                    else ->
+                                        spec.iconSet?.iconFor("bt")
+                                            ?: R.drawable.ic_bluetooth_connected
+                                }
                             ),
                         contentDescription = null,
                         tint = if (isActive) cardInk else cardInk.copy(alpha = 0.56f),
