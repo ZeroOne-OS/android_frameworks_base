@@ -16,8 +16,13 @@
 
 package com.android.systemui.statusbar.phone;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ObjectAnimator;
 import android.annotation.NonNull;
+import android.annotation.Nullable;
 import android.os.Handler;
+import android.view.View;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.systemui.dagger.SysUISingleton;
@@ -26,6 +31,9 @@ import com.android.systemui.doze.DozeLog;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.plugins.statusbar.StatusBarStateController.StateListener;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
+import com.android.systemui.statusbar.NotificationShadeWindowController;
+
+import dagger.Lazy;
 
 import javax.inject.Inject;
 
@@ -37,13 +45,20 @@ public class DozeScrimController implements StateListener {
     private static final long AUTH_UI_PULSE_VISIBLE_DURATION_MS = 4500L;
     private static final long AUTH_UI_PULSE_EXTENDED_DURATION_MS = 9000L;
 
+    private static final long PULSE_FADE_OUT_MS = 400L;
+    /** The display is off by then, so the content can be made visible again. */
+    private static final long PULSE_FADE_RESTORE_DELAY_MS = 1000L;
+
     private final DozeLog mDozeLog;
     private final DozeParameters mDozeParameters;
+    private final Lazy<NotificationShadeWindowController> mWindowController;
     private final Handler mHandler = new Handler();
 
     private boolean mDozing;
     private DozeHost.PulseCallback mPulseCallback;
     private int mPulseReason;
+    @Nullable private View mFadingView;
+    @Nullable private Animator mFadeOut;
 
     private final ScrimController.Callback mScrimCallback = new ScrimController.Callback() {
         @Override
@@ -93,8 +108,10 @@ public class DozeScrimController implements StateListener {
     public DozeScrimController(
             DozeParameters dozeParameters,
             DozeLog dozeLog,
-            StatusBarStateController statusBarStateController
+            StatusBarStateController statusBarStateController,
+            Lazy<NotificationShadeWindowController> windowController
     ) {
+        mWindowController = windowController;
         mDozeParameters = dozeParameters;
         // Never expected to be destroyed
         statusBarStateController.addCallback(this);
@@ -105,6 +122,7 @@ public class DozeScrimController implements StateListener {
     public void setDozing(boolean dozing) {
         if (mDozing == dozing) return;
         mDozing = dozing;
+        cancelFadeOut();
         if (!mDozing) {
             cancelPulsing();
         }
@@ -128,6 +146,7 @@ public class DozeScrimController implements StateListener {
             return;
         }
 
+        cancelFadeOut();
         mPulseCallback = callback;
         mPulseReason = reason;
 
@@ -167,9 +186,12 @@ public class DozeScrimController implements StateListener {
     }
 
     public void extendPulse() {
+        // The timeouts are gone once the pulse fades out, so it needs a new one
+        final boolean wasFadingOut = mFadeOut != null;
+        cancelFadeOut();
         mHandler.removeCallbacks(mPulseOut);
-        if (mPulseCallback != null
-                && mPulseReason == DozeLog.PULSE_REASON_FINGERPRINT_PULSE_SHOW_AUTH_UI) {
+        if (mPulseCallback != null && (wasFadingOut
+                || mPulseReason == DozeLog.PULSE_REASON_FINGERPRINT_PULSE_SHOW_AUTH_UI)) {
             mHandler.postDelayed(mPulseOut, AUTH_UI_PULSE_VISIBLE_DURATION_MS);
         }
     }
@@ -192,6 +214,7 @@ public class DozeScrimController implements StateListener {
      * When pulsing, cancel any timeouts that would take you out of the pulsing state.
      */
     public void cancelPendingPulseTimeout() {
+        cancelFadeOut();
         mHandler.removeCallbacks(mPulseOut);
         mHandler.removeCallbacks(mPulseOutExtended);
     }
@@ -226,9 +249,66 @@ public class DozeScrimController implements StateListener {
         public void run() {
             mHandler.removeCallbacks(mPulseOut);
             mHandler.removeCallbacks(mPulseOutExtended);
+            // Already on its way out
+            if (mFadeOut != null) return;
             mDozeLog.tracePulseEvent("out", mDozing, mPulseReason);
             if (!mDozing) return;
-            pulseFinished();
+            if (!startFadeOut()) {
+                pulseFinished();
+            }
+        }
+    };
+
+    /**
+     * Fades the lock screen out before the display turns off, instead of cutting it off.
+     *
+     * @return false if the pulse should end right away
+     */
+    private boolean startFadeOut() {
+        // With the always-on display the screen stays on after a pulse
+        if (mPulseCallback == null || !SceneContainerFlag.isEnabled()
+                || mDozeParameters.getAlwaysOn()) {
+            return false;
+        }
+        final View view = mWindowController.get().getWindowRootView();
+        if (view == null || !view.isAttachedToWindow()) return false;
+
+        mHandler.removeCallbacks(mRestoreContent);
+        mFadingView = view;
+        final ObjectAnimator fadeOut = ObjectAnimator.ofFloat(view, View.ALPHA, 1f, 0f);
+        mFadeOut = fadeOut;
+        fadeOut.setDuration(PULSE_FADE_OUT_MS);
+        fadeOut.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (mFadeOut != animation) return;
+                mFadeOut = null;
+                mHandler.postDelayed(mRestoreContent, PULSE_FADE_RESTORE_DELAY_MS);
+                pulseFinished();
+            }
+        });
+        fadeOut.start();
+        return true;
+    }
+
+    /** Stops the fade and makes the content visible again. */
+    private void cancelFadeOut() {
+        final Animator fadeOut = mFadeOut;
+        mFadeOut = null;
+        if (fadeOut != null) {
+            fadeOut.cancel();
+        }
+        mHandler.removeCallbacks(mRestoreContent);
+        mRestoreContent.run();
+    }
+
+    private final Runnable mRestoreContent = new Runnable() {
+        @Override
+        public void run() {
+            if (mFadingView != null) {
+                mFadingView.setAlpha(1f);
+                mFadingView = null;
+            }
         }
     };
 
