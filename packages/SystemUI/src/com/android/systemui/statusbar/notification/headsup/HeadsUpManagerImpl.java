@@ -1364,7 +1364,7 @@ public class HeadsUpManagerImpl
 
     @VisibleForTesting
     final OnReorderingAllowedListener mOnReorderingAllowedListener = () -> {
-        mAvalancheController.setEnableAtRuntime(true);
+        mAvalancheController.setEnableAtRuntime(!mDozing);
         if (mHeadsUpEntryMap.isEmpty() && mAvalancheController.getWaitingKeys().isEmpty()) {
             if (!SuppressReorderingAllowedDuringInteraction.isEnabled()) {
                 mWasTrackingHeadsUp = false;
@@ -1426,12 +1426,32 @@ public class HeadsUpManagerImpl
         @Override
         public void onDozingChanged(boolean isDozing) {
             mDozing = isDozing;
+            if (isDozing) {
+                // A pulse bans reordering, which stops the throttling and drops the waiting HUNs,
+                // while the one on screen kept its duration shortened for them: two notifications
+                // at once turned the screen on for half a second. A pulse can show several HUNs,
+                // so give each of them its full time instead.
+                mAvalancheController.setEnableAtRuntime(false);
+            }
             if (!isDozing) {
                 // Let's make sure all huns we got while dozing time out within the normal timeout
                 // duration. Otherwise they could get stuck for a very long time
                 for (HeadsUpEntry entry : getHeadsUpEntryList()) {
                     entry.updateEntry(true /* updatePostTime */, "onDozingChanged(false)");
                 }
+                if (mVisualStabilityProvider.isReorderingAllowed()) {
+                    mAvalancheController.setEnableAtRuntime(true);
+                }
+            }
+        }
+
+        @Override
+        public void onPulsingChanged(boolean pulsing) {
+            if (!pulsing || !mDozing) return;
+            // The proximity check and the display take about half a second before a HUN is seen.
+            // Count its time from here.
+            for (HeadsUpEntry entry : getHeadsUpEntryList()) {
+                entry.updateEntry(true /* updatePostTime */, "onPulsingChanged(true)");
             }
         }
     };
