@@ -152,7 +152,13 @@ public class DozeParameters implements
 
         mControlScreenOffAnimation = !getDisplayNeedsBlanking();
         mPowerManager = powerManager;
-        mPowerManager.setDozeAfterScreenOff(!mControlScreenOffAnimation);
+        // With the scene container ControlScreenOffInteractor owns this, and only tells
+        // PowerManager when its value changes. Writing here as well can come after its first
+        // value, and then nothing corrects it: without AOD the display would skip its screen off
+        // animation.
+        if (!SceneContainerFlag.isEnabled()) {
+            mPowerManager.setDozeAfterScreenOff(!mControlScreenOffAnimation);
+        }
         mScreenOffAnimationController = screenOffAnimationController;
         mUnlockedScreenOffAnimationController = unlockedScreenOffAnimationController;
         mStatusBarStateController = statusBarStateController;
