@@ -63,6 +63,8 @@ sealed interface SystemStatusIconViewModel {
          */
         val icon: Icon?
         val wifiStandardIcon: Icon?
+        /** The Wi-Fi calling icon next to the wifi icon, or null when it should not be shown. */
+        val voWifiIcon: Icon?
         /** True if we should always reserve space for the activity in/out indicators. */
         val isActivityContainerVisible: Boolean
         /** True if the activity in arrow should be visible. */
