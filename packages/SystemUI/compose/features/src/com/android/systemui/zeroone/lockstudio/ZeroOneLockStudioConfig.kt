@@ -309,6 +309,8 @@ fun rememberZeroOneLockStudioConfig(): State<ZeroOneLockStudioConfig> {
                 UserHandle.USER_ALL,
             )
         }
+        // It may have changed between the first read and the registration.
+        state.value = ZeroOneLockStudioConfig.read(context)
         onDispose {
             runCatching { context.contentResolver.unregisterContentObserver(observer) }
         }

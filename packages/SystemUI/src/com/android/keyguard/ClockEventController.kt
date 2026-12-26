@@ -123,6 +123,13 @@ constructor(
         get() = field
         set(value) {
             disconnectClock(field)
+            if (field !== value) {
+                // Measured from the old clock; the new one reports its own.
+                smallClockBounds.value = VRectF.ZERO
+                largeClockBounds.value = VRectF.ZERO
+                smallClockMaxSize.value = VPointF.ZERO
+                largeClockMaxSize.value = VPointF.ZERO
+            }
             field = value
             connectClock(value)
         }
@@ -135,6 +142,9 @@ constructor(
         if (clock == null) {
             return
         }
+        // A view of the old clock can still be laid out, and must not report for the new one.
+        clock.eventListeners.detach(clockListener)
+
         smallClockOnAttachStateChangeListener?.let {
             clock.smallClock.view.removeOnAttachStateChangeListener(it)
             smallClockFrame?.viewTreeObserver?.removeOnGlobalLayoutListener(onGlobalLayoutListener)

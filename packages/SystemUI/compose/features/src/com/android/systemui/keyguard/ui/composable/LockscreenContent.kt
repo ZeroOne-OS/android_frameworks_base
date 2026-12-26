@@ -155,6 +155,7 @@ class LockscreenContent(
 
         // Ensure clock events are connected. This is a no-op if they are already registered.
         clockInteractor.clockEventController.registerListeners()
+        LaunchedEffect(clockInteractor) { clockInteractor.ensureCurrentClock() }
 
         DisposableEffect(view) {
             val handle = clockInteractor.clockEventController.bind(view)

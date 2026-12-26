@@ -51,6 +51,7 @@ import com.android.systemui.util.ThreadAssert
 import java.io.PrintWriter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -59,9 +60,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 import org.json.JSONObject
 
 private const val KEY_TIMESTAMP = "appliedTimestamp"
+
+/** When to look again for a chosen clock that cannot be shown yet. */
+private val RECHECK_DELAYS_MS = longArrayOf(300, 1_000, 3_000, 10_000, 30_000)
+
 private val KNOWN_PLUGINS: Map<String, List<ClockMetadata>> =
     mapOf(
         "com.android.systemui.clocks.atlas" to listOf(ClockMetadata("DIGITAL_CLOCK_ATLAS")),
@@ -321,10 +327,44 @@ open class ClockRegistry(
             if (field != value) {
                 beginChangeTrace(field?.clockId, value?.clockId)
                 field = value
+                recheckAttempt.set(0)
                 verifyLoadedProviders()
                 triggerOnCurrentClockChanged()
             }
         }
+
+    /** Whether the default clock was handed out because the chosen one was not loaded yet. */
+    private val isFallbackShown = AtomicBoolean(false)
+
+    private val recheckAttempt = AtomicInteger(0)
+    private val isRecheckQueued = AtomicBoolean(false)
+
+    /** Looks again a few times, later each time, for the settings and the chosen clock. */
+    private fun scheduleRecheck() {
+        val delayMs = RECHECK_DELAYS_MS.getOrNull(recheckAttempt.get()) ?: return
+        if (!isRecheckQueued.compareAndSet(false, true)) return
+        logger.w({ "Chosen clock is not ready; looking again in $long1 ms" }) { long1 = delayMs }
+
+        scope.launch(bgDispatcher) {
+            delay(delayMs)
+            recheckAttempt.incrementAndGet()
+            isRecheckQueued.set(false)
+            querySettings()
+            verifyLoadedProviders()
+        }
+    }
+
+    /**
+     * Makes up for anything that was missed, like a setting that could not be read or a clock that
+     * did not load. Called whenever the lock screen appears, so that a wrong clock does not stay.
+     */
+    fun ensureCurrentClock() {
+        recheckAttempt.set(0)
+        scope.launch(bgDispatcher) {
+            querySettings()
+            verifyLoadedProviders()
+        }
+    }
 
     private var nextTraceCookie = 0
     private var endChangeTrace: (() -> Unit)? = null
@@ -395,9 +435,14 @@ open class ClockRegistry(
                         )
                     }
                 json?.let { ClockSettings.fromJson(JSONObject(it)) }
-            } catch (ex: Exception) {
+            } catch (ex: JSONException) {
                 logger.e("Failed to parse clock settings", ex)
                 null
+            } catch (ex: Exception) {
+                // Says nothing about which clock was chosen, so keep the current one.
+                logger.e("Failed to read clock settings", ex)
+                scheduleRecheck()
+                return
             }
         settings = result
     }
@@ -626,6 +671,15 @@ open class ClockRegistry(
                         manager.unloadPlugin()
                     }
                 }
+
+                val current = availableClocks[currentClockId]
+                if (current?.provider != null) {
+                    recheckAttempt.set(0)
+                    if (isFallbackShown.getAndSet(false)) triggerOnCurrentClockChanged()
+                } else if (current?.manager != null) {
+                    // Loading failed, or the manager was still busy unloading the same clock.
+                    scheduleRecheck()
+                }
             }
         }
     }
@@ -654,6 +708,7 @@ open class ClockRegistry(
         }
 
         if (isCurrent) {
+            isFallbackShown.set(false)
             triggerOnCurrentClockChanged()
         }
     }
@@ -767,7 +822,14 @@ open class ClockRegistry(
             return createDefaultClock(ctx) { attachEndChangeTrace(this) }
         }
 
-        val clock = createClock(ctx, clockId)
+        val clock =
+            try {
+                createClock(ctx, clockId)
+            } catch (ex: Exception) {
+                // Creating it again would fail again, so there is no point in a recheck.
+                logger.e({ "Clock $str1 cannot be created; using default" }, ex) { str1 = clockId }
+                return createDefaultClock(ctx) { attachEndChangeTrace(this) }
+            }
         if (clock != null) {
             logger.i({ "Rendering clock $str1" }) { str1 = clockId }
             attachEndChangeTrace(clock)
@@ -776,6 +838,7 @@ open class ClockRegistry(
 
         if (availableClocks.containsKey(clockId)) {
             logger.w({ "Clock $str1 not loaded; using default" }) { str1 = clockId }
+            isFallbackShown.set(true)
             return createDefaultClock(ctx) { verifyLoadedProviders() }
         }
 

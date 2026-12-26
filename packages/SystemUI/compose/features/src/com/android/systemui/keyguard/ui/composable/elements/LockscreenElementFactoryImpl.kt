@@ -17,6 +17,7 @@ package com.android.systemui.keyguard.ui.composable.elements
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.key as composeKey
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -64,15 +65,18 @@ constructor(
                             )
                         }
                         .onUnplaced { context.onElementUnpositioned(element.key) }
+                // Another clock brings another element for the same key, possibly out of an apk that
+                // was compiled on its own. It has to start from nothing: what the old element left
+                // in the composition is not its own, and the old clock could stay on screen.
                 when (element) {
                     is MovableLockscreenElement -> {
                         MovableElement(element.key, elementModifier) {
-                            content { with(element) { LockscreenElement() } }
+                            content { composeKey(element) { with(element) { LockscreenElement() } } }
                         }
                     }
                     is LockscreenElement -> {
                         ElementWithValues(element.key, elementModifier) {
-                            content { with(element) { LockscreenElement() } }
+                            content { composeKey(element) { with(element) { LockscreenElement() } } }
                         }
                     }
                     else -> {

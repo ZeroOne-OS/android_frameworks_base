@@ -198,6 +198,9 @@ constructor(
         keyguardClockRepository.setClockSize(size)
     }
 
+    /** Checks that the chosen clock is the one shown, and brings it back when it is not. */
+    fun ensureCurrentClock() = keyguardClockRepository.ensureCurrentClock()
+
     val renderedClockId: ClockId
         get() {
             return clock?.config?.id

@@ -77,6 +77,9 @@ interface KeyguardClockRepository {
     val forcedClockSize: Flow<ClockSize?>
 
     fun setClockSize(size: ClockSize)
+
+    /** Checks that the chosen clock is the one shown, and brings it back when it is not. */
+    fun ensureCurrentClock() {}
 }
 
 @SysUISingleton
@@ -112,6 +115,8 @@ constructor(
         SceneContainerFlag.assertInLegacyMode()
         _clockSize.value = size
     }
+
+    override fun ensureCurrentClock() = clockRegistry.ensureCurrentClock()
 
     override val selectedClockSize: StateFlow<ClockSizeSetting> =
         secureSettings
