@@ -116,6 +116,7 @@ import com.android.server.IntentResolver;
 import com.android.server.LocalManagerRegistry;
 import com.android.server.LocalServices;
 import com.android.server.SystemConfig;
+import com.android.server.ZeroOnePushKeepAliveService;
 import com.android.server.axdualapps.AxDualAppsService;
 import com.android.server.pm.Computer;
 import com.android.server.pm.SaferIntentUtils;
@@ -2199,7 +2200,8 @@ class BroadcastController {
                 || TelephonyManager.ACTION_REQUEST_OMADM_CONFIGURATION_UPDATE.equals(action)
                 || SuggestionSpan.ACTION_SUGGESTION_PICKED.equals(action)
                 || AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION.equals(action)
-                || AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION.equals(action)) {
+                || AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION.equals(action)
+                || ZeroOnePushKeepAliveService.ACTION_MCS_HEARTBEAT.equals(action)) {
             // Broadcast is either protected, or it's a public action that
             // we've relaxed, so it's fine for system internals to send.
             return;

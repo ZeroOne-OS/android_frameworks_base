@@ -8025,6 +8025,15 @@ public final class Settings {
                 "zeroone_incognito_ime_packages";
 
         /**
+         * Whether the push connection of Google Play services is kept alive on Wi-Fi networks that
+         * forget quiet connections (0/1, default 1).
+         */
+        @Hide
+        @Readable
+        public static final String ZEROONE_PUSH_KEEPALIVE =
+                "zeroone_push_keepalive";
+
+        /**
          * Active Caffeine keep-awake timer in minutes (0 = off, -1 = until screen off, >0 = minutes).
          */
         @Hide

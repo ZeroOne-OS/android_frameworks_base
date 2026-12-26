@@ -168,6 +168,7 @@ import com.android.server.SystemService;
 import com.android.server.SystemServiceManager;
 import com.android.server.SystemTimeZone;
 import com.android.server.SystemTimeZone.TimeZoneConfidence;
+import com.android.server.ZeroOnePushKeepAliveService;
 import com.android.server.pm.UserManagerInternal;
 import com.android.server.pm.permission.PermissionManagerService;
 import com.android.server.pm.permission.PermissionManagerServiceInternal;
@@ -5326,6 +5327,8 @@ public class AlarmManagerService extends SystemService {
             if (inflight.isBroadcast()) {
                 notifyBroadcastAlarmPendingLocked(alarm.uid);
             }
+            ZeroOnePushKeepAliveService.onListenerAlarmDelivered(
+                    alarm.packageName, alarm.listenerTag);
             final boolean doze = (mPendingIdleUntil != null);
             final boolean batterySaver = (mAppStateTracker != null
                     && mAppStateTracker.isForceAllAppsStandbyEnabled());
