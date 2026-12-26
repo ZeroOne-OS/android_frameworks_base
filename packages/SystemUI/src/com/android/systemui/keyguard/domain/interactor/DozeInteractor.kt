@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 
 @SysUISingleton
@@ -64,8 +65,14 @@ constructor(
      * [aodEnabled].
      */
     val aodSettingEnabled =
-        secureSettings
-            .observerFlow(Settings.Secure.DOZE_ALWAYS_ON)
+        // AOD can also be on only while charging, so plugging in or out changes it too
+        merge(
+                secureSettings.observerFlow(
+                    Settings.Secure.DOZE_ALWAYS_ON,
+                    Settings.Secure.DOZE_ON_CHARGE,
+                ),
+                batteryControllerInteractor.isPluggedIn.map {},
+            )
             .map { getAodSettingEnabled() }
             .stateIn(backgroundScope, SharingStarted.Eagerly, getAodSettingEnabled())
 

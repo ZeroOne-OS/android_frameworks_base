@@ -21,6 +21,7 @@ import com.android.systemui.kairos.awaitClose
 import com.android.systemui.statusbar.policy.BatteryController
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import javax.inject.Inject
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Logic for interacting with the [BatteryController], which handles features such as power saving
@@ -50,4 +51,25 @@ constructor(private val batteryController: BatteryController) {
         batteryController.addCallback(callback)
         awaitClose { batteryController.removeCallback(callback) }
     }
+
+    /** Whether the device is connected to a charger. */
+    val isPluggedIn =
+        conflatedCallbackFlow<Boolean> {
+                val callback =
+                    object : BatteryController.BatteryStateChangeCallback {
+                        override fun onBatteryLevelChanged(
+                            level: Int,
+                            pluggedIn: Boolean,
+                            charging: Boolean,
+                        ) {
+                            trySend(pluggedIn)
+                        }
+                    }
+
+                trySend(batteryController.isPluggedIn)
+
+                batteryController.addCallback(callback)
+                awaitClose { batteryController.removeCallback(callback) }
+            }
+            .distinctUntilChanged()
 }
