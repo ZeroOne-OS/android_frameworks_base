@@ -62,6 +62,9 @@ constructor(
         private const val MIC_CAMERA = SystemUiDeviceConfigFlags.PROPERTY_MIC_CAMERA_ENABLED
         private const val MEDIA_PROJECTION =
             SystemUiDeviceConfigFlags.PROPERTY_MEDIA_PROJECTION_INDICATORS_ENABLED
+        /** Written by the status bar settings (status_bar_prefs.xml). */
+        private const val PROJECTION_PRIVACY_INDICATOR_ENABLED =
+            "enable_projection_privacy_indicator"
         private const val DEFAULT_MIC_CAMERA = true
         private const val DEFAULT_MEDIA_PROJECTION = true
 
@@ -117,8 +120,7 @@ constructor(
             if (DeviceConfig.NAMESPACE_PRIVACY == properties.namespace) {
                 // Running on the ui executor so can iterate on callbacks
                 if (properties.keyset.contains(MEDIA_PROJECTION)) {
-                    mediaProjectionAvailable =
-                        properties.getBoolean(MEDIA_PROJECTION, DEFAULT_MEDIA_PROJECTION)
+                    mediaProjectionAvailable = isMediaProjectionEnabled()
                     callbacks.forEach {
                         it.get()?.onFlagMediaProjectionChanged(mediaProjectionAvailable)
                     }
@@ -143,6 +145,15 @@ constructor(
                         callbacks.forEach { it.get()?.onFlagLocationChanged(locationAvailable) }
                     }
                 }
+                PROJECTION_PRIVACY_INDICATOR_ENABLED -> {
+                    val isEnabled = isMediaProjectionEnabled()
+                    uiExecutor.execute {
+                        mediaProjectionAvailable = isEnabled
+                        callbacks.forEach {
+                            it.get()?.onFlagMediaProjectionChanged(mediaProjectionAvailable)
+                        }
+                    }
+                }
             }
         }
     }
@@ -162,6 +173,12 @@ constructor(
         )
         secureSettings.registerContentObserverForUserSync(
             LOCATION_PRIVACY_INDICATOR_ENABLED,
+            false,
+            settingsObserver,
+            UserHandle.USER_ALL
+        )
+        secureSettings.registerContentObserverForUserSync(
+            PROJECTION_PRIVACY_INDICATOR_ENABLED,
             false,
             settingsObserver,
             UserHandle.USER_ALL
@@ -191,11 +208,16 @@ constructor(
     }
 
     private fun isMediaProjectionEnabled(): Boolean {
-        return deviceConfigProxy.getBoolean(
+        val defaultValue = deviceConfigProxy.getBoolean(
             DeviceConfig.NAMESPACE_PRIVACY,
             MEDIA_PROJECTION,
             DEFAULT_MEDIA_PROJECTION,
         )
+        return secureSettings.getIntForUser(
+            PROJECTION_PRIVACY_INDICATOR_ENABLED,
+            if (defaultValue) 1 else 0,
+            UserHandle.USER_CURRENT
+        ) == 1
     }
 
     fun addCallback(callback: Callback) {
