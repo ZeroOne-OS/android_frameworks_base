@@ -171,9 +171,20 @@ public class HeadsUpManagerImpl
     private int mStatusBarState;
     private AnimationStateHandler mAnimationStateHandler;
     private int mHeadsUpInset;
+    // How long the ambient display shows notifications when the user did not pick a time: long
+    // enough to notice the screen and to read two lines, and a little more for every other one.
+    private static final int PULSE_DURATION_MS = 6000;
+    private static final int PULSE_DURATION_PER_EXTRA_MS = 1000;
+    private static final int PULSE_DURATION_MAX_MS = 8000;
+    // Notifications that arrive one after the other keep all of them on screen for this long.
+    private static final long PULSE_SHARED_MAX_MS = 20000;
+
     private int mAutoDismissTime;
+    /** The time the user picked, or 0 for the automatic one. */
     private int mPulseDurationTime;
     private boolean mDozing;
+    /** When the current pulse started, or 0 without one. */
+    private long mPulseStartTime;
 
     // Used for determining the region for touch interaction
     private final Region mTouchableRegion = new Region();
@@ -238,8 +249,7 @@ public class HeadsUpManagerImpl
                 R.integer.sticky_heads_up_notification_time);
         mPulseDurationTime = Settings.System.getInt(
                 context.getContentResolver(),
-                Settings.System.AMBIENT_NOTIF_TIMEOUT,
-                resources.getInteger(R.integer.heads_up_notification_decay));
+                Settings.System.AMBIENT_NOTIF_TIMEOUT, 0);
         mAutoDismissTime = Settings.System.getInt(
                 context.getContentResolver(),
                 Settings.System.HEADS_UP_TIMEOUT,
@@ -264,8 +274,7 @@ public class HeadsUpManagerImpl
                         Settings.System.AMBIENT_NOTIF_TIMEOUT))) {
                         mPulseDurationTime = Settings.System.getInt(
                             context.getContentResolver(),
-                            Settings.System.AMBIENT_NOTIF_TIMEOUT,
-                            context.getResources().getInteger(R.integer.heads_up_notification_decay));
+                            Settings.System.AMBIENT_NOTIF_TIMEOUT, 0);
                 } else {
                     mSnoozedPackages.clear();
                     mSnoozeLengthMs = Settings.System.getInt(
@@ -491,6 +500,7 @@ public class HeadsUpManagerImpl
                 headsUpEntry.mEntry.setSeenInShade(false);
             }
             headsUpEntry.updateEntry(true /* updatePostTime */, "updateNotification");
+            restartSharedPulse("updateNotification");
             PinnedStatus pinnedStatus =
                     getNewPinnedStatusForEntry(headsUpEntry, requestedPinnedStatus);
             setEntryPinned(headsUpEntry, pinnedStatus, "updateNotificationInternal");
@@ -730,6 +740,7 @@ public class HeadsUpManagerImpl
         }
         updateTopHeadsUpFlow();
         updateHeadsUpFlow();
+        restartSharedPulse("onEntryAdded");
 
         if (StatusBarHeadline.isEnabled()) {
             Set<String> visible = new HashSet<>(mVisibleHuns.getValue());
@@ -1358,6 +1369,24 @@ public class HeadsUpManagerImpl
         return createHeadsUpEntry(new AlertingNotificationEntryImpl(entry));
     }
 
+    /**
+     * Lets all notifications of a pulse end together, so that none of them disappears or takes
+     * another place while it is being read.
+     */
+    private void restartSharedPulse(String reason) {
+        if (!mDozing || mPulseStartTime == 0
+                || mSystemClock.elapsedRealtime() - mPulseStartTime > PULSE_SHARED_MAX_MS) {
+            return;
+        }
+        final List<HeadsUpEntry> entries = new ArrayList<>(mHeadsUpEntryMap.values());
+        entries.sort((a, b) -> Long.compare(a.mPostTime, b.mPostTime));
+        for (int i = 0; i < entries.size(); i++) {
+            entries.get(i).updateEntry(true /* updatePostTime */, reason + " (shared pulse)");
+            // Keep the order, the newest one is the first
+            entries.get(i).mPostTime += i;
+        }
+    }
+
     private HeadsUpEntry createHeadsUpEntry(AlertingAdapter adapter) {
         return new HeadsUpEntry(adapter);
     }
@@ -1447,12 +1476,10 @@ public class HeadsUpManagerImpl
 
         @Override
         public void onPulsingChanged(boolean pulsing) {
-            if (!pulsing || !mDozing) return;
+            mPulseStartTime = pulsing && mDozing ? mSystemClock.elapsedRealtime() : 0;
             // The proximity check and the display take about half a second before a HUN is seen.
             // Count its time from here.
-            for (HeadsUpEntry entry : getHeadsUpEntryList()) {
-                entry.updateEntry(true /* updatePostTime */, "onPulsingChanged(true)");
-            }
+            restartSharedPulse("onPulsingChanged");
         }
     };
 
@@ -1940,7 +1967,10 @@ public class HeadsUpManagerImpl
 
         private int getDecayDuration() {
             if (mDozing) {
-                return mPulseDurationTime;
+                if (mPulseDurationTime > 0) return mPulseDurationTime;
+                final int extra = Math.max(0, mHeadsUpEntryMap.size() - 1);
+                return Math.min(PULSE_DURATION_MAX_MS,
+                        PULSE_DURATION_MS + extra * PULSE_DURATION_PER_EXTRA_MS);
             } else {
                 return mAutoDismissTime;
             }
