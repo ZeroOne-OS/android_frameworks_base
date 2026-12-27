@@ -515,7 +515,9 @@ fun ContentScope.ZeroOneControlCenterLayout(
 
     val showMediaModule =
         rememberZeroOneCcModuleEnabled(preset, ZEROONE_QS_CC_SHOW_MEDIA_KEY, !spec.useHorizontalGlassDeck)
-    val showSlidersModule = rememberZeroOneCcModuleEnabled(preset, ZEROONE_QS_CC_SHOW_SLIDERS_KEY, true)
+    val showSlidersModule =
+        rememberZeroOneCcModuleEnabled(preset, ZEROONE_QS_CC_SHOW_SLIDERS_KEY, true) &&
+            (containerViewModel.isBrightnessSliderVisible || !containerViewModel.isVolumeSliderHidden)
     val showRingerModule =
         rememberZeroOneCcModuleEnabled(preset, ZEROONE_QS_CC_SHOW_RINGER_KEY, spec.defaultRingerModule)
     val showWideRowModule =
@@ -659,6 +661,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
 
         val controls: @Composable () -> Unit = {
             val showBrightness = containerViewModel.isBrightnessSliderVisible
+            val showVolume = !containerViewModel.isVolumeSliderHidden
             val screenWidthDp = LocalConfiguration.current.screenWidthDp
             val effectiveSliderWidth =
                 if (screenWidthDp < 360) (spec.sliderWidth - 6.dp).coerceAtLeast(50.dp)
@@ -672,6 +675,7 @@ fun ContentScope.ZeroOneControlCenterLayout(
                         brightnessViewModel = containerViewModel.brightnessSliderViewModel,
                         volumeViewModel = volumeSliderViewModel,
                         showBrightness = showBrightness,
+                        showVolume = showVolume,
                         spec = spec,
                         onVolumeSettingsClicked = onVolumeSettingsClicked,
                         modifier = Modifier.dualShadePart(rank = 1.15f, key = "zo_cc_glass_sliders"),
@@ -769,18 +773,20 @@ fun ContentScope.ZeroOneControlCenterLayout(
                                     )
                                 }
 
-                                val volMod =
-                                    if (spec.useColumnAlignedSliders || !showMediaModule) {
-                                        Modifier.weight(1f).fillMaxHeight()
-                                    } else {
-                                        Modifier.width(effectiveSliderWidth).fillMaxHeight()
-                                    }
-                                ZeroOneVerticalVolumeSlider(
-                                    viewModel = volumeSliderViewModel,
-                                    spec = spec,
-                                    onSettingsClicked = onVolumeSettingsClicked,
-                                    modifier = volMod,
-                                )
+                                if (showVolume) {
+                                    val volMod =
+                                        if (spec.useColumnAlignedSliders || !showMediaModule) {
+                                            Modifier.weight(1f).fillMaxHeight()
+                                        } else {
+                                            Modifier.width(effectiveSliderWidth).fillMaxHeight()
+                                        }
+                                    ZeroOneVerticalVolumeSlider(
+                                        viewModel = volumeSliderViewModel,
+                                        spec = spec,
+                                        onSettingsClicked = onVolumeSettingsClicked,
+                                        modifier = volMod,
+                                    )
+                                }
                             }
                         }
                     }

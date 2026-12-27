@@ -679,12 +679,14 @@ private fun ZeroOneVerticalSliderPair(
 ) {
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(Gap)) {
         val volume: @Composable (Modifier) -> Unit = {
-            ZeroOneVerticalVolumeSlider(
-                viewModel = volumeSliderViewModel,
-                spec = spec,
-                onSettingsClicked = onVolumeSettingsClicked,
-                modifier = it,
-            )
+            if (!containerViewModel.isVolumeSliderHidden) {
+                ZeroOneVerticalVolumeSlider(
+                    viewModel = volumeSliderViewModel,
+                    spec = spec,
+                    onSettingsClicked = onVolumeSettingsClicked,
+                    modifier = it,
+                )
+            }
         }
         val slot = Modifier.weight(1f).fillMaxHeight()
         if (volumeFirst) volume(slot)
@@ -925,38 +927,40 @@ private fun ZeroOneSlidersWithButtons(
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            ZeroOneHorizontalVolumeSlider(
-                viewModel = volumeSliderViewModel,
-                spec = spec,
-                onSettingsClicked = onVolumeSettingsClicked,
-                modifier = Modifier.weight(1f).height(WideSliderHeight),
-            )
-            ZeroOneRoundToggle(
-                iconRes =
-                    when (ringerMode) {
-                        AudioManager.RINGER_MODE_VIBRATE -> R.drawable.ic_volume_ringer_vibrate
-                        AudioManager.RINGER_MODE_SILENT -> R.drawable.ic_volume_ringer_mute
-                        else -> R.drawable.ic_volume_ringer
-                    },
-                active = ringerMode != AudioManager.RINGER_MODE_NORMAL,
-                // Every mode is one that is on
-                highlighted = true,
-                description = stringResource(R.string.zeroone_qs_module_ringer),
-                spec = spec,
-                onClick = {
-                    val next =
+        if (!containerViewModel.isVolumeSliderHidden) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                ZeroOneHorizontalVolumeSlider(
+                    viewModel = volumeSliderViewModel,
+                    spec = spec,
+                    onSettingsClicked = onVolumeSettingsClicked,
+                    modifier = Modifier.weight(1f).height(WideSliderHeight),
+                )
+                ZeroOneRoundToggle(
+                    iconRes =
                         when (ringerMode) {
-                            AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
-                            AudioManager.RINGER_MODE_VIBRATE -> AudioManager.RINGER_MODE_SILENT
-                            else -> AudioManager.RINGER_MODE_NORMAL
+                            AudioManager.RINGER_MODE_VIBRATE -> R.drawable.ic_volume_ringer_vibrate
+                            AudioManager.RINGER_MODE_SILENT -> R.drawable.ic_volume_ringer_mute
+                            else -> R.drawable.ic_volume_ringer
+                        },
+                    active = ringerMode != AudioManager.RINGER_MODE_NORMAL,
+                    // Every mode is one that is on
+                    highlighted = true,
+                    description = stringResource(R.string.zeroone_qs_module_ringer),
+                    spec = spec,
+                    onClick = {
+                        val next =
+                            when (ringerMode) {
+                                AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
+                                AudioManager.RINGER_MODE_VIBRATE -> AudioManager.RINGER_MODE_SILENT
+                                else -> AudioManager.RINGER_MODE_NORMAL
+                            }
+                        runCatching {
+                            audioManager?.ringerMode = next
+                            ringerMode = next
                         }
-                    runCatching {
-                        audioManager?.ringerMode = next
-                        ringerMode = next
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
     }
 }

@@ -1273,6 +1273,7 @@ fun ZeroOneHorizontalGlassSliderDeck(
     brightnessViewModel: BrightnessSliderViewModel,
     volumeViewModel: AudioStreamSliderViewModel?,
     showBrightness: Boolean,
+    showVolume: Boolean,
     spec: ZeroOneCcStyleSpec,
     onVolumeSettingsClicked: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -1352,11 +1353,13 @@ fun ZeroOneHorizontalGlassSliderDeck(
                     }
                 }
             }
-            ZeroOneHorizontalVolumeSlider(
-                viewModel = volumeViewModel,
-                spec = spec,
-                onSettingsClicked = onVolumeSettingsClicked,
-            )
+            if (showVolume) {
+                ZeroOneHorizontalVolumeSlider(
+                    viewModel = volumeViewModel,
+                    spec = spec,
+                    onSettingsClicked = onVolumeSettingsClicked,
+                )
+            }
         }
     }
 }

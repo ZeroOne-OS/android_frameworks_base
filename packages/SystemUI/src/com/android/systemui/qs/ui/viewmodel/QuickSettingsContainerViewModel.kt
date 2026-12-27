@@ -104,6 +104,10 @@ constructor(
     val isVolumeSliderVisible: Boolean
         get() = showVolumeSlider && volumeSliderVisibility != QsSliderVisibility.HIDDEN
 
+    /** The ZeroOne styles always have a volume slider to show, so only the choice counts there. */
+    val isVolumeSliderHidden: Boolean
+        get() = volumeSliderVisibility == QsSliderVisibility.HIDDEN
+
     val isVolumeSliderVisibleInQqs: Boolean
         get() = showVolumeSlider && volumeSliderVisibility == QsSliderVisibility.ALWAYS
 
