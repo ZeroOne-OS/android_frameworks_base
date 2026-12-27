@@ -183,7 +183,12 @@ public class BootReceiver extends BroadcastReceiver {
         try {
             tracefd = Os.open(ERROR_REPORT_TRACE_PIPE, O_RDONLY, 0600);
         } catch (ErrnoException e) {
-            Slog.wtf(TAG, "Could not open " + ERROR_REPORT_TRACE_PIPE, e);
+            if (e.errno == OsConstants.ENOENT) {
+                // init.rc leaves this tracing instance out unless bootreceiver.enable is set.
+                Slog.i(TAG, "No kernel error reports, the tracing instance is off");
+            } else {
+                Slog.wtf(TAG, "Could not open " + ERROR_REPORT_TRACE_PIPE, e);
+            }
             return;
         }
 

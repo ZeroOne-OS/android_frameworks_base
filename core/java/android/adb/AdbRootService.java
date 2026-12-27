@@ -18,6 +18,7 @@ package android.adb;
 
 import android.adbroot.IAdbRootService;
 import android.annotation.Hide;
+import android.os.Build;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.ServiceManager;
@@ -45,6 +46,11 @@ public class AdbRootService {
             throws RemoteException {
         if (mService != null) {
             return mService;
+        }
+
+        // adbd can only run as root on userdebug and eng builds, user builds have no such service.
+        if (!Build.IS_DEBUGGABLE) {
+            return null;
         }
 
         final IBinder service = ServiceManager.getService(ADB_ROOT_SERVICE);

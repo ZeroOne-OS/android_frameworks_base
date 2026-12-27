@@ -566,8 +566,15 @@ public class TaskPersister implements PersisterQueue.Listener {
             candidateUserIds = mRecentTasks.usersWithRecentsLoadedLocked();
         }
         for (int userId : candidateUserIds) {
-            removeObsoleteFiles(persistentTaskIds, getUserImagesDir(userId).listFiles());
-            removeObsoleteFiles(persistentTaskIds, getUserTasksDir(userId).listFiles());
+            // The folders of a user are only made when the first task is saved.
+            final File imagesDir = getUserImagesDir(userId);
+            if (imagesDir.exists()) {
+                removeObsoleteFiles(persistentTaskIds, imagesDir.listFiles());
+            }
+            final File tasksDir = getUserTasksDir(userId);
+            if (tasksDir.exists()) {
+                removeObsoleteFiles(persistentTaskIds, tasksDir.listFiles());
+            }
         }
     }
 

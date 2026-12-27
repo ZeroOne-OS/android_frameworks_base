@@ -151,7 +151,8 @@ final class HandwritingModeController {
 
     OptionalInt getCurrentRequestId() {
         if (mHandwritingSurface == null) {
-            Slog.e(TAG, "Cannot get requestId: Handwriting was not initialized.");
+            // Normal without a stylus: this is also how callers ask whether it is initialized.
+            if (DEBUG) Slog.d(TAG, "Cannot get requestId: Handwriting was not initialized.");
             return OptionalInt.empty();
         }
         return OptionalInt.of(mCurrentRequestId);

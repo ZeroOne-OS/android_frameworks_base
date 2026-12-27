@@ -64,6 +64,9 @@ public class SettingsToPropertiesMapper {
 
     private static final String TAG = "SettingsToPropertiesMapper";
 
+    /** Where init puts the sockets of the services it starts. */
+    private static final String SOCKET_DIR = "/dev/socket";
+
     private static final String SYSTEM_PROPERTY_PREFIX = "persist.device_config.";
 
     private static final String RESET_PERFORMED_PROPERTY = "device_config.reset_performed";
@@ -259,6 +262,12 @@ public class SettingsToPropertiesMapper {
      * @return aconfigd socket return as proto input stream
      */
     static ProtoInputStream sendAconfigdRequests(String socketName, ProtoOutputStream requests) {
+        // aconfigd only opens its sockets when the release config asks for it. Without the socket
+        // there is nobody to send flag changes to, on every single change.
+        if (!new File(SOCKET_DIR, socketName).exists()) {
+            return null;
+        }
+
         // connect to aconfigd socket
         LocalSocket client = new LocalSocket();
         try {
