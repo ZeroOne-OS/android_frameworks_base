@@ -1024,9 +1024,9 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         if (displayState == Display.STATE_ON) {
             return ScreenStateAnimator.MODE_FADE;
         }
-        return mScreenOffAnimation == SCREEN_OFF_FADE
-                ? ScreenStateAnimator.MODE_FADE
-                : ScreenStateAnimator.MODE_COOL_DOWN;
+        // All styles, the plain fade too, animate a picture of the screen: the lock screen and its
+        // wallpaper take their place underneath while the animation runs.
+        return ScreenStateAnimator.MODE_COOL_DOWN;
     }
 
     private void initialize(int displayState) {
@@ -1449,12 +1449,9 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         // Animate the screen state change unless already animating.
         // The transition may be deferred, so after this point we will use the
         // actual state instead of the desired one.
-        final boolean wasInteractive = previousPolicy == DisplayPowerRequest.POLICY_BRIGHT
-                || previousPolicy == DisplayPowerRequest.POLICY_DIM;
         animateScreenStateChange(
                 state, displayState.reason(),
-                mDisplayStateController.shouldPerformScreenOffTransition(),
-                wasInteractive);
+                mDisplayStateController.shouldPerformScreenOffTransition());
         state = mPowerState.getScreenState();
 
         // Disable button and keyboard lights when screen off or dozing
@@ -2397,8 +2394,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     }
 
     private void animateScreenStateChange(
-            int target, @Display.StateReason int reason, boolean performScreenOffTransition,
-            boolean wasInteractive) {
+            int target, @Display.StateReason int reason, boolean performScreenOffTransition) {
         final boolean isInteractive = mPowerRequest.isBrightOrDim();
 
         // Cancel any in-flight screen-on reveal if leaving interactive STATE_ON.
@@ -2461,14 +2457,15 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
             // its last frame of animation is solid black.
             // Only play the custom screen-on reveal for interactive wakes (POLICY_BRIGHT/DIM),
             // never for non-interactive doze pulses such as the screen-off fingerprint ring
-            // (POLICY_DOZE with dozeScreenState=STATE_ON).
+            // (POLICY_DOZE with dozeScreenState=STATE_ON). It starts from black, so it is for a
+            // screen that was off: one that already shows something, such as that ring, AOD or a
+            // pulse, would go black once more before the unlocked content appears.
             // Latch pending screen-on reveal across setScreenState() calls because the first
             // call updates mPowerState's screenState to STATE_ON and returns false while
             // Keyguard/WM blocks screen-on until drawn.
             if (isInteractive
                     && (mColorFadeOnAnimator == null || !mColorFadeOnAnimator.isStarted())
-                    && (!wasInteractive
-                            || mPowerState.getScreenState() != Display.STATE_ON
+                    && (Display.isOffState(mPowerState.getScreenState())
                             || mPowerState.getColorFadeLevel() < 0.99f)) {
                 mPendingScreenOnAnimation = true;
             }

@@ -191,9 +191,6 @@ final class ColorFade implements ScreenStateAnimator {
                     + " offStyle=" + mScreenOffStyle + " onStyle=" + mScreenOnStyle);
         }
 
-        if (mode == MODE_COOL_DOWN && mScreenOffStyle == 0) {
-            mode = MODE_FADE;
-        }
         mMode = mode;
 
         DisplayInfo displayInfo = mDisplayManagerInternal.getDisplayInfo(mDisplayId);
