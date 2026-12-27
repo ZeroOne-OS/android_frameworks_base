@@ -29,6 +29,7 @@ import com.android.systemui.deviceentry.domain.interactor.RestrictedModeInteract
 import com.android.systemui.keyguard.DismissCallbackRegistry
 import com.android.systemui.keyguard.WindowManagerLockscreenVisibilityManager
 import com.android.systemui.keyguard.data.model.ShowWhenLockedActivityInfoModel
+import com.android.systemui.keyguard.domain.interactor.KeyguardDismissActionInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardEnabledInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardOcclusionInteractor
@@ -72,6 +73,7 @@ constructor(
     private val deviceEntryInteractor: DeviceEntryInteractor,
     private val deviceUnlockedInteractor: DeviceUnlockedInteractor,
     private val dismissCallbackRegistry: DismissCallbackRegistry,
+    private val keyguardDismissActionInteractor: Lazy<KeyguardDismissActionInteractor>,
     private val keyguardEnabledInteractor: KeyguardEnabledInteractor,
     private val keyguardInteractor: KeyguardInteractor,
     private val keyguardShowWhileAwakeInteractor: KeyguardShowWhileAwakeInteractor,
@@ -230,6 +232,8 @@ constructor(
             powerInteractor.isAsleepEvents.collect { isAsleep ->
                 if (isAsleep) {
                     alternateBouncerInteractor.hide()
+                    // What was to happen after this unlock must not happen after a later one
+                    keyguardDismissActionInteractor.get().clearDismissAction()
                     dismissCallbackRegistry.notifyDismissCancelled()
                     val isAodAvailable = keyguardInteractor.isAodAvailable.value
                     // If sleep interrupts an in-progress unlock, freeze-and-animate can hang

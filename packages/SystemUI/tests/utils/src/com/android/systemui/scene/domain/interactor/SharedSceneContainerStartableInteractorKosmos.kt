@@ -24,6 +24,7 @@ import com.android.systemui.deviceentry.domain.interactor.deviceUnlockedInteract
 import com.android.systemui.deviceentry.domain.interactor.restrictedModeInteractor
 import com.android.systemui.keyguard.data.windowManagerLockscreenVisibilityManager
 import com.android.systemui.keyguard.dismissCallbackRegistry
+import com.android.systemui.keyguard.domain.interactor.keyguardDismissActionInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardEnabledInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardOcclusionInteractor
@@ -42,6 +43,7 @@ val Kosmos.sharedSceneContainerStartableInteractor by Fixture {
         deviceEntryInteractor = deviceEntryInteractor,
         deviceUnlockedInteractor = deviceUnlockedInteractor,
         dismissCallbackRegistry = dismissCallbackRegistry,
+        keyguardDismissActionInteractor = { keyguardDismissActionInteractor },
         keyguardEnabledInteractor = keyguardEnabledInteractor,
         keyguardInteractor = keyguardInteractor,
         keyguardShowWhileAwakeInteractor = keyguardShowWhileAwakeInteractor,

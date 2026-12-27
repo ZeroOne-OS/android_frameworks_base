@@ -89,6 +89,7 @@ import com.android.systemui.keyguard.data.repository.keyguardTransitionRepositor
 import com.android.systemui.keyguard.dismissCallbackRegistry
 import com.android.systemui.keyguard.domain.interactor.ShowWhileAwakeReason
 import com.android.systemui.keyguard.domain.interactor.biometricUnlockInteractor
+import com.android.systemui.keyguard.domain.interactor.keyguardDismissActionInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardEnabledInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardOcclusionInteractor
@@ -100,6 +101,7 @@ import com.android.systemui.keyguard.domain.interactor.scenetransition.lockscree
 import com.android.systemui.keyguard.domain.startable.keyguardSoundStartable
 import com.android.systemui.keyguard.shared.DriveDreamStateFromOcclusion
 import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
+import com.android.systemui.keyguard.shared.model.DismissAction
 import com.android.systemui.keyguard.shared.model.DozeStateModel
 import com.android.systemui.keyguard.shared.model.DozeTransitionModel
 import com.android.systemui.keyguard.shared.model.FailFingerprintAuthenticationStatus
@@ -704,6 +706,21 @@ class SceneContainerStartableTest(flags: FlagsParameterization) : SysuiTestCase(
 
         assertThat(alternateBouncerVisible).isFalse()
         verify(dismissCallback).onDismissCancelled()
+    }
+
+    @Test
+    fun clearDismissActionWhenDeviceSleeps() = kosmos.runTest {
+        val dismissAction by collectLastValue(keyguardRepository.dismissAction)
+        prepareState(isDeviceUnlocked = false, initialSceneKey = Scenes.Lockscreen)
+        underTest.start()
+        runCurrent()
+        keyguardDismissActionInteractor.runAfterKeyguardGone {}
+        assertThat(dismissAction).isNotEqualTo(DismissAction.None)
+
+        powerInteractor.setAsleepForTest()
+        runCurrent()
+
+        assertThat(dismissAction).isEqualTo(DismissAction.None)
     }
 
     @Test

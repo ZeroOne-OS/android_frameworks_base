@@ -63,6 +63,7 @@ fun LockscreenTouchHandling(
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(pass = PointerEventPass.Initial)
+                        viewModel.onTouchDown()
                         val press = waitForUpOrCancellation(pass = PointerEventPass.Initial)
                         if (press != null) {
                             // Detect any tap on any composable on the initial pass but do not

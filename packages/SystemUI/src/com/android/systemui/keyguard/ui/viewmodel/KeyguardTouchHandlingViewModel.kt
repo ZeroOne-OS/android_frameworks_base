@@ -82,8 +82,19 @@ constructor(
             initialValue = false,
         )
 
+    private var wasCoveredOnTouch = false
+
+    /**
+     * Notifies that a finger came down on the lock screen. A phone in a pocket is covered before
+     * that; a hand may come near the sensor only with the touch, which is no reason to ignore it.
+     */
+    fun onTouchDown() {
+        wasCoveredOnTouch = falsingManager.isProximityNear
+    }
+
     /** Notifies that the user has long-pressed on the lock screen. */
     fun onLongPress() {
+        if (wasCoveredOnTouch) return
         if (
             SceneContainerFlag.isEnabled &&
                 falsingManager.isFalseLongTap(FalsingManager.LOW_PENALTY)

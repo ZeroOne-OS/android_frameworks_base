@@ -26,6 +26,7 @@ import com.android.internal.R
 import com.android.systemui.Flags
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.biometrics.data.repository.fingerprintPropertyRepository
+import com.android.systemui.classifier.fakeFalsingManager
 import com.android.systemui.coroutines.collectLastValue
 import com.android.systemui.haptics.msdl.fakeMSDLPlayer
 import com.android.systemui.keyguard.data.repository.deviceEntryFingerprintAuthRepository
@@ -81,6 +82,27 @@ class KeyguardTouchHandlingViewModelTest : SysuiTestCase() {
     @EnableFlags(Flags.FLAG_MSDL_FEEDBACK)
     @Test
     fun onLongPress_playsLongPressHapticToken() = testScope.runTest {
+        underTest.onLongPress()
+
+        assertThat(msdlPlayer.latestTokenPlayed).isEqualTo(MSDLToken.LONG_PRESS)
+    }
+
+    @EnableFlags(Flags.FLAG_MSDL_FEEDBACK)
+    @Test
+    fun onLongPress_coveredBeforeTheTouch_isIgnored() = testScope.runTest {
+        kosmos.fakeFalsingManager.setIsProximityNear(true)
+        underTest.onTouchDown()
+        underTest.onLongPress()
+
+        assertThat(msdlPlayer.latestTokenPlayed).isNull()
+    }
+
+    @EnableFlags(Flags.FLAG_MSDL_FEEDBACK)
+    @Test
+    fun onLongPress_coveredOnlyDuringTheTouch_isHandled() = testScope.runTest {
+        kosmos.fakeFalsingManager.setIsProximityNear(false)
+        underTest.onTouchDown()
+        kosmos.fakeFalsingManager.setIsProximityNear(true)
         underTest.onLongPress()
 
         assertThat(msdlPlayer.latestTokenPlayed).isEqualTo(MSDLToken.LONG_PRESS)
