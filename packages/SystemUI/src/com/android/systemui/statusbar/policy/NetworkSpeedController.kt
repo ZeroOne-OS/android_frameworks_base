@@ -2,6 +2,7 @@
  * SPDX-FileCopyrightText: AxionOS Project
  * SPDX-FileCopyrightText: crDroid Android Project
  * SPDX-FileCopyrightText: TheParasiteProject
+ * SPDX-FileCopyrightText: 2026 Fakhri Adi Saputra
  * SPDX-License-Identifier: Apache-2.0
  */
 package com.android.systemui.statusbar.policy
@@ -12,6 +13,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.TrafficStats
+import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import com.android.keyguard.KeyguardUpdateMonitor
 import com.android.keyguard.KeyguardUpdateMonitorCallback
@@ -26,6 +29,7 @@ import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
 import java.io.File
 import java.util.concurrent.CopyOnWriteArraySet
 import javax.inject.Inject
+import kotlin.math.max
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -40,7 +44,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.zeroone.support.speed.SpeedLook
+import org.zeroone.support.speed.SpeedSample
+import org.zeroone.support.speed.SpeedTraffic
 
 @SysUISingleton
 class NetworkSpeedController @Inject constructor(
@@ -56,10 +65,19 @@ class NetworkSpeedController @Inject constructor(
     @Volatile private var isSwitchOn = false
     @Volatile private var isConnected = false
     @Volatile private var thresholdBytes = DEFAULT_THRESHOLD_KB * KB
-    private var networkVisibility = false
+    @Volatile private var look = SpeedLook()
 
+    /** Nobody can see the indicator while the phone is asleep, so nothing is counted then. */
+    @Volatile private var isAwake = true
+
+    /** The counters are too old to compare with: the next ones only start a new measurement. */
+    @Volatile private var startOver = true
+
+    // Only with [counting] held
+    private val counting = Mutex()
     private var lastTime = 0L
-    private var lastTotalBytes = 0L
+    private var last = Counters(0L, 0L)
+    private val history = ArrayDeque<SpeedSample>()
 
     private val internetNetworks = CopyOnWriteArraySet<Network>()
 
@@ -89,6 +107,7 @@ class NetworkSpeedController @Inject constructor(
     }
 
     override fun start() {
+        isAwake = context.getSystemService(PowerManager::class.java)?.isInteractive != false
         connectivityManager.registerNetworkCallback(networkRequest, networkCallback)
         connectivityManager.activeNetwork?.let { network ->
             updateNetwork(network, connectivityManager.getNetworkCapabilities(network))
@@ -101,6 +120,7 @@ class NetworkSpeedController @Inject constructor(
                 .observerFlow(
                     Settings.Secure.STATUS_BAR_SHOW_NETWORK_SPEED,
                     Settings.Secure.STATUS_BAR_NETWORK_SPEED_THRESHOLD,
+                    *SpeedLook.KEYS,
                 )
                 .onStart { emit(Unit) }
                 .map { readConfig() }
@@ -113,6 +133,17 @@ class NetworkSpeedController @Inject constructor(
             object : KeyguardUpdateMonitorCallback() {
                 override fun onUserSwitchComplete(newUserId: Int) {
                     applyConfig(readConfig())
+                }
+
+                override fun onStartedWakingUp() {
+                    isAwake = true
+                    startOver = true
+                    restartSpeedUpdates()
+                }
+
+                override fun onFinishedGoingToSleep(why: Int) {
+                    isAwake = false
+                    speedUpdateJob?.cancel()
                 }
             }
         )
@@ -138,7 +169,7 @@ class NetworkSpeedController @Inject constructor(
     }
 
     /**
-     * The tuner switch stored visibility in [ICON_HIDE_LIST]. DerpFestParts now owns that
+     * The tuner switch stored visibility in [ICON_HIDE_LIST]. ZeroOne Hub now owns that
      * switch, so a leftover hide is copied into [Settings.Secure.STATUS_BAR_SHOW_NETWORK_SPEED]
      * once and the slot is dropped from the list. Later list changes do not override a setting
      * that has already been written.
@@ -159,16 +190,18 @@ class NetworkSpeedController @Inject constructor(
         val thresholdKb = secureSettings.getInt(
             Settings.Secure.STATUS_BAR_NETWORK_SPEED_THRESHOLD, DEFAULT_THRESHOLD_KB)
             .coerceAtLeast(0)
-        return IndicatorConfig(enabled, thresholdKb)
+        return IndicatorConfig(
+            enabled,
+            thresholdKb,
+            SpeedLook.read { name, default -> secureSettings.getInt(name, default) },
+        )
     }
 
     private fun applyConfig(config: IndicatorConfig) {
-        val enabledChanged = isSwitchOn != config.enabled
+        if (isSwitchOn != config.enabled) startOver = true
         isSwitchOn = config.enabled
         thresholdBytes = config.thresholdKb * KB
-        if (enabledChanged) {
-            reset()
-        }
+        look = config.look
         restartSpeedUpdates()
     }
 
@@ -186,17 +219,22 @@ class NetworkSpeedController @Inject constructor(
     }
 
     private fun updateConnectionState(connected: Boolean) {
+        // Networks report every change of their signal here
+        if (connected == isConnected) return
         isConnected = connected
         restartSpeedUpdates()
     }
 
     private fun restartSpeedUpdates() {
         speedUpdateJob?.cancel()
+        if (!isAwake) return
         if (isConnected && isSwitchOn) {
             speedUpdateJob = scope.launch {
                 while (isActive) {
+                    val first = startOver
                     updateNetworkSpeed()
-                    delay(REFRESH_INTERVAL_MS)
+                    // The first number comes soon, however long the next ones take
+                    delay(if (first) REFRESH_INTERVAL_MS else look.interval * REFRESH_INTERVAL_MS)
                 }
             }
         } else {
@@ -206,79 +244,76 @@ class NetworkSpeedController @Inject constructor(
         }
     }
 
-    private suspend fun updateNetworkSpeed() {
-        val currentTime = System.currentTimeMillis()
-        val totalBytes = getTotalBytes()
-
-        var speed = 0L
-        if (lastTime > 0 && lastTotalBytes > 0 &&
-            totalBytes > lastTotalBytes && currentTime > lastTime
-        ) {
-            speed = ((totalBytes - lastTotalBytes) * 1000) / (currentTime - lastTime)
+    private suspend fun updateNetworkSpeed() = counting.withLock {
+        val now = SystemClock.elapsedRealtime()
+        val counters = readCounters()
+        if (startOver) {
+            startOver = false
+            lastTime = 0L
+            history.clear()
         }
-
-        val iconState = NetworkSpeedIconState().apply {
-            setVisible(shouldShow(speed))
-            setSpeedText(speed)
-            setSlot(SLOT_NETWORK_SPEED)
+        if (lastTime == 0L) {
+            lastTime = now
+            last = counters
         }
-
+        // Sooner than that when only the look has changed; then the last number stays
+        val elapsed = now - lastTime
+        if (elapsed >= SHORTEST_MEASUREMENT_MS) {
+            history.addLast(
+                SpeedSample(rate(last.rx, counters.rx, elapsed), rate(last.tx, counters.tx, elapsed))
+            )
+            while (history.size > SpeedTraffic.HISTORY) history.removeFirst()
+            lastTime = now
+            last = counters
+        }
+        // Nothing to compare with yet; what is shown can stay until there is
+        if (isConnected && isSwitchOn && history.isEmpty()) return@withLock
+        val traffic = SpeedTraffic(history.toList())
+        val look = look
+        val iconState =
+            NetworkSpeedIconState(traffic, look, shouldShow(look.shown(traffic.now)))
         withContext(mainDispatcher) {
             _iconState.value = iconState.copy()
             iconControllerEx.setNetworkSpeedIcon(SLOT_NETWORK_SPEED, iconState)
-            if (networkVisibility != iconState.isVisible()) {
-                networkVisibility = iconState.isVisible()
-            }
         }
-
-        lastTime = currentTime
-        lastTotalBytes = totalBytes
     }
 
-    private fun getTotalBytes(): Long {
+    private fun rate(before: Long, after: Long, elapsedMs: Long): Long =
+        if (before > 0L && after > before) (after - before) * 1000 / elapsedMs else 0L
+
+    private fun readCounters(): Counters {
         val rx = TrafficStats.getTotalRxBytes()
         val tx = TrafficStats.getTotalTxBytes()
-        val traffic = if (rx >= 0 && tx >= 0) rx + tx else 0L
-        return if (traffic > 0) traffic else readIfaceBytes()
+        if (rx > 0 || tx > 0) return Counters(max(rx, 0L), max(tx, 0L))
+        return Counters(readIfaceBytes("rx_bytes"), readIfaceBytes("tx_bytes"))
     }
 
-    private fun readIfaceBytes(): Long {
-        return try {
-            val sysNet = File("/sys/class/net")
-            val ifaces = sysNet.listFiles() ?: return 0L
-            var total = 0L
-            for (iface in ifaces) {
-                if (iface.name == "lo") continue
-                val rx = File(iface, "statistics/rx_bytes").readText().trim().toLongOrNull() ?: 0L
-                val tx = File(iface, "statistics/tx_bytes").readText().trim().toLongOrNull() ?: 0L
-                total += rx + tx
-            }
-            total
-        } catch (_: Exception) {
-            0L
-        }
-    }
+    private fun readIfaceBytes(counter: String): Long =
+        runCatching {
+            File("/sys/class/net").listFiles().orEmpty()
+                .filter { it.name != "lo" }
+                .sumOf { File(it, "statistics/$counter").readText().trim().toLongOrNull() ?: 0L }
+        }.getOrDefault(0L)
 
+    /** [speed] is what the indicator shows, in bytes a second. */
     private fun shouldShow(speed: Long): Boolean {
         if (!isConnected || !isSwitchOn) return false
         if (thresholdBytes <= 0L) return true
         return speed > thresholdBytes
     }
 
-    private fun reset() {
-        lastTime = 0
-        lastTotalBytes = 0
-    }
-
     fun isSwitchOn(): Boolean = isSwitchOn
 
-    private data class IndicatorConfig(val enabled: Boolean, val thresholdKb: Int)
+    private data class IndicatorConfig(val enabled: Boolean, val thresholdKb: Int, val look: SpeedLook)
+
+    private data class Counters(val rx: Long, val tx: Long)
 
     companion object {
         const val SLOT_NETWORK_SPEED = "network_speed"
         const val ICON_HIDE_LIST = "icon_blacklist"
         const val REFRESH_INTERVAL_MS = 1000L
         const val DEFAULT_THRESHOLD_KB = 1
+        private const val SHORTEST_MEASUREMENT_MS = 500L
         private const val KB = 1024L
         private const val PREFS_NAME = "network_speed"
         private const val MIGRATION_PREF = "unhidden"

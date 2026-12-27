@@ -7,12 +7,10 @@ package com.android.systemui.statusbar.policy.networkspeed
 import android.content.Context
 import android.graphics.Rect
 import android.util.AttributeSet
-import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.TextView
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.StatusBarIconView
@@ -25,12 +23,6 @@ class NetworkSpeedView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs), StatusIconDisplayable {
 
     companion object {
-        private const val TAG = "NetworkSpeedView"
-
-        private const val KB = 1024L
-        private const val MB = KB * 1024
-        private const val GB = MB * 1024
-
         fun fromContext(
             context: Context,
             slot: String,
@@ -49,11 +41,9 @@ class NetworkSpeedView @JvmOverloads constructor(
 
     private var networkSpeedController: NetworkSpeedController? = null
     private var isBlocked: Boolean = false
-    private var speedNumber: TextView? = null
-    private var speedUnit: TextView? = null
+    private val indicator = SpeedIndicatorView(context)
     private lateinit var dotView: StatusBarIconView
     private var slot: String = ""
-    private var speed: Long = 0L
     private var iconTint: Int = -1
     private var isStaticDrawableColor: Boolean = false
     private var visibleState: Int = StatusBarIconView.STATE_ICON
@@ -61,10 +51,11 @@ class NetworkSpeedView @JvmOverloads constructor(
     private var tintArea: MutableList<Rect> = mutableListOf()
     private var state: NetworkSpeedIconState? = null
 
-    override fun onFinishInflate() {
-        super.onFinishInflate()
-        speedNumber = findViewById(R.id.number)
-        speedUnit = findViewById(R.id.unit)
+    init {
+        addView(
+            indicator,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.CENTER_VERTICAL),
+        )
     }
 
     private fun initDotView() {
@@ -79,105 +70,6 @@ class NetworkSpeedView @JvmOverloads constructor(
         addView(dotView, layoutParams)
     }
 
-    private fun updateNetworkSpeed(parts: List<String>) {
-        if (parts.size < 2) return
-        speedNumber?.text = parts[0]
-        speedUnit?.text = parts[1]
-        requestLayout()
-    }
-
-    private fun speedChanged(newSpeed: Long) {
-        if (newSpeed < 0) return
-
-        speed = newSpeed
-        val formatted = formatSpeed(speed)
-        updateNetworkSpeed(formatted.split(":"))
-    }
-
-    private fun formatSpeed(speed: Long): String {
-        val divisor: Long
-        val unit: String
-        val decimals: Int
-
-        when {
-            speed < 1024 -> {
-                divisor = KB
-                unit = "KB"
-                decimals = 2
-            }
-            speed < 10240 -> {
-                divisor = KB
-                unit = "KB"
-                decimals = 2
-            }
-            speed < 102400 -> {
-                divisor = KB
-                unit = "KB"
-                decimals = 1
-            }
-            speed < 1024000 -> {
-                divisor = KB
-                unit = "KB"
-                decimals = 0
-            }
-            speed < 10485760 -> {
-                divisor = MB
-                unit = "MB"
-                decimals = 2
-            }
-            speed < 104857600 -> {
-                divisor = MB
-                unit = "MB"
-                decimals = 1
-            }
-            speed < 1048576000 -> {
-                divisor = MB
-                unit = "MB"
-                decimals = 0
-            }
-            speed < 10737418240L -> {
-                divisor = GB
-                unit = "GB"
-                decimals = 2
-            }
-            speed < 107374182400L -> {
-                divisor = GB
-                unit = "GB"
-                decimals = 1
-            }
-            else -> {
-                divisor = GB
-                unit = "GB"
-                decimals = 0
-            }
-        }
-
-        val value = divToFractionDigits(speed, divisor, decimals)
-        return "$value:$unit/s"
-    }
-
-    private fun divToFractionDigits(number: Long, divisor: Long, maxNum: Int): String {
-        if (divisor == 0L) {
-            Log.e(TAG, "Cannot divide by zero")
-            return "Error"
-        }
-
-        val whole = number / divisor
-        var remainder = number % divisor
-        val builder = StringBuilder().append(whole)
-
-        if (maxNum > 0) {
-            builder.append(".")
-            repeat(maxNum) {
-                remainder *= 10
-                builder.append(remainder / divisor)
-                remainder %= divisor
-            }
-        }
-
-        return builder.toString()
-    }
-
     fun setSlot(slot: String) {
         this.slot = slot
     }
@@ -190,18 +82,15 @@ class NetworkSpeedView @JvmOverloads constructor(
         this.visibleState = state
         when (state) {
             StatusBarIconView.STATE_ICON -> {
-                speedNumber?.visibility = View.VISIBLE
-                speedUnit?.visibility = View.VISIBLE
+                indicator.visibility = View.VISIBLE
                 dotView.visibility = View.GONE
             }
             StatusBarIconView.STATE_DOT -> {
-                speedNumber?.visibility = View.INVISIBLE
-                speedUnit?.visibility = View.INVISIBLE
+                indicator.visibility = View.INVISIBLE
                 dotView.visibility = View.VISIBLE
             }
             else -> {
-                speedNumber?.visibility = View.INVISIBLE
-                speedUnit?.visibility = View.INVISIBLE
+                indicator.visibility = View.INVISIBLE
                 dotView.visibility = View.INVISIBLE
             }
         }
@@ -216,8 +105,7 @@ class NetworkSpeedView @JvmOverloads constructor(
     }
 
     fun setIconTint(tint: Int) {
-        speedNumber?.setTextColor(tint)
-        speedUnit?.setTextColor(tint)
+        indicator.setInk(tint)
     }
 
     override fun setStaticDrawableColor(color: Int) {
@@ -251,7 +139,7 @@ class NetworkSpeedView @JvmOverloads constructor(
         visibility = if (newState.isVisible()) View.VISIBLE else View.GONE
 
         if (newState.isVisible()) {
-            speedChanged(newState.getSpeedText())
+            indicator.show(newState.traffic, newState.look)
         }
     }
 
