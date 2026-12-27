@@ -65,4 +65,5 @@
     <string name="keyguard_indication_turbo_power_time"><xliff:g id="percentage">%2$s</xliff:g> • Turbo-ladataan (<xliff:g id="charging_time_left" example="4 hours and 2 minutes">%1$s</xliff:g> kunnes täynnä)</string>
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Turbo-ladataan</string>
     <string name="zeroone_turbo_charging">Turbo-ladataan</string>
+    <string name="accessibility_adaptive_brightness">Kirkkauden säätö</string>
 </resources>
