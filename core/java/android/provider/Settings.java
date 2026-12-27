@@ -5532,6 +5532,12 @@ public final class Settings {
         public static final String BLUR_INTENSITY = "blur_intensity";
 
         /**
+         * Size of the battery icon in the status bar, in percent (80-150, default 100).
+         */
+        @Hide
+        public static final String STATUS_BAR_BATTERY_SIZE = "status_bar_battery_size";
+
+        /**
          * Quick Settings slider track thickness style:
          * 0 = normal (default), 1 = thin, 2 = thick.
          */

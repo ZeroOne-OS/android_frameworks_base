@@ -270,6 +270,10 @@ sealed class BatteryViewModel(
     }
 
     companion object {
+        /** What the user can choose for [android.provider.Settings.System.STATUS_BAR_BATTERY_SIZE] */
+        const val MIN_SIZE_PERCENT = 80
+        const val MAX_SIZE_PERCENT = 150
+
         /**
          * How much a battery overlay scales the battery icon, on top of the height every status
          * bar battery has.

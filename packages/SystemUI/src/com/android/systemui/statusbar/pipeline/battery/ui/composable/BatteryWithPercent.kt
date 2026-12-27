@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.pipeline.battery.ui.composable
 
 import android.graphics.Rect
+import android.provider.Settings
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.android.compose.settings.rememberSystemIntSetting
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
 import com.android.systemui.statusbar.pipeline.battery.data.repository.BatteryRepository
@@ -165,16 +167,22 @@ fun BatteryWithPercent(
     }
 }
 
-/** Height of the battery icon, including the scale a themed battery overlay asks for. */
+/**
+ * Height of the battery icon, including the scale a themed battery overlay asks for and the size
+ * the user has chosen.
+ */
 @Composable
 internal fun statusBarBatteryHeight(): Dp {
     val context = LocalContext.current
     val themedIconHeightPx =
         context.resources.getDimensionPixelSize(R.dimen.config_batterymeterIconHeight)
+    val userScale =
+        rememberSystemIntSetting(Settings.System.STATUS_BAR_BATTERY_SIZE, 100)
+            .coerceIn(BatteryViewModel.MIN_SIZE_PERCENT, BatteryViewModel.MAX_SIZE_PERCENT) / 100f
     return if (themedIconHeightPx > 0) {
-        with(LocalDensity.current) { themedIconHeightPx.toDp() }
+        with(LocalDensity.current) { themedIconHeightPx.toDp() } * userScale
     } else {
         dimensionResource(R.dimen.status_bar_composable_battery_icon_height) *
-            BatteryViewModel.getBatteryHeightScale(context)
+            (BatteryViewModel.getBatteryHeightScale(context) * userScale)
     }
 }
