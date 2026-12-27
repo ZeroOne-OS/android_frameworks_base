@@ -561,6 +561,16 @@ public class DisplayPolicy {
         return activityName;
     }
 
+    /**
+     * The name perfd gets with a scroll hint. It looks the app up in its workload classifier, which
+     * knows apps by package, and picks the strength of the boost from that: with the name of an
+     * activity it finds nothing and every app counts as light. Only the full SilkyScrolls learns
+     * per activity.
+     */
+    private String getScrollHintName(String currentPackage) {
+        return SILKY_SCROLLS_ENABLE ? getActivityName() : currentPackage;
+    }
+
     private boolean isTopAppGame(String currentPackage, BoostFramework BoostType) {
         boolean isGame = false;
         if (isLowRAM) {
@@ -713,7 +723,7 @@ public class DisplayPolicy {
                             Slog.e(TAG, "Error: package name null");
                             return;
                         }
-                        String currentActivity = getActivityName();
+                        String currentActivity = getScrollHintName(currentPackage);
                         if (currentActivity == null) {
                             Slog.e(TAG, "Error: activity name null");
                             return;
@@ -750,7 +760,7 @@ public class DisplayPolicy {
                             Slog.e(TAG, "Error: package name null");
                             return;
                         }
-                        String currentActivity = getActivityName();
+                        String currentActivity = getScrollHintName(currentPackage);
                         if (currentActivity == null) {
                             Slog.e(TAG, "Error: activity name null");
                             return;
@@ -787,7 +797,7 @@ public class DisplayPolicy {
                             Slog.e(TAG, "Error: package name null");
                             return;
                         }
-                        String currentActivity = getActivityName();
+                        String currentActivity = getScrollHintName(currentPackage);
                         if (currentActivity == null) {
                             Slog.e(TAG, "Error: activity name null");
                             return;
