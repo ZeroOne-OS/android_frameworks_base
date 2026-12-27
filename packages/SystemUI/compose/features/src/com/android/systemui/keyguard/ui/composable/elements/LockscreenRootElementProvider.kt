@@ -64,6 +64,7 @@ import com.android.systemui.res.R
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.wallpapers.data.repository.WallpaperFocalAreaRepository
+import com.android.systemui.zeroone.charging.ZeroOneChargingState
 import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioDepthForegroundLayer
 import javax.inject.Inject
 import kotlin.math.max
@@ -411,6 +412,9 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
                         iconGap = ambientIconGapPx,
                     )
                 }
+            ZeroOneChargingState.lowerEdge.floatValue =
+                min(lockIconBounds.top, ambientTop ?: lockIconBounds.top).toFloat()
+            ZeroOneChargingState.contentEdge.floatValue = max(contentBottomPx, 0).toFloat()
             if (ambientTop != null) {
                 ambientIndicationPlaceable.placeRelativeWithLayer(0, ambientTop) {}
             } else {

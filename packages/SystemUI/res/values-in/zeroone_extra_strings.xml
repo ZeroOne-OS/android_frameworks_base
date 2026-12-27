@@ -179,4 +179,5 @@
     <string name="zeroone_status_bar_brightness_control_lockscreen_summary">Atur kecerahan juga dari status bar layar kunci. Kontrol kecerahan harus aktif</string>
     <string name="zeroone_qs_my_devices">Perangkat saya</string>
     <string name="zeroone_qs_control_centre">Pusat Kontrol</string>
+    <string name="zeroone_turbo_charging">Pengisian Turbo</string>
 </resources>

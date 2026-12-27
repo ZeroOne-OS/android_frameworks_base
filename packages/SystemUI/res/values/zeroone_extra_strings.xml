@@ -406,4 +406,6 @@
     <string name="zeroone_status_bar_brightness_control_lockscreen_summary">Also adjust the brightness from the lock screen status bar. Needs brightness control on</string>
     <string name="zeroone_qs_my_devices">My devices</string>
     <string name="zeroone_qs_control_centre">Control Centre</string>
+    <!-- Shown while the charger is plugged in, when it is a very fast one [CHAR LIMIT=30] -->
+    <string name="zeroone_turbo_charging">Turbo charging</string>
 </resources>

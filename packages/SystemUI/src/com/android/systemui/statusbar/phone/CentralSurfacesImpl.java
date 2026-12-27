@@ -31,7 +31,6 @@ import static com.android.settingslib.display.BrightnessUtils.convertGammaToLine
 import static com.android.settingslib.display.BrightnessUtils.convertLinearToGammaFloat;
 
 import static com.android.systemui.Dependency.TIME_TICK_HANDLER_NAME;
-import static com.android.systemui.charging.WirelessChargingAnimation.UNKNOWN_BATTERY_LEVEL;
 import static com.android.systemui.statusbar.StatusBarState.SHADE;
 
 import android.annotation.Nullable;
@@ -802,7 +801,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
                 id -> onLongPressBrightnessChange());
 
         mDeviceStateManager = deviceStateManager;
-        wiredChargingRippleController.registerCallbacks();
+        // WiredChargingRippleController gets no callbacks: ZeroOneChargingController is in charge
 
         mLightRevealScrim = lightRevealScrim;
 
@@ -1917,11 +1916,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
 
     @Override
     public void showWirelessChargingAnimation(int batteryLevel) {
-        // Skip system charging animation when a custom charging animation style is active
-        int chargingAnimStyle = Settings.System.getIntForUser(mContext.getContentResolver(),
-                Settings.System.CHARGING_ANIMATION_STYLE, 0, UserHandle.USER_CURRENT);
-        if (chargingAnimStyle > 0) return;
-        showChargingAnimation(batteryLevel, UNKNOWN_BATTERY_LEVEL, 0);
+        // ZeroOneChargingController plays the animation the user has chosen, for every charger
     }
 
     protected void showChargingAnimation(int batteryLevel, int transmittingBatteryLevel,

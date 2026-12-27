@@ -53,6 +53,7 @@ import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementContext
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.zeroone.charging.ZeroOneChargingBackdrop
 import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioBackdropLayer
 import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioRuntimeState
 import com.android.systemui.zeroone.lockstudio.rememberZeroOneLockStudioConfig
@@ -189,6 +190,10 @@ class LockscreenContent(
                         .nonAuthUI(viewModel),
             )
         }
+        ZeroOneChargingBackdrop(
+            visible = !viewModel.isDozing && !ZeroOneLockStudioRuntimeState.isUnlockingOrGone.value,
+            modifier = Modifier.graphicsLayer { alpha = effectiveLockAlpha }.nonAuthUI(viewModel),
+        )
         with(lockscreenElements) {
             LockscreenElement(
                 LockscreenElementKeys.Root,

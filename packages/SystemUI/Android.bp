@@ -566,6 +566,7 @@ android_library {
         "WindowManager-Shell",
         "WindowManager-Shell-shared",
         "WindowManager-Shell-shared-aidls",
+        "ZeroOneChargingArt",
         "aconfig_settings_flags_lib",
         "androidx-constraintlayout_constraintlayout",
         "androidx.activity_activity",

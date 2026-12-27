@@ -8356,7 +8356,8 @@ public final class Settings {
 
         /**
          * Charging animation style
-         * 0 = None, 1 = Ripple, 2 = Flash, 3 = Glow Pulse, 4 = Battery Fill
+         * 0 = None, 1 = Ripple, 2 = Bolt, 3 = Edge glow, 4 = Liquid, 5 = Orbit, 6 = Bloom,
+         * 7 = Particles, 8 = Aurora, 9 = Current, 10 = Big number, 11 = Dot grid
          */
         @Hide
         public static final String CHARGING_ANIMATION_STYLE = "charging_animation_style";
