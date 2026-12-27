@@ -36,14 +36,23 @@ import kotlin.math.roundToInt
  */
 @PerDisplaySingleton
 class SharedSystemStatusIconCache @Inject constructor(@DisplayAware private val context: Context) {
-    private val cache = LruCache<Pair<Int, Int>, ImageBitmap>(12)
+    private val cache = LruCache<Key, ImageBitmap>(12)
+
+    private data class Key(val resId: Int, val targetHeight: Int, val trimSides: Boolean)
 
     /**
      * Retrieves the [ImageBitmap] for the given drawable resource ID from the cache, or loads and
      * rasterizes it at the specified [targetHeight] if not present.
+     *
+     * @param trimSides whether to cut off the empty space left and right of the icon. Many icons
+     *   bring some for the status bar made of views, which had no spacing of its own.
      */
-    fun getIconBitmap(@DrawableRes resId: Int, targetHeight: Int): ImageBitmap {
-        val key = Pair(resId, targetHeight)
+    fun getIconBitmap(
+        @DrawableRes resId: Int,
+        targetHeight: Int,
+        trimSides: Boolean = false,
+    ): ImageBitmap {
+        val key = Key(resId, targetHeight, trimSides)
         return cache.get(key)
             ?: run {
                 val drawable = context.getDrawable(resId)!!
@@ -57,10 +66,19 @@ class SharedSystemStatusIconCache @Inject constructor(@DisplayAware private val 
                 drawable.setBounds(0, 0, canvas.width, canvas.height)
                 drawable.draw(canvas)
 
-                val imageBitmap = bitmap.asImageBitmap()
+                val imageBitmap = (if (trimSides) bitmap.trimSides() else bitmap).asImageBitmap()
                 cache.put(key, imageBitmap)
                 imageBitmap
             }
+    }
+
+    private fun Bitmap.trimSides(): Bitmap {
+        val pixels = IntArray(width * height)
+        getPixels(pixels, 0, width, 0, 0, width, height)
+        val used = { x: Int -> (0 until height).any { y -> pixels[y * width + x] ushr 24 != 0 } }
+        val first = (0 until width).firstOrNull(used) ?: return this
+        val last = (width - 1 downTo first).first(used)
+        return Bitmap.createBitmap(this, first, 0, last - first + 1, height)
     }
 }
 

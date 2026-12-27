@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
 /**
  * An [Image] wrapper for status bar icons. Scales the provided [icon] to a fixed height
  * ([iconHeightDp]) while maintaining its original aspect ratio. Expects icons without embedded
- * padding.
+ * padding; [trimSides] cuts it off on the left and right of the icons of the system.
  */
 @Composable
 fun StatusBarIcon(
@@ -54,6 +54,7 @@ fun StatusBarIcon(
     tint: Color = LocalContentColor.current,
     // TODO(414653733): The icon size should always be the same as the battery.
     iconHeightDp: Dp = dimensionResource(R.dimen.status_bar_composable_icon_height),
+    trimSides: Boolean = false,
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
@@ -74,8 +75,10 @@ fun StatusBarIcon(
             }
             is Icon.Resource -> {
                 if (iconCache != null) {
-                    remember(icon.resId, iconCache, targetHeightPx) {
-                        BitmapPainter(iconCache.getIconBitmap(icon.resId, targetHeightPx))
+                    remember(icon.resId, iconCache, targetHeightPx, trimSides) {
+                        BitmapPainter(
+                            iconCache.getIconBitmap(icon.resId, targetHeightPx, trimSides)
+                        )
                     }
                 } else {
                     // Not painterResource: icon packs may replace this with any drawable.

@@ -82,7 +82,8 @@ fun WifiIcon(viewModel: SystemStatusIconViewModel.Wifi, modifier: Modifier = Mod
                     dimensionResource(
                         R.dimen.status_bar_composable_icon_height_with_embedded_padding
                     ),
-                modifier = Modifier.padding(start = 3.dp),
+                modifier = Modifier.padding(start = 4.dp),
+                trimSides = true,
             )
         }
     }
