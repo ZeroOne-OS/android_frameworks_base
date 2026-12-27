@@ -5,6 +5,7 @@
 
 package com.android.systemui.zeroone.lockstudio
 
+import android.app.ActivityManager
 import android.app.WallpaperManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -280,6 +281,8 @@ data class LockStudioBitmaps(
     val subject: ImageBitmap? = null,
     val subjectRaw: Bitmap? = null,
     val background: ImageBitmap? = null,
+    /** There is no picture to draw, a live wallpaper for example. False while it still loads. */
+    val noBackground: Boolean = false,
 )
 
 @Immutable
@@ -369,23 +372,23 @@ fun rememberZeroOneLockStudioBitmaps(
         bitmaps = withContext(Dispatchers.IO) {
             val dm = context.resources.displayMetrics
             val nativeMaxDim = maxOf(dm.widthPixels, dm.heightPixels).coerceIn(2400, 3200)
-            val currentWpId = getCurrentLockWallpaperId(context)
+            val current = LockWallpaper.current(context)
             val cutoutMatchesWallpaper =
-                depthWallpaperId <= 0 || currentWpId <= 0 || currentWpId == depthWallpaperId
+                depthWallpaperId <= 0 || current.id <= 0 || current.id == depthWallpaperId
             val subjectBmp = if (depthEnabled && cutoutMatchesWallpaper) {
                 decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.SUBJECT_PNG), nativeMaxDim)
             } else {
                 null
             }
-            val bgBmp = if (depthEnabled || needsBackdrop) {
-                // Always prefer the live system lockscreen wallpaper when the user changed it
-                // in Wallpaper & Style, falling back to saved depth_bg.png when matched.
-                val savedBg = if (cutoutMatchesWallpaper) {
-                    decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.BG_PNG), nativeMaxDim)
-                } else {
-                    null
-                }
-                savedBg ?: decodeWallpaperFallback(context, nativeMaxDim)
+            // The wallpaper itself comes first. The picture kept next to the cutout can be another
+            // photo or the wallpaper from before, so it only helps when the wallpaper is unreadable.
+            val bgBmp = if (needsBackdrop && !current.isLive) {
+                current.decode(nativeMaxDim)
+                    ?: if (cutoutMatchesWallpaper) {
+                        decodeSafeBitmap(File(LockStudioKeys.DATA_DIR, LockStudioKeys.BG_PNG), nativeMaxDim)
+                    } else {
+                        null
+                    }
             } else {
                 null
             }
@@ -393,41 +396,57 @@ fun rememberZeroOneLockStudioBitmaps(
                 subject = subjectBmp?.asImageBitmap(),
                 subjectRaw = subjectBmp,
                 background = bgBmp?.asImageBitmap(),
+                noBackground = needsBackdrop && bgBmp == null,
             )
         }
     }
     return bitmaps
 }
 
-private fun getCurrentLockWallpaperId(context: Context): Int {
-    val wm = context.getSystemService(WallpaperManager::class.java) ?: return -1
-    val lockId = runCatching { wm.getWallpaperId(WallpaperManager.FLAG_LOCK) }.getOrDefault(-1)
-    if (lockId > 0) return lockId
-    return runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
-}
-
-private fun decodeWallpaperFallback(context: Context, maxDim: Int): Bitmap? {
-    val wm = context.getSystemService(WallpaperManager::class.java) ?: return null
-    for (flag in intArrayOf(WallpaperManager.FLAG_LOCK, WallpaperManager.FLAG_SYSTEM)) {
-        val bmp = runCatching {
-            wm.getWallpaperFile(flag)?.use { pfd ->
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFileDescriptor(pfd.fileDescriptor, null, bounds)
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
-                var sample = 1
-                while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
-                    sample *= 2
-                }
-                val opts = BitmapFactory.Options().apply {
-                    inSampleSize = sample
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-                BitmapFactory.decodeFileDescriptor(pfd.fileDescriptor, null, opts)
+/** The wallpaper behind the lock screen: its own, or the one it shares with the home screen. */
+private class LockWallpaper(
+    private val manager: WallpaperManager?,
+    private val which: Int,
+    private val userId: Int,
+    val id: Int,
+    /** A live wallpaper has no picture. The file of the one before it can still be there. */
+    val isLive: Boolean,
+) {
+    fun decode(maxDim: Int): Bitmap? = runCatching {
+        manager?.getWallpaperFile(which, userId)?.use { pfd ->
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFileDescriptor(pfd.fileDescriptor, null, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+                sample *= 2
             }
-        }.getOrNull()
-        if (bmp != null) return bmp
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeFileDescriptor(pfd.fileDescriptor, null, opts)
+        }
+    }.getOrNull()
+
+    companion object {
+        fun current(context: Context): LockWallpaper {
+            val manager = context.getSystemService(WallpaperManager::class.java)
+            val userId = runCatching { ActivityManager.getCurrentUser() }.getOrDefault(context.userId)
+            fun idOf(which: Int): Int =
+                runCatching { manager?.getWallpaperIdForUser(which, userId) }.getOrNull() ?: -1
+
+            val ownId = idOf(WallpaperManager.FLAG_LOCK)
+            val which = if (ownId > 0) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM
+            return LockWallpaper(
+                manager = manager,
+                which = which,
+                userId = userId,
+                id = if (ownId > 0) ownId else idOf(which),
+                isLive = runCatching { manager?.getWallpaperInfo(which, userId) }.getOrNull() != null,
+            )
+        }
     }
-    return null
 }
 
 private fun decodeSafeBitmap(file: File, maxDim: Int): Bitmap? {

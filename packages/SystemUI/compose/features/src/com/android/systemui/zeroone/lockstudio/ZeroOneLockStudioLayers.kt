@@ -339,7 +339,7 @@ fun ZeroOneLockStudioBackdropLayer(
                     null
                 }
             }
-            if (config.backdropStyle == LockStudioKeys.BACKDROP_MATTE_FRAME) {
+            if (config.backdropStyle == LockStudioKeys.BACKDROP_MATTE_FRAME && !bitmaps.noBackground) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -642,7 +642,7 @@ fun ZeroOneLockStudioOverlay(
                     null
                 }
             }
-            if (config.backdropStyle == LockStudioKeys.BACKDROP_MATTE_FRAME) {
+            if (config.backdropStyle == LockStudioKeys.BACKDROP_MATTE_FRAME && !bitmaps.noBackground) {
                 // HyperOS Magazine-style museum gallery mat frame
                 Box(
                     modifier = Modifier
