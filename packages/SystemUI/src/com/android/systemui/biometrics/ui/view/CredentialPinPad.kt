@@ -145,7 +145,7 @@ fun CredentialPinPad(
                                 if (focusAnythingOnBouncer2()) {
                                     Modifier.onFocusChanged {
                                         onButtonFocusChanged(
-                                            PinBouncerButton.Digit(0),
+                                            PinBouncerButton.Digit(scrambledDigits[9]),
                                             it.isFocused,
                                         )
                                     }

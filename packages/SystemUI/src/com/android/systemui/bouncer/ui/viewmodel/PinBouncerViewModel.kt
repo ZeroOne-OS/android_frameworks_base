@@ -79,11 +79,14 @@ constructor(
     ) {
     val isTouchExplorationEnabled by a11yInteractor.isTouchExplorationEnabled.hydratedStateOf(false)
 
-    /** Whether PIN scrambling is enabled, and the shuffled digit order to display. */
-    private val _scrambledDigits = MutableStateFlow(computeScrambledDigits())
+    /** The user whose setting decided the current digit order. */
+    private var scrambledDigitsUserId = selectedUserInteractor.getSelectedUserId()
+
+    /** The digit order to display, shuffled if PIN scrambling is enabled. */
+    private val _scrambledDigits = MutableStateFlow(computeScrambledDigits(scrambledDigitsUserId))
     val scrambledDigits: StateFlow<List<Int>> = _scrambledDigits.asStateFlow()
 
-    private fun computeScrambledDigits(): List<Int> {
+    private fun computeScrambledDigits(userId: Int): List<Int> {
         val digits = mutableListOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 0)
         if (authenticationMethod == AuthenticationMethodModel.Sim) {
             return digits
@@ -93,7 +96,7 @@ constructor(
                 applicationContext.contentResolver,
                 LineageSettings.System.LOCKSCREEN_PIN_SCRAMBLE_LAYOUT,
                 0,
-                selectedUserInteractor.getSelectedUserId(),
+                userId,
             ) == 1
         if (isEnabled) digits.shuffle()
         return digits
@@ -245,9 +248,13 @@ constructor(
                     .collect { _isDigitButtonAnimationEnabled.value = it }
             }
             launch {
-                // New order each time this bouncer is shown, and when the user changes.
-                selectedUserInteractor.selectedUser.collect {
-                    _scrambledDigits.value = computeScrambledDigits()
+                // Each showing has its own view model, so the order is already new. Shuffling again
+                // here would move the digits while the user is about to touch them.
+                selectedUserInteractor.selectedUser.collect { userId ->
+                    if (userId != scrambledDigitsUserId) {
+                        scrambledDigitsUserId = userId
+                        _scrambledDigits.value = computeScrambledDigits(userId)
+                    }
                 }
             }
             awaitCancellation()
