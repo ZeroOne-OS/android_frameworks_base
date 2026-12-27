@@ -22,6 +22,7 @@ import com.android.compose.animation.scene.ObservableTransitionState.Transition
 import com.android.compose.animation.scene.SceneKey
 import com.android.systemui.Flags.lockscreenGoneVisibilityRaceFix
 import com.android.systemui.Flags.supervisionLockscreenScene
+import com.android.systemui.Flags.wakefulnessEventsSharedFlow
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
@@ -259,7 +260,14 @@ constructor(
      * first place.
      */
     private val goneToLockscreenLsVisibility =
-        powerInteractor.detailedWakefulness
+        // The scene changes on the wakefulness event. The state flow gets its value from the same
+        // event on a background thread and may still say "awake" here, which showed the lockscreen
+        // and its wallpaper for a moment before the screen went off.
+        (if (wakefulnessEventsSharedFlow()) {
+                powerInteractor.detailedWakefulnessEvents
+            } else {
+                powerInteractor.detailedWakefulness
+            })
             .map {
                 if (it.powerButtonLaunchGestureTriggered) {
                     false to "Gone -> Lockscreen, power button launch"
