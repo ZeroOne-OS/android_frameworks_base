@@ -34,14 +34,20 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ElementContentScope
+import com.android.compose.animation.scene.ElementKey
 import com.android.systemui.Flags
 import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.dagger.SysUISingleton
@@ -59,10 +65,14 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.LockscreenElement
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
+import com.android.systemui.zeroone.lockinfo.LockInfoKeys
+import com.android.systemui.zeroone.lockinfo.ZeroOneLockInfo
+import com.android.systemui.zeroone.lockinfo.rememberLockInfoLook
 import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioRuntimeState
 import com.android.systemui.zeroone.lockstudio.rememberZeroOneLockStudioConfig
 import dagger.Lazy
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 
 @SysUISingleton
 /** Provides default clock regions, if not overridden by the clock itself */
@@ -73,6 +83,7 @@ constructor(
     private val keyguardClockViewModel: KeyguardClockViewModel,
     private val keyguardSmartspaceViewModel: KeyguardSmartspaceViewModel,
     private val deviceEntryInteractor: Lazy<DeviceEntryInteractor>,
+    private val ambientBounds: LockscreenAmbientBounds,
 ) : LockscreenElementProvider {
     override val elements: List<LockscreenElement> by lazy {
         listOf(SmallClockRegionElement(), LargeClockRegionElement())
@@ -123,6 +134,12 @@ constructor(
                         )
                     }
                     LockscreenElement(Smartspace.Cards)
+                    LockInfo(
+                        LockInfoKeys.Small,
+                        ambientBounds.smallInfoBottom,
+                        isCompact = true,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                 }
                 return
             }
@@ -163,6 +180,19 @@ constructor(
                 } else if (Flags.flexiglassAospSliceView()) {
                     LockscreenElement(Smartspace.SliceView)
                 }
+                LockInfo(
+                    LockInfoKeys.Small,
+                    ambientBounds.smallInfoBottom,
+                    isCompact = true,
+                    isCentered = false,
+                    modifier =
+                        Modifier.padding(
+                            start = clockXPadding,
+                            end = clockXPadding,
+                            top = 10.dp,
+                            bottom = 8.dp,
+                        ),
+                )
             }
         }
     }
@@ -185,7 +215,14 @@ constructor(
             if (lockStudioConfig.enabled) {
                 // Use full-bleed Box so Clock.Large never gets pushed down or clipped by
                 // Smartspace when the user positions the clock near the top of the screen.
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier =
+                        Modifier.fillMaxSize().onGloballyPositioned {
+                            // For the info under the clock, which is laid over the depth effect
+                            ZeroOneLockStudioRuntimeState.largeClockRegion.value =
+                                Rect(it.positionInWindow(), it.size.toSize())
+                        }
+                ) {
                     LockscreenElement(
                         Clock.Large,
                         Modifier.fillMaxSize(),
@@ -273,8 +310,41 @@ constructor(
                     if (shouldDateWeatherBeBelowLargeClock) {
                         LockscreenElement(Smartspace.DWA.LargeClock.Below)
                     }
+                    LockInfo(
+                        LockInfoKeys.Large,
+                        ambientBounds.largeInfoBottom,
+                        isCompact = false,
+                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 22.dp),
+                    )
                 }
             }
+        }
+    }
+
+    /** Battery, volume and so on under the clock; nothing until it is turned on in ZeroOne Hub. */
+    @Composable
+    private fun LockscreenScope<ElementContentScope>.LockInfo(
+        key: ElementKey,
+        bottom: MutableStateFlow<Float>,
+        isCompact: Boolean,
+        modifier: Modifier,
+        isCentered: Boolean = true,
+    ) {
+        val look by rememberLockInfoLook()
+        if (!look.isShown) return
+        DisposableEffect(bottom) { onDispose { bottom.value = -1f } }
+        Element(
+            key,
+            modifier.burnInAware(isClock = false).onGloballyPositioned {
+                bottom.value = it.boundsInWindow().bottom
+            },
+        ) {
+            ZeroOneLockInfo(
+                look = look,
+                isCompact = isCompact,
+                isDozing = ZeroOneLockStudioRuntimeState.isDozing.value,
+                isCentered = isCentered,
+            )
         }
     }
 }

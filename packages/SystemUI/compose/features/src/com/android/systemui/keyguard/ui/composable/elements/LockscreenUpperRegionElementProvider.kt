@@ -88,6 +88,9 @@ import com.android.systemui.scene.ui.composable.ShadeDimens
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.shared.model.ShadeMode
 import com.android.systemui.util.Utils
+import com.android.systemui.zeroone.lockinfo.LockInfoKeys
+import com.android.systemui.zeroone.lockinfo.heightPx
+import com.android.systemui.zeroone.lockinfo.rememberLockInfoLook
 import com.android.systemui.zeroone.lockstudio.LockStudioKeys
 import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioConfig
 import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioRuntimeState
@@ -242,12 +245,14 @@ constructor(
             fade(Clock.Large)
             fade(Smartspace.DWA.LargeClock.Above)
             fade(Smartspace.DWA.LargeClock.Below)
+            fade(LockInfoKeys.Large)
         }
 
         protected fun PropertyTransformationBuilder.fadeSmallClock() {
             fade(Clock.Small)
             fade(Smartspace.DWA.SmallClock.Row)
             fade(Smartspace.DWA.SmallClock.Column)
+            fade(LockInfoKeys.Small)
         }
     }
 
@@ -342,6 +347,7 @@ constructor(
                 clockAlpha.animateTo(1f, tween(167))
             }
             val clockModifier = Modifier.graphicsLayer { alpha = clockAlpha.value }
+            val lockInfo by rememberLockInfoLook()
 
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val region = constraints
@@ -362,6 +368,11 @@ constructor(
                                 screenHeightPx =
                                     LocalResources.current.displayMetrics.heightPixels.toFloat(),
                                 density = density.density,
+                                infoHeightPx =
+                                    lockInfo.heightPx(
+                                        isCompact = !viewModel.isOnlyNotificationShelfVisible,
+                                        density = density.density,
+                                    ),
                             )
                         Spacer(Modifier.height(with(density) { stackTop.toDp() }))
                     } else {

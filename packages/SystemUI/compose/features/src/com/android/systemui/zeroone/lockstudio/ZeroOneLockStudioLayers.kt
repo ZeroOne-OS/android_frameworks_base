@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -57,6 +58,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.tan
@@ -76,6 +78,8 @@ object ZeroOneLockStudioRuntimeState {
     /** True on the very first frame of unlock (Lockscreen -> GONE / OCCLUDED) so depth cutout never lingers over Home. */
     val isUnlockingOrGone = mutableStateOf(false)
     val lockAlpha = mutableFloatStateOf(1f)
+    /** Where the region of the large clock is in the window. The last place stays when it leaves. */
+    val largeClockRegion = mutableStateOf<Rect?>(null)
 }
 
 data class LockStudioClockPlacement(
@@ -239,10 +243,57 @@ fun computeLockStudioClockPlacement(
     )
 }
 
+private fun computeLargeClockPlacement(
+    config: ZeroOneLockStudioConfig,
+    regionWidthPx: Float,
+    regionTopPx: Float,
+    screenHeightPx: Float,
+    density: Float,
+): LockStudioClockPlacement =
+    computeLockStudioClockPlacement(
+        config = config,
+        w = regionWidthPx,
+        h = screenHeightPx,
+        // The clock view scales its fixed sizes with its width, see ZeroOneLockStudioClockView.
+        density = density * (regionWidthPx / (390f * density)).coerceIn(0.32f, 1.35f),
+        statusBarPx = regionTopPx,
+        compactProgress = 0f,
+    )
+
+/**
+ * Top of the info (battery, volume and so on) that belongs to the large clock, in pixels from the
+ * top of the region between the status bar and the lock icon. It goes below the clock, above a
+ * clock that sits too low for that, or as low as it can.
+ */
+fun computeLockStudioInfoTop(
+    config: ZeroOneLockStudioConfig,
+    regionWidthPx: Float,
+    regionHeightPx: Float,
+    regionTopPx: Float,
+    screenHeightPx: Float,
+    density: Float,
+    infoHeightPx: Float,
+): Float {
+    val clock =
+        computeLargeClockPlacement(config, regionWidthPx, regionTopPx, screenHeightPx, density)
+    val gap = 18f * density
+    val below = clock.bottomScreenPx - regionTopPx + gap
+    val above = clock.topScreenPx - regionTopPx - gap - infoHeightPx
+    val lowest = (regionHeightPx - infoHeightPx - 12f * density).coerceAtLeast(0f)
+    return when {
+        below <= lowest -> below.coerceAtLeast(0f)
+        above >= 0f -> above
+        else -> lowest
+    }
+}
+
 /**
  * Top of the notification stack while the large clock stays on screen, in pixels from the top of
- * the region between the status bar and the lock icon. Notifications go below the clock. When the
- * clock sits too low for that they go above it, or as low as they can.
+ * the region between the status bar and the lock icon. Notifications go below the clock and the
+ * info that belongs to it. When they sit too low for that the notifications go above them, or as
+ * low as they can.
+ *
+ * @param infoHeightPx how high the info is, 0 without it
  */
 fun computeLockStudioStackTop(
     config: ZeroOneLockStudioConfig,
@@ -251,25 +302,33 @@ fun computeLockStudioStackTop(
     regionTopPx: Float,
     screenHeightPx: Float,
     density: Float,
+    infoHeightPx: Float = 0f,
 ): Float {
-    // The clock view scales its fixed sizes with its width, see ZeroOneLockStudioClockView.
-    val clockDensity = density * (regionWidthPx / (390f * density)).coerceIn(0.32f, 1.35f)
     val clock =
-        computeLockStudioClockPlacement(
-            config = config,
-            w = regionWidthPx,
-            h = screenHeightPx,
-            density = clockDensity,
-            statusBarPx = regionTopPx,
-            compactProgress = 0f,
-        )
+        computeLargeClockPlacement(config, regionWidthPx, regionTopPx, screenHeightPx, density)
+    var clockTop = clock.topScreenPx - regionTopPx
+    var clockBottom = clock.bottomScreenPx - regionTopPx
+    if (infoHeightPx > 0f) {
+        val infoTop =
+            computeLockStudioInfoTop(
+                config = config,
+                regionWidthPx = regionWidthPx,
+                regionHeightPx = regionHeightPx,
+                regionTopPx = regionTopPx,
+                screenHeightPx = screenHeightPx,
+                density = density,
+                infoHeightPx = infoHeightPx,
+            )
+        clockTop = min(clockTop, infoTop)
+        clockBottom = max(clockBottom, infoTop + infoHeightPx)
+    }
     val gap = 20f * density
     val minStackHeight = 112f * density
-    val belowClock = clock.bottomScreenPx - regionTopPx + gap
+    val belowClock = clockBottom + gap
     val lowest = (regionHeightPx - minStackHeight).coerceAtLeast(0f)
     return when {
         belowClock <= lowest -> belowClock.coerceAtLeast(gap)
-        clock.topScreenPx - regionTopPx >= minStackHeight + gap -> gap
+        clockTop >= minStackHeight + gap -> gap
         else -> lowest
     }
 }

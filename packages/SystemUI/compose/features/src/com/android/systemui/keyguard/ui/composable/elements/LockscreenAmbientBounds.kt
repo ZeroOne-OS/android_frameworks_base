@@ -21,4 +21,6 @@ class LockscreenAmbientBounds @Inject constructor() {
     val smallDateWeatherBottom = MutableStateFlow(-1f)
     val smartspaceBottom = MutableStateFlow(-1f)
     val mediaBottom = MutableStateFlow(-1f)
+    val largeInfoBottom = MutableStateFlow(-1f)
+    val smallInfoBottom = MutableStateFlow(-1f)
 }

@@ -17,6 +17,7 @@
 package com.android.systemui.keyguard.ui.composable.elements
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -65,6 +66,7 @@ import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.wallpapers.data.repository.WallpaperFocalAreaRepository
 import com.android.systemui.zeroone.charging.ZeroOneChargingState
+import com.android.systemui.zeroone.lockinfo.ZeroOneLockInfoOverStudio
 import com.android.systemui.zeroone.lockstudio.ZeroOneLockStudioDepthForegroundLayer
 import javax.inject.Inject
 import kotlin.math.max
@@ -168,6 +170,10 @@ constructor(
                 val smartspaceBottom by
                     ambientBounds.smartspaceBottom.collectAsStateWithLifecycle()
                 val mediaBottom by ambientBounds.mediaBottom.collectAsStateWithLifecycle()
+                val largeInfoBottom by
+                    ambientBounds.largeInfoBottom.collectAsStateWithLifecycle()
+                val smallInfoBottom by
+                    ambientBounds.smallInfoBottom.collectAsStateWithLifecycle()
                 val expandedAmbient by
                     keyguardExpansion.isExpanded.collectAsStateWithLifecycle()
                 val contentBottom =
@@ -178,6 +184,8 @@ constructor(
                             smallDateWeatherBottom,
                             smartspaceBottom,
                             mediaBottom,
+                            largeInfoBottom,
+                            smallInfoBottom,
                             notificationBottom,
                         )
                         .filter { it > 0f }
@@ -287,7 +295,12 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
         content = {
             LockscreenElement(StatusBar)
             LockscreenElement(Region.Upper)
-            ZeroOneLockStudioDepthForegroundLayer(modifier = Modifier.nonAuthUI())
+            Box {
+                ZeroOneLockStudioDepthForegroundLayer(modifier = Modifier.nonAuthUI())
+                ZeroOneLockInfoOverStudio(
+                    modifier = Modifier.nonAuthUI().burnInAware(isClock = false)
+                )
+            }
             LockscreenElement(LockIcon)
             LockscreenElement(AmbientIndicationArea)
             LockscreenElement(Region.Lower)
