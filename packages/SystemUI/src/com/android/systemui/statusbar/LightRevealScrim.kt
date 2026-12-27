@@ -19,7 +19,6 @@ import android.view.animation.PathInterpolator
 import com.android.app.animation.Interpolators
 import com.android.app.tracing.coroutines.TrackTracer
 import com.android.keyguard.logging.ScrimLogger
-import com.android.systemui.Flags.doubleTapToSleep
 import com.android.systemui.shade.TouchLogger
 import com.android.systemui.statusbar.LightRevealEffect.Companion.getPercentPastThreshold
 import com.android.systemui.util.getColorWithAlpha
@@ -340,9 +339,10 @@ constructor(
             if (field != value) {
                 field = value
 
-                if (doubleTapToSleep()) {
-                    startColorAlpha = 0f
-                }
+                // DoubleTapReveal ends with a fully black fill that most other effects never touch.
+                // Without this, one double tap to sleep left the scrim black for good: behind the
+                // shade instead of the blurred screen, and over the home screen at each unlock.
+                startColorAlpha = 0f
                 revealEffect.setRevealAmountOnScrim(revealAmount, this)
                 scrimLogger?.d(TAG, "revealEffect", "$value on $logString")
                 invalidate()
