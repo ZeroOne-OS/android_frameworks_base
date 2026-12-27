@@ -315,29 +315,31 @@ public final class AttestationService extends SystemService {
             enforceKeyboxQueryPermission(targetUid);
             // Without a keybox keystore2 would generate the key twice (stripped, then attested)
             // only to end up on the device attestation: send it there directly.
+            // Everything below runs as the system: keystore2 has no package, so the package manager
+            // cannot check its access to another profile and fails for apps in Dual Apps.
             final long token = Binder.clearCallingIdentity();
             try {
                 if (!KeyProviderManager.isKeyboxAvailable()) {
                     return false;
                 }
+                Context userContext = mContext.createContextAsUser(
+                        UserHandle.of(UserHandle.getUserId(targetUid)), 0);
+                String excluded = Settings.Secure.getString(
+                        userContext.getContentResolver(), Settings.Secure.KEYBOX_EXCLUDED_PACKAGES);
+                List<String> excludedPackages = excludedPackages(excluded);
+                if (excludedPackages.isEmpty()) {
+                    return true;
+                }
+
+                String[] packages = mContext.getPackageManager().getPackagesForUid(targetUid);
+                if (packages == null || packages.length == 0) {
+                    return true;
+                }
+
+                return Collections.disjoint(Arrays.asList(packages), excludedPackages);
             } finally {
                 Binder.restoreCallingIdentity(token);
             }
-            Context userContext = mContext.createContextAsUser(
-                    UserHandle.of(UserHandle.getUserId(targetUid)), 0);
-            String excluded = Settings.Secure.getString(
-                    userContext.getContentResolver(), Settings.Secure.KEYBOX_EXCLUDED_PACKAGES);
-            List<String> excludedPackages = excludedPackages(excluded);
-            if (excludedPackages.isEmpty()) {
-                return true;
-            }
-
-            String[] packages = mContext.getPackageManager().getPackagesForUid(targetUid);
-            if (packages == null || packages.length == 0) {
-                return true;
-            }
-
-            return Collections.disjoint(Arrays.asList(packages), excludedPackages);
         }
 
         /**
