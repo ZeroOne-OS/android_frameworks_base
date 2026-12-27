@@ -664,8 +664,11 @@ fun ContentScope.ZeroOneControlCenterLayout(
             val showVolume = !containerViewModel.isVolumeSliderHidden
             val screenWidthDp = LocalConfiguration.current.screenWidthDp
             val effectiveSliderWidth =
-                if (screenWidthDp < 360) (spec.sliderWidth - 6.dp).coerceAtLeast(50.dp)
-                else spec.sliderWidth
+                if (screenWidthDp < 360) {
+                    (spec.sliderWidth - 6.dp).coerceAtLeast(50.dp * spec.sliderScale)
+                } else {
+                    spec.sliderWidth
+                }
             val attachLegacyMediaHost =
                 !MediaControlsInComposeFlag.isEnabled && qsMediaHost != null && qsMediaVisible
 

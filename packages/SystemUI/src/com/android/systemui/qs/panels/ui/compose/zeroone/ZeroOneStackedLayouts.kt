@@ -912,7 +912,7 @@ private fun ZeroOneSlidersWithButtons(
                 ZeroOneHorizontalBrightnessSlider(
                     viewModel = containerViewModel.brightnessSliderViewModel,
                     spec = spec,
-                    modifier = Modifier.weight(1f).height(WideSliderHeight),
+                    modifier = Modifier.weight(1f).height(WideSliderHeight * spec.sliderScale),
                 )
                 ZeroOneRoundToggle(
                     iconRes = R.drawable.moon,
@@ -933,7 +933,7 @@ private fun ZeroOneSlidersWithButtons(
                     viewModel = volumeSliderViewModel,
                     spec = spec,
                     onSettingsClicked = onVolumeSettingsClicked,
-                    modifier = Modifier.weight(1f).height(WideSliderHeight),
+                    modifier = Modifier.weight(1f).height(WideSliderHeight * spec.sliderScale),
                 )
                 ZeroOneRoundToggle(
                     iconRes =
@@ -984,7 +984,7 @@ private fun ZeroOneRoundToggle(
     val rim = if (highlighted) spec.tileActiveBorder else spec.heroInactiveBorder
     Box(
         modifier =
-            Modifier.size(WideSliderHeight)
+            Modifier.size(WideSliderHeight * spec.sliderScale)
                 .dualShadeControlGesture()
                 .clip(CircleShape)
                 .background(background, CircleShape)

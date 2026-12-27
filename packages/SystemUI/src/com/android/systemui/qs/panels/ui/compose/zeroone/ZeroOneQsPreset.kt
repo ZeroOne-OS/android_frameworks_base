@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.compose.settings.rememberSecureIntSetting
 import com.android.compose.settings.rememberSystemIntSetting
+import com.android.systemui.brightness.ui.compose.rememberQsSliderThickness
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.QSTileBorder
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.TileColors
 
@@ -293,6 +294,8 @@ data class ZeroOneCcStyleSpec(
     val iconSet: ZeroOneIconSet? = null,
     /** The tiles and their page dots sit in a card. */
     val usesTileCard: Boolean = false,
+    /** How thick the user wants the sliders, for those that lie flat. */
+    val sliderScale: Float = 1f,
     /** One line of media instead of a card. */
     val useMediaStrip: Boolean = false,
     // ColorOS 17 Living Flow / Liquid Acrylic extensions
@@ -1492,8 +1495,33 @@ fun rememberZeroOneCcStyleSpec(preset: ZeroOneQsPreset): ZeroOneCcStyleSpec {
             )
         }
     }
-    return applyZeroOneCcCustomizations(
-        if (base.iconSet != null && rememberHasIconPack()) base.copy(iconSet = null) else base
+    return withSliderThickness(
+        applyZeroOneCcCustomizations(
+            if (base.iconSet != null && rememberHasIconPack()) base.copy(iconSet = null) else base
+        )
+    )
+}
+
+/**
+ * Thin or thick sliders, as [Settings.System.QS_SLIDER_THICKNESS] says. Not in the styles whose
+ * sliders are as wide as the tiles they line up with.
+ */
+@Composable
+private fun withSliderThickness(spec: ZeroOneCcStyleSpec): ZeroOneCcStyleSpec {
+    val scale =
+        when (rememberQsSliderThickness()) {
+            1 -> 0.8f
+            2 -> 1.2f
+            else -> 1f
+        }
+    val linedUp =
+        spec.useColumnAlignedSliders ||
+            (spec.isStackedLayout && spec.preset != ZeroOneQsPreset.ONE_UI)
+    if (scale == 1f || linedUp) return spec
+    return spec.copy(
+        sliderScale = scale,
+        sliderWidth = spec.sliderWidth * scale,
+        sliderCorner = spec.sliderCorner * scale,
     )
 }
 

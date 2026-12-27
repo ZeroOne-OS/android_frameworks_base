@@ -922,7 +922,7 @@ fun ZeroOneHorizontalBrightnessSlider(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(54.dp * spec.sliderScale)
                 .dualShadeControlGesture()
                 .clip(shape)
                 .background(spec.sliderTrackBg, shape)
@@ -1071,7 +1071,7 @@ fun ZeroOneHorizontalVolumeSlider(
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(52.dp * spec.sliderScale)
                     .dualShadeControlGesture()
                     .clip(shape)
                     .background(spec.sliderTrackBg, shape)
@@ -1201,7 +1201,7 @@ fun ZeroOneHorizontalVolumeSlider(
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(52.dp * spec.sliderScale)
                     .dualShadeControlGesture()
                     .clip(shape)
                     .background(spec.sliderTrackBg, shape)
@@ -1311,7 +1311,7 @@ fun ZeroOneHorizontalGlassSliderDeck(
                     ZeroOneHorizontalBrightnessSlider(
                         viewModel = brightnessViewModel,
                         spec = spec,
-                        modifier = Modifier.weight(1f).height(52.dp),
+                        modifier = Modifier.weight(1f).height(52.dp * spec.sliderScale),
                     )
                     if (hasAutoBrightness) {
                         val autoBg = if (autoMode) spec.tileActiveBg else spec.footerPillBg
@@ -1319,7 +1319,7 @@ fun ZeroOneHorizontalGlassSliderDeck(
                         val autoRim = if (autoMode) spec.tileActiveBorder else spec.footerPillBorder
                         Box(
                             modifier =
-                                Modifier.size(52.dp)
+                                Modifier.size(52.dp * spec.sliderScale)
                                     .clip(CircleShape)
                                     .background(autoBg, CircleShape)
                                     .let { b ->
