@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Intent
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.util.Log
@@ -70,6 +71,8 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -96,10 +99,13 @@ import com.android.systemui.axdynamicbar.shared.AlphaSubtle
 import com.android.systemui.axdynamicbar.shared.CardCorner
 import com.android.systemui.axdynamicbar.shared.DarkCard
 import com.android.systemui.axdynamicbar.shared.DynamicIslandTheme
+import com.android.systemui.axdynamicbar.shared.LocalCardInk
 import com.android.systemui.axdynamicbar.shared.LocalIslandTheme
 import com.android.systemui.axdynamicbar.shared.currentIslandPalette
 import com.android.systemui.axdynamicbar.shared.headsUpSurfaceBlur
+import com.android.systemui.axdynamicbar.shared.rememberCardInk
 import com.android.systemui.axdynamicbar.shared.rememberHeadsUpBlurConfig
+import com.android.systemui.axdynamicbar.shared.rememberSurfaceBlurActive
 import com.android.systemui.axdynamicbar.shared.GreenAccent
 import com.android.systemui.axdynamicbar.shared.LocalObsidianIsland
 import com.android.systemui.axdynamicbar.shared.ObsidianAccent
@@ -129,6 +135,7 @@ import com.android.systemui.axdynamicbar.shared.chipContentColorOn
 import com.android.systemui.axdynamicbar.shared.sendWithBal
 import com.android.systemui.axdynamicbar.shared.toScaledBitmap
 import com.android.systemui.res.R
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -283,17 +290,38 @@ fun NotificationAlertCard(
             RoundedCornerShape(resolvedCornerDp)
         else ShapeCard
 
-    val cardSurfaceModifier: Modifier = when (notifStyle) {
+    val defaultFill = when (notifStyle) {
+        IslandNotifStyle.EXPRESSIVE_CARD ->
+            MaterialTheme.colorScheme.surfaceContainerHigh
+                .copy(alpha = if (isDark) 0.78f else 0.84f)
+        IslandNotifStyle.LIQUID_GLASS -> if (isDark) Color(0xA6141722) else Color(0xCCF2F6FF)
+        else ->
+            if (activePalette.blurBg.alpha < 0.99f) activePalette.blurBg
+            else activePalette.bg.copy(alpha = 0.78f)
+    }
+    var cardBounds by remember { mutableStateOf<Rect?>(null) }
+    val seeThrough = rememberSurfaceBlurActive() && blurConfig.shouldBlur
+    val cardInk = rememberCardInk(
+        fill = if (seeThrough) blurConfig.tint(defaultFill) else null,
+        own = currentIslandPalette(effectiveContentTheme).onCard,
+        bounds = { cardBounds },
+    )
+
+    val cardSurfaceModifier: Modifier = Modifier.onGloballyPositioned { coordinates ->
+        val at = coordinates.positionOnScreen()
+        val left = at.x.roundToInt().coerceAtLeast(0)
+        val top = at.y.roundToInt().coerceAtLeast(0)
+        cardBounds = Rect(left, top, left + coordinates.size.width, top + coordinates.size.height)
+    }.then(when (notifStyle) {
         IslandNotifStyle.EXPRESSIVE_CARD -> {
             val baseBg = MaterialTheme.colorScheme.surfaceContainerHigh
-            val blurFill = baseBg.copy(alpha = if (isDark) 0.78f else 0.84f)
             val tintOverlay = accent.copy(alpha = if (isDark) 0.16f else 0.10f)
             Modifier
                 .headsUpSurfaceBlur(
                     shape = resolvedShape,
                     cornerRadius = resolvedCornerDp,
                     config = blurConfig,
-                    defaultBlurFillColor = blurFill,
+                    defaultBlurFillColor = defaultFill,
                     fallbackFillColor = baseBg,
                 )
                 .background(
@@ -304,7 +332,6 @@ fun NotificationAlertCard(
                 .border(1.25.dp, accent.copy(alpha = if (isDark) 0.42f else 0.30f), resolvedShape)
         }
         IslandNotifStyle.LIQUID_GLASS -> {
-            val glassBlurFill = if (isDark) Color(0xA6141722) else Color(0xCCF2F6FF)
             val glassFallback = if (isDark) Color(0xE6141722) else Color(0xF0F2F6FF)
             val rimBrush = Brush.linearGradient(
                 colorStops = arrayOf(
@@ -318,16 +345,13 @@ fun NotificationAlertCard(
                     shape = resolvedShape,
                     cornerRadius = resolvedCornerDp,
                     config = blurConfig,
-                    defaultBlurFillColor = glassBlurFill,
+                    defaultBlurFillColor = defaultFill,
                     fallbackFillColor = glassFallback,
                 )
                 .border(1.dp, rimBrush, resolvedShape)
         }
         else -> {
             if (blurConfig.shouldBlur) {
-                val themeBlurFill =
-                    if (activePalette.blurBg.alpha < 0.99f) activePalette.blurBg
-                    else activePalette.bg.copy(alpha = 0.78f)
                 val themeFallback = activePalette.bg
                 val borderColor =
                     if (activePalette.hasBorder) activePalette.border
@@ -337,7 +361,7 @@ fun NotificationAlertCard(
                         shape = resolvedShape,
                         cornerRadius = resolvedCornerDp,
                         config = blurConfig,
-                        defaultBlurFillColor = themeBlurFill,
+                        defaultBlurFillColor = defaultFill,
                         fallbackFillColor = themeFallback,
                     )
                     .then(
@@ -360,7 +384,7 @@ fun NotificationAlertCard(
                 Modifier.dynamicIslandSurface(accent, showShadow = isDark)
             }
         }
-    }
+    })
 
     MagneticSwipeToDismiss(
         onDismiss = {
@@ -373,6 +397,7 @@ fun NotificationAlertCard(
         CompositionLocalProvider(
             LocalObsidianIsland provides true,
             LocalIslandTheme provides effectiveContentTheme,
+            LocalCardInk provides cardInk,
         ) {
         if (notifStyle == IslandNotifStyle.SPLIT_BUBBLE && !isCall) {
             Row(
@@ -1086,14 +1111,21 @@ private fun ExpandChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The color of the app can get lost on a see-through card
+    val ink = LocalCardInk.current
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = accent.copy(alpha = AlphaIconBg),
+        color = ink?.overlay ?: accent.copy(alpha = AlphaIconBg),
         modifier = modifier.size(36.dp),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp)) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = ink?.text ?: accent,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

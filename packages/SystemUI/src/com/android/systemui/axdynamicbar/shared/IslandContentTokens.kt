@@ -301,10 +301,23 @@ internal data class IslandThemePalette(
     val pagerDotInactive: Color,
 )
 
+/** The colors of [theme], with the text colors of [LocalCardInk] where a card has set them. */
 @Composable
 internal fun currentIslandPalette(
     theme: DynamicIslandTheme = LocalIslandTheme.current,
 ): IslandThemePalette {
+    val palette = islandThemePalette(theme)
+    val ink = LocalCardInk.current ?: return palette
+    return palette.copy(
+        onCard = ink.text,
+        secondary = ink.secondary,
+        pillBg = ink.overlay,
+        iconBtnBg = ink.overlay,
+    )
+}
+
+@Composable
+private fun islandThemePalette(theme: DynamicIslandTheme): IslandThemePalette {
     val scheme = MaterialTheme.colorScheme
     val isDark = isSystemInDarkTheme()
     return when (theme) {

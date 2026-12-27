@@ -148,6 +148,10 @@ internal data class HeadsUpBlurConfig(
 ) {
     val shouldBlur: Boolean
         get() = enabled && intensityPct > 0
+
+    /** [default] as opaque as the person has set it. */
+    fun tint(default: Color): Color =
+        if (opacityPct >= 0) default.copy(alpha = (opacityPct / 100f).coerceIn(0f, 1f)) else default
 }
 
 @Composable
@@ -201,13 +205,7 @@ internal fun Modifier.headsUpSurfaceBlur(
         val basePx = with(density) { baseBlurRadius.roundToPx() }
         SurfaceBlurSettings.scaleRadius(basePx, config.intensityPct)
     }
-    val blurTintColor = remember(defaultBlurFillColor, config.opacityPct) {
-        if (config.opacityPct >= 0) {
-            defaultBlurFillColor.copy(alpha = (config.opacityPct / 100f).coerceIn(0f, 1f))
-        } else {
-            defaultBlurFillColor
-        }
-    }
+    val blurTintColor = config.tint(defaultBlurFillColor)
     SideEffect {
         if (!active || scaledRadiusPx <= 0) drawable?.setBlurRadius(0)
     }
