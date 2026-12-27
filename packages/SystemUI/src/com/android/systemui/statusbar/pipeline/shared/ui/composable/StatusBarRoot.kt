@@ -78,6 +78,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ComposeView
@@ -87,6 +88,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -192,6 +194,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import org.zeroone.support.speed.SpeedSide
 
 /** Factory to simplify the dependency management for [StatusBarRoot] */
 @PerDisplaySingleton
@@ -433,6 +436,7 @@ fun StatusBarRoot(
                     headlineComposer = headlineComposer,
                     headlineViewModel = headlineViewModel,
                     agentIconViewModel = agentIconViewModel,
+                    networkSpeedController = networkSpeedController,
                 )
 
                 touchableExclusionRegionDisposableHandle =
@@ -728,6 +732,7 @@ private fun addStartSideComposable(
     headlineComposer: Headline,
     headlineViewModel: HeadlineViewModel?,
     agentIconViewModel: AgentIconViewModel?,
+    networkSpeedController: NetworkSpeedController?,
 ) {
     val startSideExceptHeadsUp =
         phoneStatusBarView.requireViewById<LinearLayout>(R.id.status_bar_start_side_except_heads_up)
@@ -764,6 +769,9 @@ private fun addStartSideComposable(
                     )
                 }
 
+                // The chips get what the network speed leaves of the room beside the clock
+                var networkSpeedWidth by remember { mutableIntStateOf(0) }
+
                 val chips =
                     @Composable {
                         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -775,10 +783,11 @@ private fun addStartSideComposable(
                                 statusBarBoundsViewModel.startSideContainerBounds,
                                 statusBarBoundsViewModel.clockBounds,
                                 statusBarViewModel.dynamicIslandBounds,
+                                networkSpeedWidth,
                                 isRtl,
                                 density,
                             ) {
-                                chipsMaxWidth(
+                                val besideClock = chipsMaxWidth(
                                     appHandles = appHandlesViewModel.appHandleBounds,
                                     startSideContainerBounds =
                                         statusBarBoundsViewModel.startSideContainerBounds,
@@ -787,6 +796,7 @@ private fun addStartSideComposable(
                                     isRtl = isRtl,
                                     density = density,
                                 )
+                                (besideClock - (networkSpeedWidth / density).dp).coerceAtLeast(0.dp)
                             }
 
                         val axEnabled by axDynamicBarChipViewModel.interactor.settings.isEnabled.collectAsState()
@@ -897,6 +907,13 @@ private fun addStartSideComposable(
                                 CollapseClockBoundsToStartEdge(statusBarBoundsViewModel)
                             }
                         }
+                        if (networkSpeedController != null) {
+                            StartSideNetworkSpeed(
+                                controller = networkSpeedController,
+                                statusBarViewModel = statusBarViewModel,
+                                modifier = Modifier.onSizeChanged { networkSpeedWidth = it.width },
+                            )
+                        }
                         chips()
 
                         if (showNotificationIcons) {
@@ -934,6 +951,38 @@ private fun addStartSideComposable(
             startSideExceptHeadsUp.requireViewById(R.id.notification_icon_area)
         )
     startSideExceptHeadsUp.addView(composeView, notificationIconAreaIndex)
+}
+
+/** The network speed beside the clock, for those who want it there. Takes no room otherwise. */
+@Composable
+private fun StartSideNetworkSpeed(
+    controller: NetworkSpeedController,
+    statusBarViewModel: HomeStatusBarViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val systemInfo by statusBarViewModel.systemInfoCombinedVis.collectAsStateWithLifecycle()
+    Box(modifier) {
+        // It goes and comes with the icons on the other side
+        if (systemInfo.baseVisibility.visibility == View.VISIBLE) {
+            NetworkSpeedStatusBarIcon(
+                controller = controller,
+                isDark = statusBarViewModel.areaDark,
+                side = SpeedSide.START,
+                modifier = Modifier.wholeOrNothing().padding(horizontal = 4.dp),
+            )
+        }
+    }
+}
+
+/** Leaves the content out when it does not fit, for example beside a wide island. */
+private fun Modifier.wholeOrNothing() = layout { measurable, constraints ->
+    val placeable =
+        measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+    if (placeable.width > constraints.maxWidth) {
+        layout(constraints.minWidth, constraints.minHeight) {}
+    } else {
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
 }
 
 /** Index of the child of this view that is [descendant] or contains it. */
@@ -1287,7 +1336,11 @@ fun SystemStatusIconsContainer(
         modifier = modifier,
     ) {
         if (networkSpeedController != null) {
-            NetworkSpeedStatusBarIcon(controller = networkSpeedController, isDark = isDark)
+            NetworkSpeedStatusBarIcon(
+                controller = networkSpeedController,
+                isDark = isDark,
+                side = SpeedSide.END,
+            )
         }
         SystemStatusIcons(
             viewModelFactory = viewModelFactory,

@@ -21,13 +21,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
 import com.android.systemui.statusbar.policy.NetworkSpeedController
+import org.zeroone.support.speed.SpeedSide
 
-/** Compose status bar slot for [NetworkSpeedView] when system icons use the compose pipeline. */
+/**
+ * Compose status bar slot for [NetworkSpeedView] when system icons use the compose pipeline. With a
+ * [side] it is only there while the user wants the indicator on that side of the status bar.
+ */
 @Composable
 fun NetworkSpeedStatusBarIcon(
     controller: NetworkSpeedController,
     isDark: IsAreaDark,
     modifier: Modifier = Modifier,
+    side: SpeedSide? = null,
 ) {
     val context = LocalContext.current
     val slot = context.getString(R.string.status_bar_network_speed)
@@ -35,7 +40,7 @@ fun NetworkSpeedStatusBarIcon(
     var bounds by remember { mutableStateOf(Rect()) }
     val tint = if (isDark.isDarkTheme(bounds)) Color.White else Color.Black
 
-    if (iconState?.isVisible() != true) {
+    if (iconState?.isVisible() != true || (side != null && iconState?.look?.side != side)) {
         return
     }
 
