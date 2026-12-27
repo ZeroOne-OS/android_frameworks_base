@@ -200,6 +200,10 @@ class KeyguardController {
         // Do not reset keyguardChanged status when only AOD is removed.
         final boolean keyguardChanged = (keyguardShowing != state.mKeyguardShowing)
                 || (goingAwayRemoved && !aodRemoved);
+        // SystemUI took the keyguard or AOD away at once, without keyguardGoingAway() before: it
+        // does so when a fingerprint unlocks the device while it wakes up.
+        final boolean goneAtOnce = (state.mKeyguardShowing || state.mAodShowing)
+                && !keyguardShowing && !aodShowing && !state.mKeyguardGoingAway;
         if (aodRemoved) {
             updateDeferTransitionForAod(false /* waiting */);
         }
@@ -283,6 +287,11 @@ class KeyguardController {
         // state when evaluating visibilities.
         updateKeyguardSleepToken();
         mRootWindowContainer.ensureActivitiesVisible();
+        if (goneAtOnce) {
+            // As in keyguardGoingAway(): an app that needs long to draw again is covered by its
+            // last snapshot, instead of leaving the screen blank behind the keyguard.
+            mRootWindowContainer.addStartingWindowsForVisibleActivities();
+        }
         InputMethodManagerInternal.get().updateImeWindowStatus(false /* disableImeIcon */,
                 displayId);
 

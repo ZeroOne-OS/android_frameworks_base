@@ -8825,6 +8825,13 @@ public class WindowManagerService extends IWindowManager.Stub
                     // Use the ready-to-play of transition as the signal.
                     return false;
                 }
+                final KeyguardController keyguard = mAtmService.mKeyguardController;
+                if (!keyguard.isKeyguardLocked(DEFAULT_DISPLAY)
+                        && !keyguard.isKeyguardOrAodShowing(DEFAULT_DISPLAY)) {
+                    // The keyguard went away while the screen was still off, when no starting
+                    // window can be added. Do it now, before the screen shows an undrawn app.
+                    mRoot.addStartingWindowsForVisibleActivities();
+                }
             }
             container.waitForAllWindowsDrawn();
             mWindowPlacerLocked.requestTraversal();
