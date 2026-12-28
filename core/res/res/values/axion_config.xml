@@ -25,6 +25,13 @@
         <item>com.android.keychain</item>
         <item>com.android.ext.services</item>
         <item>com.google.android.ext.services</item>
+        <!-- Every provider of config_webview_packages: an app can not open a WebView in a space
+             where its package is not installed -->
+        <item>com.google.android.webview</item>
+        <item>com.google.android.webview.beta</item>
+        <item>com.google.android.webview.dev</item>
+        <item>com.google.android.webview.canary</item>
+        <item>com.android.webview</item>
     </string-array>
 
     <string-array name="config_dualAppsSupportPackages">

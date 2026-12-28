@@ -420,6 +420,11 @@ class WebViewUpdateServiceImpl2 {
             }
         }
 
+        // The space of Dual Apps is left out of the check for all users, so it has to follow here
+        if (AxDualAppsService.get() != null) {
+            AxDualAppsService.get().onWebViewProviderChanged(newPackage.packageName);
+        }
+
         // Once we've notified the system that the provider has changed and started RELRO creation,
         // try to restart the zygote so that it will be ready when apps use it.
         AsyncTask.THREAD_POOL_EXECUTOR.execute(this::startZygoteWhenReady);
