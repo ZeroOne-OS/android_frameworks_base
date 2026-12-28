@@ -147,7 +147,7 @@ constructor(
     }
 
     private fun setSliderLevel(level: Int, persist: Boolean) {
-        if (level == 0) {
+        if (level <= 0) {
             isRetainingOffFromSlider = true
             flashlightInteractor.setEnabled(false)
             return

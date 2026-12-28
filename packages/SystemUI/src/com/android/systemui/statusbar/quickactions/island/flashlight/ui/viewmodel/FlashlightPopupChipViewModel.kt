@@ -106,8 +106,9 @@ constructor(
                 level = levelState?.level,
                 maxLevel = levelState?.max,
                 turnOff = { flashlightController.setFlashlight(false) },
-                setLevelTemporary = { flashlightInteractor.setTemporaryLevel(it) },
-                setLevel = { flashlightInteractor.setLevel(it) },
+                // The camera service refuses 0: the torch is turned off with turnOff
+                setLevelTemporary = { flashlightInteractor.setTemporaryLevel(it.coerceAtLeast(1)) },
+                setLevel = { flashlightInteractor.setLevel(it.coerceAtLeast(1)) },
             )
 
         val contentDescription =

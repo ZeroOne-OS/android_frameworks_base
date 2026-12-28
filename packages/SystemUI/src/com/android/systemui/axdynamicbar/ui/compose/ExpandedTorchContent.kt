@@ -182,7 +182,7 @@ internal fun TorchExpanded(
                 onDragStart = { startFrac ->
                     isDragging = true
                     dragFraction = startFrac
-                    val level = (startFrac * maxLevel).roundToInt().coerceIn(0, maxLevel)
+                    val level = (startFrac * maxLevel).roundToInt().coerceIn(1, maxLevel)
                     if (level != localLevel) {
                         localLevel = level
                         interactor.setTorchLevelTemporary(level)
@@ -190,7 +190,7 @@ internal fun TorchExpanded(
                 },
                 onDrag = { newFrac ->
                     dragFraction = newFrac
-                    val level = (newFrac * maxLevel).roundToInt().coerceIn(0, maxLevel)
+                    val level = (newFrac * maxLevel).roundToInt().coerceIn(1, maxLevel)
                     if (level != localLevel) {
                         localLevel = level
                         interactor.setTorchLevelTemporary(level)
@@ -200,7 +200,7 @@ internal fun TorchExpanded(
                     }
                 },
                 onDragFinish = { finalFrac ->
-                    val finalLevel = (finalFrac * maxLevel).roundToInt().coerceIn(0, maxLevel)
+                    val finalLevel = (finalFrac * maxLevel).roundToInt().coerceIn(1, maxLevel)
                     localLevel = finalLevel
                     dragFraction = (finalLevel.toFloat() / maxLevel).coerceIn(0f, 1f)
                     isDragging = false
