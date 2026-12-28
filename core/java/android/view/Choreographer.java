@@ -23,6 +23,8 @@ import static android.view.flags.Flags.FLAG_EXPECTED_PRESENTATION_TIME_API;
 
 import static com.android.window.flags.Flags.frameCheckpointBoosts;
 
+import android.animation.AnimationPacer;
+import android.animation.ValueAnimator;
 import android.annotation.FlaggedApi;
 import android.annotation.Hide;
 import android.annotation.NonNull;
@@ -221,6 +223,9 @@ public final class Choreographer {
 
     @UnsupportedAppUsage
     private final CallbackQueue[] mCallbackQueues;
+
+    /** Only there while the process paces its animations; see {@link #doAnimationCallbacks}. */
+    private AnimationPacer mAnimationPacer;
 
     private boolean mFrameScheduled;
     private boolean mCallbacksRunning;
@@ -1292,7 +1297,7 @@ public final class Choreographer {
             doCallbacks(Choreographer.CALLBACK_INPUT);
 
             mFrameInfo.markAnimationsStart();
-            doCallbacks(Choreographer.CALLBACK_ANIMATION);
+            doAnimationCallbacks(frameTimeNanos);
             doCallbacks(Choreographer.CALLBACK_INSETS_ANIMATION);
 
             mFrameInfo.markPerformTraversalsStart();
@@ -1401,7 +1406,7 @@ public final class Choreographer {
             doCallbacks(Choreographer.CALLBACK_INPUT);
 
             mFrameInfo.markAnimationsStart();
-            doCallbacks(Choreographer.CALLBACK_ANIMATION);
+            doAnimationCallbacks(frameTimeNanos);
             doCallbacks(Choreographer.CALLBACK_INSETS_ANIMATION);
 
             mFrameInfo.markPerformTraversalsStart();
@@ -1417,6 +1422,38 @@ public final class Choreographer {
                 Trace.traceEnd(Trace.TRACE_TAG_VIEW);
             }
             Trace.traceEnd(Trace.TRACE_TAG_VIEW);
+        }
+    }
+
+    /**
+     * Runs the animation callbacks. AnimationHandler paces its own animations; the others get
+     * slower for this frame when it is late, if the process wants that ({@link AnimationPacer}).
+     */
+    private void doAnimationCallbacks(long frameTimeNanos) {
+        if (!AnimationPacer.isEnabled() || mLooper != Looper.getMainLooper()) {
+            doCallbacks(Choreographer.CALLBACK_ANIMATION);
+            return;
+        }
+        if (mAnimationPacer == null) {
+            mAnimationPacer = new AnimationPacer();
+        }
+        mAnimationPacer.onFrame(frameTimeNanos / TimeUtils.NANOS_PER_MS);
+        final float slowdown = mAnimationPacer.getSlowdown();
+        if (slowdown > 1f) {
+            ValueAnimator.setFrameSlowdown(slowdown);
+        }
+        try {
+            doCallbacks(Choreographer.CALLBACK_ANIMATION);
+        } finally {
+            if (slowdown > 1f) {
+                ValueAnimator.setFrameSlowdown(1f);
+            }
+        }
+        synchronized (mLock) {
+            // Nothing asked for another frame: the time until the next one is no delay
+            if (mCallbackQueues[CALLBACK_ANIMATION].mHead == null) {
+                mAnimationPacer.reset();
+            }
         }
     }
 

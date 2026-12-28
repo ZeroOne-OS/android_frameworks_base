@@ -119,6 +119,7 @@ public class AnimationHandler {
     public static final ThreadLocal<AnimationHandler> sAnimatorHandler = new ThreadLocal<>();
     private static AnimationHandler sTestHandler = null;
     private boolean mListDirty = false;
+    private final AnimationPacer mPacer = new AnimationPacer();
 
     public static AnimationHandler getInstance() {
         if (sTestHandler != null) {
@@ -387,7 +388,16 @@ public class AnimationHandler {
         }
     }
 
-    private void doAnimationFrame(long frameTime) {
+    /**
+     * Converts a time of the clock to the one that the callbacks get with their frames. They only
+     * differ after late frames, in a process that uses {@link AnimationPacer}.
+     */
+    long toAnimationTime(long time) {
+        return mPacer.toAnimationTime(time);
+    }
+
+    private void doAnimationFrame(long clockFrameTime) {
+        final long frameTime = mPacer.onFrame(clockFrameTime);
         long currentTime = SystemClock.uptimeMillis();
         final int size = mAnimationCallbacks.size();
         for (int i = 0; i < size; i++) {
@@ -406,6 +416,9 @@ public class AnimationHandler {
             }
         }
         cleanUpList();
+        if (mAnimationCallbacks.size() == 0) {
+            mPacer.reset();
+        }
     }
 
     /**

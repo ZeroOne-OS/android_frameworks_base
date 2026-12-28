@@ -312,6 +312,22 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
             return;
         }
         sDurationScale = durationScale;
+        notifyDurationScale(durationScale);
+    }
+
+    /**
+     * Slows down the animations that have frame callbacks of their own, like the springs of
+     * AndroidX: they learn the duration scale from the listeners and divide the time by it.
+     * {@link #getDurationScale()} stays as it is.
+     *
+     * @param slowdown how many times slower, 1 for the normal speed
+     */
+    @Hide
+    public static void setFrameSlowdown(float slowdown) {
+        notifyDurationScale(sDurationScale * slowdown);
+    }
+
+    private static void notifyDurationScale(float durationScale) {
         List<WeakReference<DurationScaleChangeListener>> listenerCopy;
 
         synchronized (sDurationScaleChangeListeners) {
@@ -768,7 +784,7 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
         fraction = clampFraction(fraction);
         if (isPulsingInternal()) {
             long seekTime = (long) (getScaledDuration() * fraction);
-            long currentTime = AnimationUtils.currentAnimationTimeMillis();
+            long currentTime = currentAnimationTime();
             // Only modify the start time when the animation is running. Seek fraction will ensure
             // non-running animations skip to the correct start time.
             mStartTime = currentTime - seekTime;
@@ -780,6 +796,11 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
         mOverallFraction = fraction;
         final float currentIterationFraction = getCurrentIterationFraction(fraction, mReversing);
         animateValue(currentIterationFraction);
+    }
+
+    /** The time now, as {@link #doAnimationFrame(long)} would get it. */
+    private long currentAnimationTime() {
+        return getAnimationHandler().toAnimationTime(AnimationUtils.currentAnimationTimeMillis());
     }
 
     /**
@@ -867,7 +888,7 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
         if (durationScale == 0f) {
             durationScale = 1f;
         }
-        return (long) ((AnimationUtils.currentAnimationTimeMillis() - mStartTime) / durationScale);
+        return (long) ((currentAnimationTime() - mStartTime) / durationScale);
     }
 
     /**
@@ -1284,7 +1305,7 @@ public class ValueAnimator extends Animator implements AnimationHandler.Animatio
     @Override
     public void reverse() {
         if (isPulsingInternal()) {
-            long currentTime = AnimationUtils.currentAnimationTimeMillis();
+            long currentTime = currentAnimationTime();
             long currentPlayTime = currentTime - mStartTime;
             long timeLeft = getScaledDuration() - currentPlayTime;
             mStartTime = currentTime - timeLeft;

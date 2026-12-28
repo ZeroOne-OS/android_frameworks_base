@@ -51,7 +51,8 @@ public class TimeAnimator extends ValueAnimator {
 
     @Override
     public void setCurrentPlayTime(long playTime) {
-        long currentTime = AnimationUtils.currentAnimationTimeMillis();
+        long currentTime = getAnimationHandler().toAnimationTime(
+                AnimationUtils.currentAnimationTimeMillis());
         mStartTime = Math.max(mStartTime, currentTime - playTime);
         animateBasedOnTime(currentTime);
     }
