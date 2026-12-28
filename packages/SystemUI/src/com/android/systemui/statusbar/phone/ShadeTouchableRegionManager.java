@@ -45,7 +45,6 @@ import com.android.systemui.notifications.visualalerts.shared.PinnedStatus;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.domain.interactor.LegacySceneInteractor;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
-import com.android.systemui.scene.shared.model.Overlays;
 import com.android.systemui.scene.shared.model.Scenes;
 import com.android.systemui.shade.ShadeOverlayBoundsListener;
 import com.android.systemui.shade.domain.interactor.ShadeInteractor;
@@ -448,11 +447,13 @@ public final class ShadeTouchableRegionManager implements Dumpable {
         return mIsAnyShadeExpanded
                 || (SceneContainerFlag.isEnabled()
                         && (!mIsSceneContainerUiEmpty || mIsRemoteUserInteractionOngoing)
-                        // Allow touch events to fall through to the underlying Activities
-                        && (mLegacySceneInteractor
+                        // Allow touch events to fall through to the underlying Activities, unless
+                        // an overlay covers them: the bouncer, or with dual shade the
+                        // notifications and quick settings, which are not scenes of their own.
+                        && (!mLegacySceneInteractor
                                         .getCurrentOverlays()
                                         .getValue()
-                                        .contains(Overlays.Bouncer)
+                                        .isEmpty()
                                 || (!mLegacySceneInteractor
                                         .getCurrentSceneAsState()
                                         .equals(Scenes.Occluded))))

@@ -175,6 +175,31 @@ class ShadeTouchableRegionManagerTest : SysuiTestCase() {
         }
 
     @Test
+    @EnableSceneContainer
+    fun entireScreenTouchable_isIdleOnOccluded_dualShadeOverlayShowing() = kosmos.runTest {
+        enableDualShade()
+        sceneInteractor.changeScene(Scenes.Occluded, "test")
+        sceneContainerRepository.setTransitionState(flowOf(Idle(currentScene = Scenes.Occluded)))
+        assertThat(underTest.shouldMakeEntireScreenTouchable()).isFalse()
+
+        listOf(Overlays.QuickSettingsShade, Overlays.NotificationsShade).forEach { overlay ->
+            sceneInteractor.showOverlay(overlay, "test")
+            sceneContainerRepository.setTransitionState(
+                flowOf(Idle(currentScene = Scenes.Occluded, currentOverlays = setOf(overlay)))
+            )
+            runCurrent()
+            assertThat(underTest.shouldMakeEntireScreenTouchable()).isTrue()
+
+            sceneInteractor.hideOverlay(overlay, "test")
+            sceneContainerRepository.setTransitionState(
+                flowOf(Idle(currentScene = Scenes.Occluded))
+            )
+            runCurrent()
+            assertThat(underTest.shouldMakeEntireScreenTouchable()).isFalse()
+        }
+    }
+
+    @Test
     @DisableSceneContainer
     fun entireScreenTouchable_sceneContainerDisabled_isIdleOnOccluded() = kosmos.runTest {
         assertThat(underTest.shouldMakeEntireScreenTouchable()).isFalse()
