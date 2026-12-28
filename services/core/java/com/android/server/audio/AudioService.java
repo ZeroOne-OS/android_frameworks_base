@@ -1866,8 +1866,9 @@ public class AudioService extends IAudioService.Stub
 
         mPlaybackMonitor.registerPlaybackCallback(mPlaybackActivityMonitor, true);
 
-        mMediaFocusControl = new MediaFocusControl(mPlaybackMonitor, isMultiFocus());
-        initZeroOneMultiSoundObserver();
+        migrateMultiSoundSetting();
+        // with the context, so that it follows the multi audio focus switch
+        mMediaFocusControl = new MediaFocusControl(mContext, mPlaybackMonitor, isMultiFocus());
 
         readAndSetLowRamDevice();
 
@@ -17642,30 +17643,22 @@ public class AudioService extends IAudioService.Stub
         }
     }
 
-    private void initZeroOneMultiSoundObserver() {
+    /**
+     * ZeroOne Hub used to have its own switch for this. There is one setting now, the one
+     * MediaFocusControl observes: carry the old choice over once.
+     */
+    private void migrateMultiSoundSetting() {
         try {
             final ContentResolver cr = mContext.getContentResolver();
-            Runnable apply = () -> {
-                try {
-                    boolean enabled = Settings.System.getIntForUser(
-                            cr, Settings.System.ZEROONE_MULTI_SOUND_ENABLED,
-                            0, UserHandle.USER_CURRENT) == 1;
-                    mMediaFocusControl.updateMultiAudioFocus(enabled || isMultiFocus());
-                } catch (Throwable ignored) {
-                }
-            };
-            apply.run();
-            cr.registerContentObserver(
-                    Settings.System.getUriFor(Settings.System.ZEROONE_MULTI_SOUND_ENABLED),
-                    false,
-                    new ContentObserver(mAudioHandler) {
-                        @Override
-                        public void onChange(boolean selfChange) {
-                            apply.run();
-                        }
-                    },
-                    UserHandle.USER_ALL);
-        } catch (Throwable ignored) {
+            if (Settings.System.getIntForUser(cr, Settings.System.ZEROONE_MULTI_SOUND_ENABLED,
+                    0, cr.getUserId()) == 1) {
+                Settings.System.putIntForUser(cr, Settings.System.MULTI_AUDIO_FOCUS_ENABLED,
+                        1, cr.getUserId());
+                Settings.System.putIntForUser(cr, Settings.System.ZEROONE_MULTI_SOUND_ENABLED,
+                        0, cr.getUserId());
+            }
+        } catch (Exception e) {
+            Slog.w(TAG, "Could not carry over the multi sound setting", e);
         }
     }
 
