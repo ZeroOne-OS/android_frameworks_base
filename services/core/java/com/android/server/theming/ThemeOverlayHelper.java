@@ -292,7 +292,14 @@ public class ThemeOverlayHelper {
                     snapshot.profiles());
             checkCancellation();
 
-            commitTransaction(transaction);
+            if (!commitTransaction(transaction) && !snapshot.profiles().isEmpty()) {
+                // One profile that is not ready fails the whole transaction.
+                final OverlayManagerTransaction.Builder withoutProfiles =
+                        new OverlayManagerTransaction.Builder();
+                addToTransaction(withoutProfiles, identifier, userId, /* applyToSystem */ true,
+                        Set.of());
+                commitTransaction(withoutProfiles);
+            }
         } finally {
             Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
         }
@@ -320,7 +327,16 @@ public class ThemeOverlayHelper {
                     snapshot.profiles());
             checkCancellation();
 
-            commitTransaction(transaction);
+            if (!commitTransaction(transaction) && !snapshot.profiles().isEmpty()) {
+                // One profile that is not ready fails the whole transaction. The user and the
+                // system must still get their colors.
+                final OverlayManagerTransaction.Builder withoutProfiles =
+                        new OverlayManagerTransaction.Builder();
+                withoutProfiles.registerFabricatedOverlay(overlay);
+                addToTransaction(withoutProfiles, overlay.getIdentifier(), userId, applyToSystem,
+                        Set.of());
+                commitTransaction(withoutProfiles);
+            }
         } finally {
             Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
         }
@@ -407,7 +423,7 @@ public class ThemeOverlayHelper {
             mOverlayManager.commit(transaction.build());
             return true;
         } catch (SecurityException | IllegalStateException e) {
-            Slog.w(TAG, "Could not commit overlays to OverlayManager");
+            Slog.w(TAG, "Could not commit overlays to OverlayManager", e);
             return false;
         } finally {
             Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);

@@ -667,6 +667,12 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
         mStateManager.onUserStart(UserHandle.of(userId), isSetup,
                 ThemeSeeds.of(userSettings.seedColors()), contrast, userSettings.themeStyle(),
                 mThemeSettingsManager.isBlackThemeEnabled(userId, resolver));
+
+        // This also runs when the user finishes the setup wizard. The state exists by then and is
+        // not loaded again, so without this it holds back every color change until a reboot.
+        if (isSetup) {
+            mStateManager.onFinishSetup(userId);
+        }
     }
 
     /**

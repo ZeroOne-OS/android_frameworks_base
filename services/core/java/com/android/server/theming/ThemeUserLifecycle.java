@@ -73,11 +73,12 @@ public class ThemeUserLifecycle {
      */
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     public void registerListeners() {
+        // The broadcast has no data, so a filter with a data scheme would never match it. It is
+        // sent to the parent of the profile, which can be any user.
         final IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_PROFILE_ADDED);
-        filter.addDataScheme("package");
 
-        mContext.registerReceiver(mUserLifecycleReceiver, filter, null,
+        mContext.registerReceiverForAllUsers(mUserLifecycleReceiver, filter, null,
                 BackgroundThread.getHandler());
     }
 
