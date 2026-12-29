@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.compose.animation.scene.ElementKey
-import com.android.systemui.Flags
 import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
@@ -175,10 +174,10 @@ constructor(
                         Modifier.padding(horizontal = smartspaceXPadding),
                     )
                 }
+                // No Smartspace.SliceView without smartspace: the elements above then draw their own
+                // date, weather and alarm, so the slice would show them a second time.
                 if (keyguardSmartspaceViewModel.isSmartspaceEnabled) {
                     LockscreenElement(Smartspace.Cards)
-                } else if (Flags.flexiglassAospSliceView()) {
-                    LockscreenElement(Smartspace.SliceView)
                 }
                 LockInfo(
                     LockInfoKeys.Small,
@@ -259,6 +258,7 @@ constructor(
                         LockscreenElement(Smartspace.DWA.LargeClock.Above)
                     }
 
+                    // No Smartspace.SliceView without smartspace, see the small clock.
                     if (keyguardSmartspaceViewModel.isSmartspaceEnabled) {
                         LockscreenElement(
                             Smartspace.Cards,
@@ -269,8 +269,6 @@ constructor(
                                 min = dimensionResource(clocksR.dimen.enhanced_smartspace_height)
                             ),
                         )
-                    } else if (Flags.flexiglassAospSliceView()) {
-                        LockscreenElement(Smartspace.SliceView)
                     }
                 }
 
