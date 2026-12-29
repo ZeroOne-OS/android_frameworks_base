@@ -67,4 +67,7 @@
     <string name="zeroone_turbo_charging">Turbo-ladataan</string>
     <string name="accessibility_adaptive_brightness">Kirkkauden säätö</string>
     <string name="zeroone_nr_sa_failed">5G SA:n muuttaminen epäonnistui</string>
+    <string name="status_bar_ims_icon_design_title">Kuvakkeiden ulkoasu</string>
+    <string name="status_bar_ims_icon_design_lines">Kaksi riviä</string>
+    <string name="status_bar_ims_icon_design_handset">Puhelinluuri</string>
 </resources>

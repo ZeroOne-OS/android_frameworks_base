@@ -48,4 +48,7 @@
     <string name="keyguard_plugged_in_vooc_charging"><xliff:g id="percentage">%s</xliff:g> • VOOC Enerji doldurulması</string>
     <string name="zeroone_turbo_charging">Turbo şarj</string>
     <string name="zeroone_nr_sa_failed">5G SA dəyişdirilmədi</string>
+    <string name="status_bar_ims_icon_design_title">İkon dizaynı</string>
+    <string name="status_bar_ims_icon_design_lines">İki sətir</string>
+    <string name="status_bar_ims_icon_design_handset">Telefon dəstəyi</string>
 </resources>

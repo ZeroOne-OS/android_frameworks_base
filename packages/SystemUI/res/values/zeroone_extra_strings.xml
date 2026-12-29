@@ -66,6 +66,18 @@
         <item>0</item>
         <item>1</item>
     </string-array>
+    <!-- How the dedicated VoLTE, VoNR and VoWiFi icons are drawn -->
+    <string name="status_bar_ims_icon_design_title">Icon design</string>
+    <string name="status_bar_ims_icon_design_lines">Two lines</string>
+    <string name="status_bar_ims_icon_design_handset">Handset</string>
+    <string-array name="status_bar_ims_icon_design_entries" translatable="false">
+        <item>@string/status_bar_ims_icon_design_lines</item>
+        <item>@string/status_bar_ims_icon_design_handset</item>
+    </string-array>
+    <string-array name="status_bar_ims_icon_design_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+    </string-array>
 
     <!-- Status bar tuner: system icon packs -->
     <string name="status_bar_icon_packs_category_title">Icon packs</string>

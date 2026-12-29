@@ -191,4 +191,7 @@
     <string name="zeroone_turbo_charging">شحن سريع</string>
     <string name="accessibility_adaptive_brightness">السطوع التكيُّفي</string>
     <string name="zeroone_nr_sa_failed">تعذّر تغيير 5G SA</string>
+    <string name="status_bar_ims_icon_design_title">تصميم الأيقونات</string>
+    <string name="status_bar_ims_icon_design_lines">سطران</string>
+    <string name="status_bar_ims_icon_design_handset">سماعة هاتف</string>
 </resources>

@@ -77,4 +77,7 @@
     <string name="zeroone_turbo_charging">Турба зарадка</string>
     <string name="accessibility_adaptive_brightness">Адаптыўная яркасць</string>
     <string name="zeroone_nr_sa_failed">Не ўдалося змяніць 5G SA</string>
+    <string name="status_bar_ims_icon_design_title">Дызайн значкоў</string>
+    <string name="status_bar_ims_icon_design_lines">Два радкі</string>
+    <string name="status_bar_ims_icon_design_handset">Тэлефонная трубка</string>
 </resources>

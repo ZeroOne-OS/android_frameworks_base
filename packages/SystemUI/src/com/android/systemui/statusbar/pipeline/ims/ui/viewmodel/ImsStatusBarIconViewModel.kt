@@ -26,6 +26,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.ims.data.model.DedicatedImsSlotAvailability
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsIconDesign
 import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
 import com.android.systemui.statusbar.pipeline.ims.data.repository.DedicatedImsStyleRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SubscriptionModel
@@ -63,12 +64,10 @@ constructor(
         dedicatedImsStyleRepository = dedicatedImsStyleRepository,
         connectivityRepository = connectivityRepository,
         scope = scope,
-        iconSet =
-            ImsIconSet(
-                single = R.drawable.ic_nk_volte,
-                sim1 = R.drawable.ic_nk_volte1,
-                sim2 = R.drawable.ic_nk_volte2,
-                dual = R.drawable.ic_nk_volte12,
+        iconSets =
+            mapOf(
+                ImsIconDesign.TWO_LINES to ImsIconSets.LINES_VOLTE,
+                ImsIconDesign.HANDSET to ImsIconSets.HANDSET_4G,
             ),
         contentDescriptionRes = R.string.accessibility_status_bar_volte,
         forceHiddenSlot = ConnectivitySlot.VOLTE,
@@ -91,12 +90,10 @@ constructor(
         dedicatedImsStyleRepository = dedicatedImsStyleRepository,
         connectivityRepository = connectivityRepository,
         scope = scope,
-        iconSet =
-            ImsIconSet(
-                single = R.drawable.ic_nk_vowifi,
-                sim1 = R.drawable.ic_nk_vowifi1,
-                sim2 = R.drawable.ic_nk_vowifi2,
-                dual = R.drawable.ic_nk_vowifi12,
+        iconSets =
+            mapOf(
+                ImsIconDesign.TWO_LINES to ImsIconSets.LINES_VOWIFI,
+                ImsIconDesign.HANDSET to ImsIconSets.HANDSET_WIFI,
             ),
         contentDescriptionRes = R.string.accessibility_status_bar_vowifi_dedicated,
         forceHiddenSlot = ConnectivitySlot.VOWIFI,
@@ -120,22 +117,16 @@ constructor(
         dedicatedImsStyleRepository = dedicatedImsStyleRepository,
         connectivityRepository = connectivityRepository,
         scope = scope,
-        iconSet =
-            if (context.resources.getBoolean(R.bool.config_useVo5gIcon)) {
-                ImsIconSet(
-                    single = R.drawable.ic_nk_vo5g,
-                    sim1 = R.drawable.ic_nk_vo5g1,
-                    sim2 = R.drawable.ic_nk_vo5g2,
-                    dual = R.drawable.ic_nk_vo5g12,
-                )
-            } else {
-                ImsIconSet(
-                    single = R.drawable.ic_nk_vonr,
-                    sim1 = R.drawable.ic_nk_vonr1,
-                    sim2 = R.drawable.ic_nk_vonr2,
-                    dual = R.drawable.ic_nk_vonr12,
-                )
-            },
+        iconSets =
+            mapOf(
+                ImsIconDesign.TWO_LINES to
+                    if (context.resources.getBoolean(R.bool.config_useVo5gIcon)) {
+                        ImsIconSets.LINES_VO5G
+                    } else {
+                        ImsIconSets.LINES_VONR
+                    },
+                ImsIconDesign.HANDSET to ImsIconSets.HANDSET_5G,
+            ),
         contentDescriptionRes =
             if (context.resources.getBoolean(R.bool.config_useVo5gIcon)) R.string.status_bar_vo5g
             else R.string.accessibility_status_bar_vonr,
@@ -149,7 +140,7 @@ abstract class BaseImsStatusBarIconViewModel(
     private val dedicatedImsStyleRepository: DedicatedImsStyleRepository,
     connectivityRepository: ConnectivityRepository,
     scope: CoroutineScope,
-    private val iconSet: ImsIconSet,
+    private val iconSets: Map<ImsIconDesign, ImsIconSet>,
     @StringRes private val contentDescriptionRes: Int,
     private val forceHiddenSlot: ConnectivitySlot,
     private val slotPredicate: (DedicatedImsSlotAvailability) -> Boolean,
@@ -163,7 +154,7 @@ abstract class BaseImsStatusBarIconViewModel(
                 interactor.filteredSubscriptions
                     .flatMapLatest { subscriptions ->
                         if (subscriptions.isEmpty()) {
-                            flowOf(null)
+                            flowOf(ActiveSubscriptions())
                         } else {
                             combine(
                                 subscriptions.map { subscription ->
@@ -176,32 +167,42 @@ abstract class BaseImsStatusBarIconViewModel(
                                         }
                                 }
                             ) { availability ->
-                                val activeSubIds =
-                                    availability
-                                        .filter { it.second }
-                                        .map { it.first }
-                                        .toSet()
-                                ImsStatusBarIconSelector.selectIcon(
-                                    iconSet = iconSet,
+                                ActiveSubscriptions(
                                     subscriptions = subscriptions,
-                                    activeSubIds = activeSubIds,
-                                )?.let { resId ->
-                                    Icon.Resource(
-                                        resId = resId,
-                                        contentDescription =
-                                            ContentDescription.Resource(contentDescriptionRes),
-                                    )
-                                }
+                                    activeSubIds =
+                                        availability
+                                            .filter { it.second }
+                                            .map { it.first }
+                                            .toSet(),
+                                )
                             }
                         }
                     },
                 dedicatedImsStyleRepository.isDedicatedImsIconStyle,
+                dedicatedImsStyleRepository.iconDesign,
                 isForceHidden,
-            ) { maybeIcon, dedicated, forceHidden ->
-                if (dedicated && !forceHidden) maybeIcon else null
+            ) { active, dedicated, design, forceHidden ->
+                if (!dedicated || forceHidden) return@combine null
+                ImsStatusBarIconSelector.selectIcon(
+                        iconSet = iconSets.getValue(design),
+                        subscriptions = active.subscriptions,
+                        activeSubIds = active.activeSubIds,
+                    )
+                    ?.let { resId ->
+                        Icon.Resource(
+                            resId = resId,
+                            contentDescription = ContentDescription.Resource(contentDescriptionRes),
+                        )
+                    }
             }
             .distinctUntilChanged()
             .stateIn(scope, SharingStarted.WhileSubscribed(), null)
+
+    /** The shown subscriptions, and those of them that offer the service of this icon. */
+    private data class ActiveSubscriptions(
+        val subscriptions: List<SubscriptionModel> = emptyList(),
+        val activeSubIds: Set<Int> = emptySet(),
+    )
 }
 
 data class ImsIconSet(
@@ -210,6 +211,58 @@ data class ImsIconSet(
     @DrawableRes val sim2: Int,
     @DrawableRes val dual: Int,
 )
+
+private object ImsIconSets {
+    val LINES_VOLTE =
+        ImsIconSet(
+            single = R.drawable.ic_ims_lines_volte,
+            sim1 = R.drawable.ic_ims_lines_volte_sim1,
+            sim2 = R.drawable.ic_ims_lines_volte_sim2,
+            dual = R.drawable.ic_ims_lines_volte_both,
+        )
+    val LINES_VONR =
+        ImsIconSet(
+            single = R.drawable.ic_ims_lines_vonr,
+            sim1 = R.drawable.ic_ims_lines_vonr_sim1,
+            sim2 = R.drawable.ic_ims_lines_vonr_sim2,
+            dual = R.drawable.ic_ims_lines_vonr_both,
+        )
+    val LINES_VO5G =
+        ImsIconSet(
+            single = R.drawable.ic_ims_lines_vo5g,
+            sim1 = R.drawable.ic_ims_lines_vo5g_sim1,
+            sim2 = R.drawable.ic_ims_lines_vo5g_sim2,
+            dual = R.drawable.ic_ims_lines_vo5g_both,
+        )
+    val LINES_VOWIFI =
+        ImsIconSet(
+            single = R.drawable.ic_ims_lines_vowifi,
+            sim1 = R.drawable.ic_ims_lines_vowifi_sim1,
+            sim2 = R.drawable.ic_ims_lines_vowifi_sim2,
+            dual = R.drawable.ic_ims_lines_vowifi_both,
+        )
+    val HANDSET_4G =
+        ImsIconSet(
+            single = R.drawable.ic_ims_handset_4g,
+            sim1 = R.drawable.ic_ims_handset_4g_sim1,
+            sim2 = R.drawable.ic_ims_handset_4g_sim2,
+            dual = R.drawable.ic_ims_handset_4g_both,
+        )
+    val HANDSET_5G =
+        ImsIconSet(
+            single = R.drawable.ic_ims_handset_5g,
+            sim1 = R.drawable.ic_ims_handset_5g_sim1,
+            sim2 = R.drawable.ic_ims_handset_5g_sim2,
+            dual = R.drawable.ic_ims_handset_5g_both,
+        )
+    val HANDSET_WIFI =
+        ImsIconSet(
+            single = R.drawable.ic_ims_handset_wifi,
+            sim1 = R.drawable.ic_ims_handset_wifi_sim1,
+            sim2 = R.drawable.ic_ims_handset_wifi_sim2,
+            dual = R.drawable.ic_ims_handset_wifi_both,
+        )
+}
 
 object ImsStatusBarIconSelector {
     @DrawableRes

@@ -180,4 +180,7 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Turbo Charge 中</string>
     <string name="zeroone_turbo_charging">Turbo Charge 中</string>
     <string name="zeroone_nr_sa_failed">5G SA を変更できませんでした</string>
+    <string name="status_bar_ims_icon_design_title">アイコンのデザイン</string>
+    <string name="status_bar_ims_icon_design_lines">2 行</string>
+    <string name="status_bar_ims_icon_design_handset">受話器</string>
 </resources>

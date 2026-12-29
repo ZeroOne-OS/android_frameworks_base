@@ -73,4 +73,7 @@
     <string name="zeroone_turbo_charging">Turbo-laadimine</string>
     <string name="accessibility_adaptive_brightness">Kohanduv eredus</string>
     <string name="zeroone_nr_sa_failed">5G SA-d ei saanud muuta</string>
+    <string name="status_bar_ims_icon_design_title">Ikoonide kujundus</string>
+    <string name="status_bar_ims_icon_design_lines">Kaks rida</string>
+    <string name="status_bar_ims_icon_design_handset">Telefonitoru</string>
 </resources>

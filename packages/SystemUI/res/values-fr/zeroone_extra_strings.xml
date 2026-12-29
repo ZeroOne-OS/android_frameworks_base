@@ -179,4 +179,7 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Charge Turbo</string>
     <string name="zeroone_turbo_charging">Charge Turbo</string>
     <string name="zeroone_nr_sa_failed">Impossible de modifier la 5G SA</string>
+    <string name="status_bar_ims_icon_design_title">Style des icônes</string>
+    <string name="status_bar_ims_icon_design_lines">Deux lignes</string>
+    <string name="status_bar_ims_icon_design_handset">Combiné</string>
 </resources>

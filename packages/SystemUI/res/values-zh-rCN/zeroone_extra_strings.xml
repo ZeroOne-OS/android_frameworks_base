@@ -189,4 +189,7 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • 快速充电中</string>
     <string name="zeroone_turbo_charging">快速充电中</string>
     <string name="zeroone_nr_sa_failed">无法更改 5G SA</string>
+    <string name="status_bar_ims_icon_design_title">图标设计</string>
+    <string name="status_bar_ims_icon_design_lines">双行</string>
+    <string name="status_bar_ims_icon_design_handset">听筒</string>
 </resources>

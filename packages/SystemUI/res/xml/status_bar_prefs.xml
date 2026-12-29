@@ -301,6 +301,15 @@
             android:entries="@array/status_bar_ims_indicator_style_entries"
             android:entryValues="@array/status_bar_ims_indicator_style_values" />
 
+        <androidx.preference.ListPreference
+            android:key="status_bar_ims_icon_design"
+            android:title="@string/status_bar_ims_icon_design_title"
+            android:dialogTitle="@string/status_bar_ims_icon_design_title"
+            android:summary="%s"
+            android:icon="@drawable/ic_statusbar_volte_tuner"
+            android:entries="@array/status_bar_ims_icon_design_entries"
+            android:entryValues="@array/status_bar_ims_icon_design_values" />
+
         <com.android.systemui.tuner.StatusBarSwitch
             android:icon="@drawable/ic_statusbar_hd_calling"
             android:key="hd_calling"

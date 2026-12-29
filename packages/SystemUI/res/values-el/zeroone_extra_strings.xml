@@ -71,4 +71,7 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Turbo Φόρτιση</string>
     <string name="zeroone_turbo_charging">Turbo Φόρτιση</string>
     <string name="zeroone_nr_sa_failed">Δεν ήταν δυνατή η αλλαγή του 5G SA</string>
+    <string name="status_bar_ims_icon_design_title">Σχέδιο εικονιδίων</string>
+    <string name="status_bar_ims_icon_design_lines">Δύο γραμμές</string>
+    <string name="status_bar_ims_icon_design_handset">Ακουστικό</string>
 </resources>

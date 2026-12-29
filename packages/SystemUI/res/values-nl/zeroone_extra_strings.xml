@@ -164,4 +164,7 @@
     <string name="zeroone_turbo_charging">Turbo Opladen</string>
     <string name="accessibility_adaptive_brightness">Aanpasbare helderheid</string>
     <string name="zeroone_nr_sa_failed">5G SA kon niet worden gewijzigd</string>
+    <string name="status_bar_ims_icon_design_title">Pictogramontwerp</string>
+    <string name="status_bar_ims_icon_design_lines">Twee regels</string>
+    <string name="status_bar_ims_icon_design_handset">Telefoonhoorn</string>
 </resources>

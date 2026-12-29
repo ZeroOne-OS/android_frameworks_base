@@ -46,4 +46,7 @@
     <string name="zeroone_turbo_charging">Turbo şarjkirin</string>
     <string name="accessibility_adaptive_brightness">Ronahiya xweber</string>
     <string name="zeroone_nr_sa_failed">5G SA nehat guhertin</string>
+    <string name="status_bar_ims_icon_design_title">Sêwirana îkonan</string>
+    <string name="status_bar_ims_icon_design_lines">Du rêz</string>
+    <string name="status_bar_ims_icon_design_handset">Destika telefonê</string>
 </resources>

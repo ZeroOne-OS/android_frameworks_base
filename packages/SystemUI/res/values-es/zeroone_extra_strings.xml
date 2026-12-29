@@ -176,4 +176,7 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Carga rápida</string>
     <string name="zeroone_turbo_charging">Carga rápida</string>
     <string name="zeroone_nr_sa_failed">No se ha podido cambiar 5G SA</string>
+    <string name="status_bar_ims_icon_design_title">Diseño de los iconos</string>
+    <string name="status_bar_ims_icon_design_lines">Dos líneas</string>
+    <string name="status_bar_ims_icon_design_handset">Auricular</string>
 </resources>

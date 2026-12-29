@@ -98,4 +98,7 @@
     <string name="zeroone_turbo_charging">Turbo nabíjení</string>
     <string name="accessibility_adaptive_brightness">Adaptivní jas</string>
     <string name="zeroone_nr_sa_failed">5G SA se nepodařilo změnit</string>
+    <string name="status_bar_ims_icon_design_title">Vzhled ikon</string>
+    <string name="status_bar_ims_icon_design_lines">Dva řádky</string>
+    <string name="status_bar_ims_icon_design_handset">Sluchátko</string>
 </resources>

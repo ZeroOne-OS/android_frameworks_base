@@ -1,0 +1,40 @@
+<!--
+  SPDX-FileCopyrightText: 2026 Fakhri Adi Saputra
+  SPDX-License-Identifier: Apache-2.0
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20.0dp"
+    android:height="16dp"
+    android:viewportWidth="20.0"
+    android:viewportHeight="16">
+    <path
+        android:pathData="M2.9 5.6 C3.3 9.7 6.3 12.7 10.4 13.1"
+        android:strokeColor="#000"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M2.7 4.1 L3.1 6.3 M9.7 12.9 L11.9 13.3"
+        android:strokeColor="#000"
+        android:strokeWidth="2.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M10.9 7.6 L10.95 7.6"
+        android:strokeColor="#000"
+        android:strokeWidth="1.812"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M8.92 5.62 A2.8 2.8 0 0 1 12.88 5.62 M7.36 4.06 A5 5 0 0 1 14.44 4.06"
+        android:strokeColor="#000"
+        android:strokeWidth="1.25"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M17.5 3.56 L18.47 2.7 L18.47 6.3"
+        android:strokeColor="#000"
+        android:strokeWidth="1.05"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

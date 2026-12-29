@@ -248,4 +248,7 @@
     <string name="zeroone_turbo_charging">Турбо зарядка</string>
     <string name="accessibility_adaptive_brightness">Адаптивна яскравість</string>
     <string name="zeroone_nr_sa_failed">Не вдалося змінити 5G SA</string>
+    <string name="status_bar_ims_icon_design_title">Вигляд значків</string>
+    <string name="status_bar_ims_icon_design_lines">Два рядки</string>
+    <string name="status_bar_ims_icon_design_handset">Телефонна слухавка</string>
 </resources>

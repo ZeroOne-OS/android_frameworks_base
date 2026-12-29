@@ -324,4 +324,7 @@
     <string name="ax_dynamic_bar_url">連結</string>
     <string name="zeroone_turbo_charging">Turbo 快充</string>
     <string name="zeroone_nr_sa_failed">無法變更 5G SA</string>
+    <string name="status_bar_ims_icon_design_title">圖示設計</string>
+    <string name="status_bar_ims_icon_design_lines">雙行</string>
+    <string name="status_bar_ims_icon_design_handset">話筒</string>
 </resources>

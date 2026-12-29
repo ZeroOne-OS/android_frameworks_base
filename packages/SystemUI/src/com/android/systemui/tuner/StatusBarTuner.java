@@ -36,6 +36,8 @@ import com.android.internal.logging.MetricsLogger;
 import com.android.internal.logging.nano.MetricsProto.MetricsEvent;
 import com.android.settingslib.widget.SettingsBasePreferenceFragment;
 import com.android.systemui.res.R;
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsIconDesign;
+import com.android.systemui.statusbar.pipeline.ims.data.repository.DedicatedImsStyleRepositoryImpl;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -165,7 +167,29 @@ public class StatusBarTuner extends SettingsBasePreferenceFragment {
                     updateImsToggleVisibility();
                     return true;
                 });
+        ListPreference designPref =
+                findPreference(DedicatedImsStyleRepositoryImpl.KEY_STATUS_BAR_IMS_ICON_DESIGN);
+        if (designPref != null) {
+            designPref.setValue(String.valueOf(getImsIconDesign()));
+            designPref.setOnPreferenceChangeListener(
+                    (preference, newValue) ->
+                            Settings.System.putIntForUser(
+                                    requireContext().getContentResolver(),
+                                    DedicatedImsStyleRepositoryImpl.KEY_STATUS_BAR_IMS_ICON_DESIGN,
+                                    Integer.parseInt((String) newValue),
+                                    UserHandle.USER_CURRENT));
+        }
         updateImsToggleVisibility();
+    }
+
+    private int getImsIconDesign() {
+        int value =
+                Settings.System.getIntForUser(
+                        requireContext().getContentResolver(),
+                        DedicatedImsStyleRepositoryImpl.KEY_STATUS_BAR_IMS_ICON_DESIGN,
+                        ImsIconDesign.DEFAULT.getValue(),
+                        UserHandle.USER_CURRENT);
+        return ImsIconDesign.Companion.fromSetting(value).getValue();
     }
 
     private void updateImsToggleVisibility() {
@@ -176,6 +200,11 @@ public class StatusBarTuner extends SettingsBasePreferenceFragment {
                                 IMS_STYLE_INTEGRATED,
                                 UserHandle.USER_CURRENT)
                         == IMS_STYLE_DEDICATED;
+        Preference design =
+                findPreference(DedicatedImsStyleRepositoryImpl.KEY_STATUS_BAR_IMS_ICON_DESIGN);
+        if (design != null) {
+            design.setVisible(dedicated);
+        }
         Preference hdCalling = findPreference("hd_calling");
         if (hdCalling != null) {
             hdCalling.setVisible(!dedicated);
