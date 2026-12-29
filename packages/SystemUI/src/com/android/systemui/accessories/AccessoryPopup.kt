@@ -208,7 +208,8 @@ constructor(
 
     private fun remove(view: ViewGroup) {
         view.animate().cancel()
-        if (view.isAttachedToWindow) {
+        // The parent is set by addView(), isAttachedToWindow only turns true on the first frame
+        if (view.parent != null) {
             windowManager.removeViewImmediate(view)
         }
         if (pill === view) {
@@ -363,6 +364,8 @@ constructor(
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 fitInsetsTypes = 0
+                // Not trusted by type: touches for the app below would be dropped
+                setTrustedOverlay()
                 // Let the shadow draw outside the window without growing its bounds
                 setSurfaceInsets(view, true /* manual */, false /* preservePrevious */)
             }

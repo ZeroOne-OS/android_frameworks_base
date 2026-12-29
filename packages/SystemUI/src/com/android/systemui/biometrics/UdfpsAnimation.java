@@ -51,7 +51,6 @@ public class UdfpsAnimation extends ImageView {
     private static final boolean DEBUG = false;
     private static final String LOG_TAG = "UdfpsAnimations";
 
-    private boolean mShowing = false;
     private Context mContext;
     private int mAnimationSize;
     private AnimationDrawable recognizingAnim;
@@ -130,6 +129,10 @@ public class UdfpsAnimation extends ImageView {
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
         mAnimParams.gravity = Gravity.TOP | Gravity.CENTER;
+        mAnimParams.setTitle("UdfpsAnimation");
+        // TYPE_VOLUME_OVERLAY is not trusted by type, and the input dispatcher drops every touch
+        // that goes to an app below an untrusted window, even when that window is not touchable
+        mAnimParams.setTrustedOverlay();
 
         updatePosition();
 
@@ -236,52 +239,45 @@ public class UdfpsAnimation extends ImageView {
         }
     }
 
+    /**
+     * Whether the window was added. The parent is set by addView() itself, while
+     * isAttachedToWindow() only turns true on the first frame: a finger that is lifted before that
+     * would leave the window on the screen.
+     */
+    private boolean isWindowAdded() {
+        return getParent() != null;
+    }
+
     public void show() {
-        if (!mIsKeyguard || recognizingAnim == null) {
-            return;
-        }
-
-        if (mShowing && !isAttachedToWindow()) {
-            mShowing = false;
-        }
-
-        if (mShowing && isAttachedToWindow()) {
+        if (!mIsKeyguard || recognizingAnim == null || isWindowAdded()) {
             return;
         }
 
         try {
-            if (!isAttachedToWindow()) {
-                mWindowManager.addView(this, mAnimParams);
-            } else {
-                mWindowManager.updateViewLayout(this, mAnimParams);
-            }
-
-            mShowing = true;
+            mWindowManager.addView(this, mAnimParams);
             recognizingAnim.stop();
             recognizingAnim.selectDrawable(0);
             recognizingAnim.start();
         } catch (RuntimeException e) {
-            mShowing = false;
             Log.e(LOG_TAG, "Error adding animation window", e);
         }
     }
 
     public void hide() {
-        try {
-            if (recognizingAnim != null) {
-                recognizingAnim.stop();
-                recognizingAnim.selectDrawable(0);
-                clearAnimation();
-            }
+        if (recognizingAnim != null) {
+            recognizingAnim.stop();
+            recognizingAnim.selectDrawable(0);
+            clearAnimation();
+        }
 
-            if (isAttachedToWindow()) {
-                mWindowManager.removeViewImmediate(this);
-            }
+        if (!isWindowAdded()) {
+            return;
+        }
+        try {
+            mWindowManager.removeViewImmediate(this);
         } catch (RuntimeException e) {
             Log.e(LOG_TAG, "Error removing animation window", e);
         }
-
-        mShowing = false;
     }
 
     public void removeAnimation() {

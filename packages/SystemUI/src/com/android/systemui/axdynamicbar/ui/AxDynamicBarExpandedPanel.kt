@@ -240,6 +240,9 @@ constructor(
             )
         params.gravity = Gravity.TOP or Gravity.FILL_HORIZONTAL
         params.title = "AxDynamicBarExpanded"
+        // TYPE_STATUS_BAR_SUB_PANEL is not trusted by type, and while a reply is typed this window
+        // covers the whole display: the touches on the keyboard below it would be dropped
+        params.setTrustedOverlay()
 
         windowManager.addView(view, params)
         overlayView = view
