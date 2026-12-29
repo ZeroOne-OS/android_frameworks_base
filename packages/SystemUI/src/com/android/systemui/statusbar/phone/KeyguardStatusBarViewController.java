@@ -88,6 +88,7 @@ import com.android.systemui.statusbar.phone.ui.TintedIconManager;
 import com.android.systemui.statusbar.pipeline.battery.ui.binder.UnifiedBatteryViewBinder;
 import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel;
 import com.android.systemui.statusbar.pipeline.shared.ui.view.SystemStatusIconsLayoutHelper;
+import com.android.systemui.statusbar.policy.BurnInProtectionController;
 import com.android.systemui.statusbar.policy.ConfigurationController;
 import com.android.systemui.statusbar.policy.KeyguardStateController;
 import com.android.systemui.statusbar.policy.UserInfoController;
@@ -163,6 +164,7 @@ public class KeyguardStatusBarViewController extends ViewController<KeyguardStat
     private final DreamViewModel mDreamViewModel;
     private final KeyguardInteractor mKeyguardInteractor;
     private final AxDynamicBarChipViewModel mAxDynamicBarChipViewModel;
+    private final BurnInProtectionController mBurnInProtectionController;
 
     @Nullable private ComposeView mBatteryComposeView;
     private ViewGroup mSystemIconsContainer;
@@ -393,7 +395,8 @@ public class KeyguardStatusBarViewController extends ViewController<KeyguardStat
             OccludedToLockscreenTransitionViewModel occludedToLockscreenTransitionViewModel,
             DreamViewModel dreamViewModel,
             KeyguardInteractor keyguardInteractor,
-            AxDynamicBarChipViewModel axDynamicBarChipViewModel) {
+            AxDynamicBarChipViewModel axDynamicBarChipViewModel,
+            BurnInProtectionController burnInProtectionController) {
         super(view);
         mCoroutineDispatcher = dispatcher;
         mContext = context;
@@ -425,6 +428,7 @@ public class KeyguardStatusBarViewController extends ViewController<KeyguardStat
         mDreamViewModel = dreamViewModel;
         mKeyguardInteractor = keyguardInteractor;
         mAxDynamicBarChipViewModel = axDynamicBarChipViewModel;
+        mBurnInProtectionController = burnInProtectionController;
 
         mFirstBypassAttempt = mKeyguardBypassController.getBypassEnabled();
         if (!SceneContainerFlag.isEnabled()) {
@@ -505,6 +509,7 @@ public class KeyguardStatusBarViewController extends ViewController<KeyguardStat
             }
         }
 
+        mBurnInProtectionController.addKeyguardStatusBarView(mView);
         mSystemIconsContainer = mView.findViewById(R.id.system_icons);
         StatusOverlayHoverListener hoverListener = mStatusOverlayHoverListenerFactory
                 .createDarkAwareListener(mSystemIconsContainer, mView.darkChangeFlow());
@@ -595,6 +600,7 @@ public class KeyguardStatusBarViewController extends ViewController<KeyguardStat
 
     @Override
     protected void onViewDetached() {
+        mBurnInProtectionController.removeKeyguardStatusBarView(mView);
         mSystemIconsContainer.setOnHoverListener(null);
         if (mHoverListenerDisposableHandle != null) {
             mHoverListenerDisposableHandle.dispose();

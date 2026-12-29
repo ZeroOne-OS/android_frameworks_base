@@ -26,13 +26,13 @@ import com.android.systemui.doze.util.zigzag
 import com.android.systemui.navigationbar.views.NavigationBarView
 import com.android.systemui.navigationbar.NavigationModeController
 import com.android.systemui.shared.system.QuickStepContract.isGesturalMode
+import com.android.systemui.statusbar.phone.KeyguardStatusBarView
 import com.android.systemui.statusbar.phone.PhoneStatusBarViewController.PhoneStatusBarBurnInProtectionHandler
 import com.android.systemui.statusbar.policy.ConfigurationController
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -59,6 +59,7 @@ class BurnInProtectionController @Inject constructor(
 
     private var navigationBarView: NavigationBarView? = null
     private var statusBarBurnInProtectionHandler: PhoneStatusBarBurnInProtectionHandler? = null
+    private var keyguardStatusBarView: KeyguardStatusBarView? = null
 
     private var shiftJob: Job? = null
     private var shiftCounter = 0
@@ -139,6 +140,22 @@ class BurnInProtectionController @Inject constructor(
         handler: PhoneStatusBarBurnInProtectionHandler?
     ) {
         this.statusBarBurnInProtectionHandler = handler
+        handler?.offsetStatusBar(statusBarOffsets.first, statusBarOffsets.second)
+    }
+
+    /**
+     * The status bar of the lock screen moves together with the one of the home screen. Otherwise
+     * the icons jump sideways when the device is unlocked.
+     */
+    fun addKeyguardStatusBarView(view: KeyguardStatusBarView) {
+        keyguardStatusBarView = view
+        view.offsetContents(statusBarOffsets.first, statusBarOffsets.second)
+    }
+
+    fun removeKeyguardStatusBarView(view: KeyguardStatusBarView) {
+        if (keyguardStatusBarView === view) {
+            keyguardStatusBarView = null
+        }
     }
 
     fun startShiftTimer() {
@@ -191,6 +208,7 @@ class BurnInProtectionController @Inject constructor(
                 "Translating statusbar"
             }
             statusBarBurnInProtectionHandler?.offsetStatusBar(sbOffset.first, sbOffset.second)
+            keyguardStatusBarView?.offsetContents(sbOffset.first, sbOffset.second)
             statusBarOffsets = sbOffset
         }
         if (nbOffset != navBarOffset) {
@@ -204,15 +222,11 @@ class BurnInProtectionController @Inject constructor(
 
     fun stopShiftTimer() {
         if (!shiftEnabled || (shiftJob?.isActive != true)) return
+        // Keep the current offsets. Going back to zero here makes the bars jump once the screen is
+        // on again and the timer applies the same offsets as before.
+        shiftJob?.cancel()
         logD {
-            "Cancelling shift job"
-        }
-        coroutineScope.launch {
-            shiftJob?.cancelAndJoin()
-            updateViews(Pair(Offset.Zero, Offset.Zero), Offset.Zero)
-            logD {
-                "Cancelled shift job"
-            }
+            "Cancelled shift job"
         }
     }
 

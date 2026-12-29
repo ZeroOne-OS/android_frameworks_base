@@ -61,6 +61,7 @@ import com.android.systemui.statusbar.layout.StatusBarContentInsetsProvider;
 import com.android.systemui.statusbar.phone.SysuiDarkIconDispatcher.DarkChange;
 import com.android.systemui.statusbar.phone.ui.TintedIconManager;
 import com.android.systemui.statusbar.phone.userswitcher.StatusBarUserSwitcherContainer;
+import com.android.systemui.statusbar.policy.Offset;
 import com.android.systemui.user.ui.binder.StatusBarUserChipViewBinder;
 import com.android.systemui.user.ui.viewmodel.StatusBarUserChipViewModel;
 
@@ -257,19 +258,34 @@ public class KeyguardStatusBarView extends RelativeLayout {
         }
     }
 
+    /** Moves the contents like the status bar of the home screen, to protect against burn-in. */
+    public void offsetContents(Offset startOffset, Offset endOffset) {
+        for (View view : new View[] {mAgentIconPlaceholder, mCarrierLabel}) {
+            view.setTranslationX(startOffset.getX());
+            view.setTranslationY(startOffset.getY());
+        }
+        mStatusIconArea.setTranslationX(endOffset.getX());
+        mStatusIconArea.setTranslationY(endOffset.getY());
+    }
+
     private void updateFirstStartSideItemMargin() {
         View firstStartSideItem;
         if (StatusBarAgentIcon.isEnabled()) {
             firstStartSideItem = mAgentIconPlaceholder;
         } else {
             firstStartSideItem = mCarrierLabel;
+            // The empty placeholder has a margin in the layout, which would add up with ours.
+            MarginLayoutParams placeholderLp =
+                    (MarginLayoutParams) mAgentIconPlaceholder.getLayoutParams();
+            placeholderLp.setMarginStart(0);
+            mAgentIconPlaceholder.setLayoutParams(placeholderLp);
         }
 
         MarginLayoutParams lp = (MarginLayoutParams) firstStartSideItem.getLayoutParams();
-        int marginStart = calculateMargin(
-                getResources().getDimensionPixelSize(R.dimen.keyguard_carrier_text_margin),
-                mPadding.left);
-        lp.setMarginStart(marginStart);
+        // Same start alignment as the clock in PhoneStatusBarView: both views have the same insets
+        // as padding, and the contents start status_bar_padding_start after them.
+        lp.setMarginStart(
+                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_start));
         firstStartSideItem.setLayoutParams(lp);
     }
 
@@ -569,17 +585,6 @@ public class KeyguardStatusBarView extends RelativeLayout {
         View v = findViewById(id);
         if (v instanceof DarkReceiver) {
             ((DarkReceiver) v).onDarkChanged(tintAreas, intensity, color);
-        }
-    }
-
-    /**
-     * Calculates the margin that isn't already accounted for in the view's padding.
-     */
-    private int calculateMargin(int margin, int padding) {
-        if (padding >= margin) {
-            return 0;
-        } else {
-            return margin - padding;
         }
     }
 
