@@ -180,4 +180,5 @@
     <string name="zeroone_qs_my_devices">Perangkat saya</string>
     <string name="zeroone_qs_control_centre">Pusat Kontrol</string>
     <string name="zeroone_turbo_charging">Pengisian Turbo</string>
+    <string name="zeroone_nr_sa_failed">5G SA tidak dapat diubah</string>
 </resources>

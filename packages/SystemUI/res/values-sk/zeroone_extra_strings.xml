@@ -82,4 +82,5 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Turbo nabíjanie</string>
     <string name="zeroone_turbo_charging">Turbo nabíjanie</string>
     <string name="accessibility_adaptive_brightness">Adaptácia jasu</string>
+    <string name="zeroone_nr_sa_failed">5G SA sa nepodarilo zmeniť</string>
 </resources>

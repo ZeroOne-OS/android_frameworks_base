@@ -568,6 +568,7 @@ android_library {
         "WindowManager-Shell-shared-aidls",
         "ZeroOneChargingArt",
         "ZeroOneLockInfoArt",
+        "ZeroOneNrSa",
         "ZeroOneSpeedArt",
         "aconfig_settings_flags_lib",
         "androidx-constraintlayout_constraintlayout",

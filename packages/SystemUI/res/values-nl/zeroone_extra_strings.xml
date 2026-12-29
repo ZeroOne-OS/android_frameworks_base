@@ -163,4 +163,5 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Turbo Opladen</string>
     <string name="zeroone_turbo_charging">Turbo Opladen</string>
     <string name="accessibility_adaptive_brightness">Aanpasbare helderheid</string>
+    <string name="zeroone_nr_sa_failed">5G SA kon niet worden gewijzigd</string>
 </resources>

@@ -115,7 +115,7 @@
 
     <!-- Tiles native to System UI -->
     <string name="quick_settings_tiles_stock" translatable="false">
-        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,nfc,controls,wallet,rotation,battery,cast,screenrecord,mictoggle,cameratoggle,location,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,font_scaling,record_issue,hearing_devices,notes,cell,battery_charging,ime,wireless_connected_displays,camera,ambient_display,aod,auto_brightness,caffeine,compass,cpuinfo,dataswitch,dns,heads_up,locale,music,powershare,preferred_network,profiles,reading_mode,refresh_rate,reverse_charging,screenshot,sound,sync,usb_tether,vpn,vpn_tethering
+        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,nfc,controls,wallet,rotation,battery,cast,screenrecord,mictoggle,cameratoggle,location,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,font_scaling,record_issue,hearing_devices,notes,cell,battery_charging,ime,wireless_connected_displays,camera,ambient_display,aod,auto_brightness,caffeine,compass,cpuinfo,dataswitch,dns,heads_up,locale,music,nr_sa,powershare,preferred_network,profiles,reading_mode,refresh_rate,reverse_charging,screenshot,sound,sync,usb_tether,vpn,vpn_tethering
     </string>
 
     <!-- The tiles to display in QuickSettings -->

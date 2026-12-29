@@ -190,4 +190,5 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • شحن سريع</string>
     <string name="zeroone_turbo_charging">شحن سريع</string>
     <string name="accessibility_adaptive_brightness">السطوع التكيُّفي</string>
+    <string name="zeroone_nr_sa_failed">تعذّر تغيير 5G SA</string>
 </resources>

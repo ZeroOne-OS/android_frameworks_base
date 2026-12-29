@@ -36,4 +36,5 @@
     <string name="keyguard_indication_vooc_charging_time"><xliff:g id="percentage">%2$s</xliff:g> • VOOC ᱪᱨᱡᱤᱝ (<xliff:g id="charging_time_left" example="4 hours and 2 minutes">%1$s</xliff:g> ᱯᱩᱨᱟᱹᱣ ᱦᱟᱹᱵᱤᱡᱽ)</string>
     <string name="keyguard_plugged_in_vooc_charging"><xliff:g id="percentage">%s</xliff:g> • VOOC ᱪᱟᱨᱡᱤᱝ</string>
     <string name="zeroone_turbo_charging">ᱴᱟᱨᱵᱳ ᱪᱟᱨᱡᱤᱝ</string>
+    <string name="zeroone_nr_sa_failed">5G SA ᱵᱚᱫᱚᱞ ᱵᱟᱝ ᱜᱟᱱ ᱞᱮᱱᱟ</string>
 </resources>

@@ -66,4 +66,5 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Turbo-ladataan</string>
     <string name="zeroone_turbo_charging">Turbo-ladataan</string>
     <string name="accessibility_adaptive_brightness">Kirkkauden säätö</string>
+    <string name="zeroone_nr_sa_failed">5G SA:n muuttaminen epäonnistui</string>
 </resources>

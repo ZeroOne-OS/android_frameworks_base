@@ -408,4 +408,6 @@
     <string name="zeroone_qs_control_centre">Control Centre</string>
     <!-- Shown while the charger is plugged in, when it is a very fast one [CHAR LIMIT=30] -->
     <string name="zeroone_turbo_charging">Turbo charging</string>
+    <string name="quick_settings_nr_sa_label" translatable="false">5G SA</string>
+    <string name="zeroone_nr_sa_failed">Couldn\'t change 5G SA</string>
 </resources>

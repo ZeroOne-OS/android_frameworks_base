@@ -181,4 +181,5 @@
     <string name="keyguard_indication_turbo_power_time"><xliff:g id="percentage">%2$s</xliff:g> • Turbo 충전 중 (<xliff:g id="charging_time_left" example="4 hours and 2 minutes">%1$s</xliff:g> 뒤 충전 완료)</string>
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Turbo 충전 중</string>
     <string name="zeroone_turbo_charging">Turbo 충전 중</string>
+    <string name="zeroone_nr_sa_failed">5G SA를 변경할 수 없습니다</string>
 </resources>

@@ -79,4 +79,5 @@
     <string name="keyguard_indication_turbo_power_time"><xliff:g id="percentage">%2$s</xliff:g> • Ricarica Turbo (<xliff:g id="charging_time_left" example="4 ore e 2 minuti">%1$s</xliff:g> al completamento)</string>
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Ricarica Turbo</string>
     <string name="zeroone_turbo_charging">Ricarica Turbo</string>
+    <string name="zeroone_nr_sa_failed">Impossibile modificare 5G SA</string>
 </resources>

@@ -323,4 +323,5 @@
     <!-- AxDynamicBar strings [CHAR LIMIT=NONE] -->
     <string name="ax_dynamic_bar_url">連結</string>
     <string name="zeroone_turbo_charging">Turbo 快充</string>
+    <string name="zeroone_nr_sa_failed">無法變更 5G SA</string>
 </resources>

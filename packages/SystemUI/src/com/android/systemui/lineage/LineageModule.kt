@@ -33,6 +33,7 @@ import com.android.systemui.qs.tiles.DnsTile
 import com.android.systemui.qs.tiles.HeadsUpTile
 import com.android.systemui.qs.tiles.LocaleTile
 import com.android.systemui.qs.tiles.MusicTile
+import com.android.systemui.qs.tiles.NrSaTile
 import com.android.systemui.qs.tiles.PowerShareTile
 import com.android.systemui.qs.tiles.PreferredNetworkTile
 import com.android.systemui.qs.tiles.ProfilesTile
@@ -129,6 +130,12 @@ interface LineageModule {
     @IntoMap
     @StringKey(MusicTile.TILE_SPEC)
     fun bindMusicTile(musicTile: MusicTile): QSTileImpl<*>
+
+    /** Inject NrSaTile into tileMap in QSModule */
+    @Binds
+    @IntoMap
+    @StringKey(NrSaTile.TILE_SPEC)
+    fun bindNrSaTile(nrSaTile: NrSaTile): QSTileImpl<*>
 
     /** Inject PowerShareTile into tileMap in QSModule */
     @Binds
@@ -405,6 +412,21 @@ interface LineageModule {
                     ),
                 instanceId = uiEventLogger.getNewInstanceId(),
                 category = TileCategory.UTILITIES,
+            )
+
+        @Provides
+        @IntoMap
+        @StringKey(NrSaTile.TILE_SPEC)
+        fun provideNrSaTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(NrSaTile.TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = R.drawable.ic_qs_nr_sa,
+                        labelRes = R.string.quick_settings_nr_sa_label
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.CONNECTIVITY,
             )
 
         @Provides

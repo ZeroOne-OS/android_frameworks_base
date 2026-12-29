@@ -72,4 +72,5 @@
     <string name="keyguard_plugged_in_turbo_charging"><xliff:g id="percentage">%s</xliff:g> • Turbo-laadimine</string>
     <string name="zeroone_turbo_charging">Turbo-laadimine</string>
     <string name="accessibility_adaptive_brightness">Kohanduv eredus</string>
+    <string name="zeroone_nr_sa_failed">5G SA-d ei saanud muuta</string>
 </resources>
