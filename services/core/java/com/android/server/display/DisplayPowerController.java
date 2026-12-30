@@ -31,6 +31,7 @@ import static com.android.server.display.config.DisplayBrightnessMappingConfig.a
 
 import android.animation.Animator;
 import android.animation.ObjectAnimator;
+import android.animation.TimeInterpolator;
 import android.annotation.FloatRange;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -77,6 +78,9 @@ import android.util.MutableInt;
 import android.util.Slog;
 import android.util.SparseArray;
 import android.view.Display;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 
 import com.android.internal.R;
 import com.android.internal.annotations.GuardedBy;
@@ -453,7 +457,13 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     static final int SCREEN_OFF_FADE = 0;
     static final int SCREEN_OFF_CRT = 1;
     static final int SCREEN_OFF_SCALE = 2;
-    private static final int COLOR_FADE_ON_ANIMATION_DURATION_MILLIS = 420;
+    private static final int COLOR_FADE_ON_ANIMATION_DURATION_MILLIS = 460;
+
+    // The panel is lit by the first level above 0, and that takes a few frames. The reveal stays
+    // closed for that long, otherwise its beginning is never seen.
+    private static final float COLOR_FADE_ON_HOLD_FRACTION =
+            40f / COLOR_FADE_ON_ANIMATION_DURATION_MILLIS;
+    private static final float COLOR_FADE_ON_HOLD_LEVEL = 0.001f;
 
     // True if this DisplayPowerController has been stopped and should no longer be running.
     private boolean mStopped;
@@ -1029,6 +1039,47 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         return ScreenStateAnimator.MODE_COOL_DOWN;
     }
 
+    /**
+     * Whether the shader eases the movement of this screen-off style itself. Such a style needs a
+     * linear level: eased twice, it stands still, jumps and stands still again.
+     */
+    private static boolean isScreenOffStyleEased(int style) {
+        return switch (style) {
+            case 1, 3, 4, 5, 6, 7, 8, 10 -> true;
+            default -> false;
+        };
+    }
+
+    /** Same as {@link #isScreenOffStyleEased}, for the screen-on styles. */
+    private static boolean isScreenOnStyleEased(int style) {
+        return switch (style) {
+            case 2, 3, 5, 6, 7, 8 -> true;
+            default -> false;
+        };
+    }
+
+    private void updateColorFadeInterpolators() {
+        if (mColorFadeOffAnimator != null) {
+            mColorFadeOffAnimator.setInterpolator(isScreenOffStyleEased(mScreenOffAnimation)
+                    ? new LinearInterpolator() : new AccelerateDecelerateInterpolator());
+        }
+        if (mColorFadeOnAnimator != null) {
+            final TimeInterpolator reveal = isScreenOnStyleEased(mScreenOnAnimation)
+                    ? new LinearInterpolator() : new DecelerateInterpolator(1.2f);
+            mColorFadeOnAnimator.setInterpolator(fraction -> {
+                if (fraction <= 0f) {
+                    return 0f;
+                }
+                if (fraction <= COLOR_FADE_ON_HOLD_FRACTION) {
+                    return COLOR_FADE_ON_HOLD_LEVEL;
+                }
+                return Math.max(COLOR_FADE_ON_HOLD_LEVEL, reveal.getInterpolation(
+                        (fraction - COLOR_FADE_ON_HOLD_FRACTION)
+                                / (1f - COLOR_FADE_ON_HOLD_FRACTION)));
+            });
+        }
+    }
+
     private void initialize(int displayState) {
         final ContentResolver cr = mContext.getContentResolver();
         final ContentObserver observer = new ContentObserver(mHandler) {
@@ -1043,6 +1094,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 if (mPowerState != null) {
                     mPowerState.setScreenStateAnimator(mScreenOffAnimation, mScreenOnAnimation);
                 }
+                updateColorFadeInterpolators();
             }
         };
         cr.registerContentObserver(Settings.System.getUriFor(
@@ -1071,8 +1123,6 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
             mColorFadeOnAnimator = ObjectAnimator.ofFloat(
                     mPowerState, DisplayPowerState.COLOR_FADE_LEVEL, 0.0f, 1.0f);
             mColorFadeOnAnimator.setDuration(COLOR_FADE_ON_ANIMATION_DURATION_MILLIS);
-            mColorFadeOnAnimator.setInterpolator(
-                    new android.view.animation.DecelerateInterpolator(1.2f));
             mColorFadeOnAnimator.addListener(new Animator.AnimatorListener() {
                 @Override
                 public void onAnimationStart(Animator animation) {}
@@ -1090,6 +1140,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 @Override
                 public void onAnimationRepeat(Animator animation) {}
             });
+            updateColorFadeInterpolators();
         }
 
         mScreenBrightnessRampAnimator = mInjector.getDualRampAnimator(mPowerState,
@@ -2411,7 +2462,10 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 return;
             }
             // If display state changed to on, proceed and stop the color fade and turn screen on.
+            // It has to stop here: it would go on to change the level, against the screen-on
+            // reveal, and turn the backlight off once more when it gets to 0.
             mPendingScreenOff = false;
+            mColorFadeOffAnimator.cancel();
         }
 
         if (Flags.ensureColorFadeWhenTurningOn()
@@ -2459,14 +2513,15 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
             // never for non-interactive doze pulses such as the screen-off fingerprint ring
             // (POLICY_DOZE with dozeScreenState=STATE_ON). It starts from black, so it is for a
             // screen that was off: one that already shows something, such as that ring, AOD or a
-            // pulse, would go black once more before the unlocked content appears.
+            // pulse, would go black once more before the unlocked content appears. The same is
+            // true for a screen-off animation that was stopped halfway.
             // Latch pending screen-on reveal across setScreenState() calls because the first
             // call updates mPowerState's screenState to STATE_ON and returns false while
             // Keyguard/WM blocks screen-on until drawn.
             if (isInteractive
                     && (mColorFadeOnAnimator == null || !mColorFadeOnAnimator.isStarted())
                     && (Display.isOffState(mPowerState.getScreenState())
-                            || mPowerState.getColorFadeLevel() < 0.99f)) {
+                            || mPowerState.getColorFadeLevel() <= 0f)) {
                 mPendingScreenOnAnimation = true;
             }
             if (!setScreenState(Display.STATE_ON, reason)) {

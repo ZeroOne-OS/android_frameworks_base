@@ -721,7 +721,11 @@ final class ColorFade implements ScreenStateAnimator {
 
     private boolean createSurfaceControl(boolean isSecure) {
         if (mSurfaceControl != null) {
-            mTransaction.setSecure(mSurfaceControl, isSecure).apply();
+            mTransaction.setSecure(mSurfaceControl, isSecure);
+            if (mBLASTSurfaceControl != null) {
+                mTransaction.setOpaque(mBLASTSurfaceControl, mMode == MODE_COOL_DOWN);
+            }
+            mTransaction.apply();
             return true;
         }
 
@@ -756,6 +760,9 @@ final class ColorFade implements ScreenStateAnimator {
                     .setSecure(isSecure)
                     .setBLASTLayer();
             mBLASTSurfaceControl = b.build();
+            // The screen-off styles draw every pixel. Say so, or everything they hide (the lock
+            // screen that takes its place, its wallpaper and blur) is still composed below them.
+            mTransaction.setOpaque(mBLASTSurfaceControl, mMode == MODE_COOL_DOWN).apply();
             mBLASTBufferQueue = new BLASTBufferQueue("ColorFade", /*updateDestinationFrame*/ true);
             mBLASTBufferQueue.update(mBLASTSurfaceControl, mDisplayWidth, mDisplayHeight,
                     PixelFormat.TRANSLUCENT);

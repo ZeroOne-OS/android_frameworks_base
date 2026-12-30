@@ -20,6 +20,8 @@ import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Point
+import android.os.UserHandle
+import android.provider.Settings
 import androidx.core.animation.Animator
 import androidx.core.animation.ValueAnimator
 import com.android.internal.colorextraction.ColorExtractor
@@ -74,6 +76,12 @@ interface LightRevealScrimRepository {
     val revealAmount: Flow<Float>
 
     val isAnimating: Boolean
+
+    /**
+     * Whether the user chose a screen-on animation. The display power controller plays it over the
+     * whole screen whenever the panel was off.
+     */
+    fun isScreenOnAnimationChosen(): Boolean = false
 
     /** Allows for transparency to see the wallpaper on AOD */
     val wallpaperSupportsAmbientMode: MutableStateFlow<Boolean>
@@ -187,6 +195,14 @@ constructor(
     }
     override val isAnimating: Boolean
         get() = revealAmountAnimator.isRunning
+
+    override fun isScreenOnAnimationChosen(): Boolean =
+        Settings.System.getIntForUser(
+            context.contentResolver,
+            Settings.System.SCREEN_ON_ANIMATION,
+            0,
+            UserHandle.USER_CURRENT,
+        ) > 0
 
     private var willBeOrIsRevealed: Boolean? = null
 

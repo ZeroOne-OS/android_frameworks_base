@@ -1,6 +1,12 @@
 #extension GL_OES_EGL_image_external : require
 
+// The coordinates are calculated here, and 16 bits are too few for them: rows of the picture get
+// lost, edges move in steps, and the random numbers of the glitch style all become 0.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform samplerExternalOES texUnit;
 uniform mat4 tex_matrix;
 uniform float opacity;

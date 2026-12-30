@@ -67,12 +67,21 @@ constructor(
         scope.launch {
             transitionInteractor.startedKeyguardTransitionStep.collect {
                 scrimLogger.d(TAG, "listenForStartedKeyguardTransitionStep", it)
+                val reveal = willBeRevealedInState(it.to)
                 val animationDuration =
                     if (it.to == KeyguardState.AOD && isLastSleepDueToFold) {
                         // Do not animate the scrim when folding as we want to cover the screen
                         // with the scrim immediately while displays are switching.
                         // This is needed to play the fold to AOD animation which starts with
                         // fully black screen (see FoldAodAnimationController)
+                        0L
+                    } else if (
+                        reveal &&
+                            !screenIsShowingContent() &&
+                            repository.isScreenOnAnimationChosen()
+                    ) {
+                        // The panel is off, so the chosen screen-on animation uncovers the screen.
+                        // Two reveals at once hide parts of each other.
                         0L
                     } else if (minModeManager?.isMinModeEnabled() == true) {
                         MINMODE_REVEAL_DURATION
@@ -81,7 +90,7 @@ constructor(
                     }
 
                 repository.startRevealAmountAnimator(
-                    willBeRevealedInState(it.to),
+                    reveal,
                     duration = animationDuration,
                 )
             }
