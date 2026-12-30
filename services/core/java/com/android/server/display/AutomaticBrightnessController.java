@@ -188,6 +188,14 @@ public class AutomaticBrightnessController {
     private static final int[] MIUI_TOUCH_COVER_RECT = {0, 0, 1440, 750};
     private static final long MIUI_TOUCH_EVENT_DEBOUNCE_MS = 1000;
     private static final long MIUI_TORCH_OFF_ASSIST_DELAY_MS = 1800;
+    // How far the rear sensor may lift the lux above the front one, see effectiveAssistLux().
+    // HyperOS takes the brighter sensor as it is, so a lamp behind the phone lights up the
+    // screen in a dark room
+    private static final float ASSIST_DIM_LUX = 30f;
+    private static final float ASSIST_BRIGHT_LUX = 1000f;
+    private static final float ASSIST_DARK_FRONT_MIN_LUX = 300f;
+    private static final float ASSIST_DARK_FRONT_FULL_LUX = 3000f;
+    private static final float ASSIST_LIT_FRONT_LUX = 10f;
     // In a game, darker front samples are dropped for 60 s after it starts and for 180 s after
     // the last touch over the ALS. HyperOS takes the games from a cloud list; here
     // ZeroEngine sets this while a game of its game list is in front
@@ -1970,6 +1978,8 @@ public class AutomaticBrightnessController {
      * (under-display) ALS; the rear ALS only takes over when it is brighter than the front
      * brightening threshold, or when the front falls below it. Thresholds are absolute lux
      * splines, with a smaller brightening step behind a longer debounce.
+     * Not from HyperOS: dim light on the rear ALS alone does not count, see
+     * effectiveAssistLux().
      */
     private static Handler sTouchCoverHandler;
 
@@ -2066,6 +2076,11 @@ public class AutomaticBrightnessController {
         private int mUseSensor = MIUI_LUX_INVALID;
         private float mMainFastLux = -1f;
         private float mMainSlowLux = -1f;
+        // The front lux after its debounce, which the rear one is weighed against
+        private float mFrontLux = -1f;
+        // What the rear sensor measures, and what counts of it
+        private float mAssistRawFastLux = -1f;
+        private float mAssistRawSlowLux = -1f;
         private float mAssistFastLux = -1f;
         private float mAssistSlowLux = -1f;
         private float mAssistBrighteningThreshold = -1f;
@@ -2236,8 +2251,8 @@ public class AutomaticBrightnessController {
                 mUseSensor = MIUI_LUX_INVALID;
                 mMainFastLux = -1f;
                 mMainSlowLux = -1f;
-                mAssistFastLux = -1f;
-                mAssistSlowLux = -1f;
+                mFrontLux = -1f;
+                clearAssistLux();
                 mLastBrightenFromDimTime = 0L;
                 mBrightenFromDimBaseLux = -1f;
                 mLastTransientSpikeTime = 0L;
@@ -2264,12 +2279,69 @@ public class AutomaticBrightnessController {
             mPolicyHandler.removeMessages(MSG_UPDATE_ASSIST_LUX);
             mAssistRingBuffer.clear();
             mAssistLuxValid = false;
-            mAssistFastLux = -1f;
-            mAssistSlowLux = -1f;
+            clearAssistLux();
             if (revertToMain && mUseSensor == MIUI_USE_ASSIST_SENSOR && mMainFastLux >= 0f) {
                 mUseSensor = MIUI_USE_MAIN_SENSOR;
+                settleFrontLux();
                 applyAmbientLux(true, mMainFastLux, true, true);
             }
+        }
+
+        private void clearAssistLux() {
+            mAssistRawFastLux = -1f;
+            mAssistRawSlowLux = -1f;
+            mAssistFastLux = -1f;
+            mAssistSlowLux = -1f;
+        }
+
+        /** Position of lux between from and to on a logarithmic scale, as the eye sees it. */
+        private float luxRamp(float lux, float from, float to) {
+            return MathUtils.constrain(
+                    (float) (Math.log(lux / from) / Math.log(to / from)), 0f, 1f);
+        }
+
+        /**
+         * The part of the rear lux that counts. Up to ASSIST_DIM_LUX the front sensor decides
+         * alone, from ASSIST_BRIGHT_LUX on the rear lux counts in full (light from behind the
+         * phone outdoors), in between it is mixed in. While the front sensor sees no light, the
+         * rear one only counts from ASSIST_DARK_FRONT_MIN_LUX on and in full from
+         * ASSIST_DARK_FRONT_FULL_LUX: less is a lamp in a dark room, more is a covered front
+         * sensor. Never below the front lux when the rear
+         * sensor is brighter, and rising with both.
+         */
+        private float effectiveAssistLux(float rearLux) {
+            final float frontLux = Math.max(mFrontLux, 0f);
+            if (rearLux <= frontLux) {
+                return rearLux;
+            }
+            final float trust = Math.max(
+                    luxRamp(frontLux + 1f, 1f, ASSIST_LIT_FRONT_LUX + 1f),
+                    luxRamp(rearLux, ASSIST_DARK_FRONT_MIN_LUX, ASSIST_DARK_FRONT_FULL_LUX));
+            final float weight = trust * luxRamp(rearLux, ASSIST_DIM_LUX, ASSIST_BRIGHT_LUX);
+            if (weight <= 0f) {
+                return frontLux;
+            }
+            if (weight >= 1f) {
+                return rearLux;
+            }
+            return (float) Math.expm1((1f - weight) * Math.log1p(frontLux)
+                    + weight * Math.log1p(rearLux));
+        }
+
+        /** Call when the front lux is taken over, before it is compared with the rear one. */
+        private void settleFrontLux() {
+            mFrontLux = mMainFastLux;
+            if (mAssistRawFastLux >= 0f) {
+                mAssistFastLux = effectiveAssistLux(mAssistRawFastLux);
+                mAssistSlowLux = effectiveAssistLux(mAssistRawSlowLux);
+            }
+        }
+
+        private void measureAssistLux(long time) {
+            mAssistRawSlowLux = calculateAssistAmbientLux(time, mAmbientLightHorizonLong);
+            mAssistRawFastLux = calculateAssistAmbientLux(time, mAmbientLightHorizonShort);
+            mAssistSlowLux = effectiveAssistLux(mAssistRawSlowLux);
+            mAssistFastLux = effectiveAssistLux(mAssistRawFastLux);
         }
 
         @Override
@@ -2323,7 +2395,8 @@ public class AutomaticBrightnessController {
         private long nextAssistBrighteningTransition(long time, float threshold, long debounce) {
             long earliestValidTime = time;
             for (int i = mAssistRingBuffer.size() - 1;
-                    i >= 0 && mAssistRingBuffer.getLux(i) > threshold; i--) {
+                    i >= 0 && effectiveAssistLux(mAssistRingBuffer.getLux(i)) > threshold;
+                    i--) {
                 earliestValidTime = mAssistRingBuffer.getTime(i);
             }
             return earliestValidTime + debounce;
@@ -2332,7 +2405,8 @@ public class AutomaticBrightnessController {
         private long nextAssistDarkeningTransition(long time) {
             long earliestValidTime = time;
             for (int i = mAssistRingBuffer.size() - 1;
-                    i >= 0 && mAssistRingBuffer.getLux(i) < mAssistDarkeningThreshold; i--) {
+                    i >= 0 && effectiveAssistLux(mAssistRingBuffer.getLux(i))
+                            < mAssistDarkeningThreshold; i--) {
                 earliestValidTime = mAssistRingBuffer.getTime(i);
             }
             return earliestValidTime
@@ -2366,7 +2440,8 @@ public class AutomaticBrightnessController {
                         + " event, sensor=" + (isUsingMainSensor() ? "main" : "assist")
                         + ", mAmbientLux=" + mAmbientLux + ", mPreThresholdLux="
                         + mPreThresholdLux + ", mMainFastLux=" + mMainFastLux
-                        + ", mAssistFastLux=" + mAssistFastLux);
+                        + ", mAssistFastLux=" + mAssistFastLux
+                        + ", mAssistRawFastLux=" + mAssistRawFastLux);
                 mHbmController.onAmbientLuxChange(mAmbientLux);
                 mShortTermModel.maybeReset(mAmbientLux);
                 if (updateBrightness) {
@@ -2418,6 +2493,7 @@ public class AutomaticBrightnessController {
         void initMainAmbientLux(float lux) {
             mMainSlowLux = lux;
             mMainFastLux = lux;
+            settleFrontLux();
             if (mUseSensor != MIUI_USE_ASSIST_SENSOR || lux >= mAssistFastLux) {
                 mUseSensor = MIUI_USE_MAIN_SENSOR;
                 applyAmbientLux(true, lux, true, false);
@@ -2446,6 +2522,7 @@ public class AutomaticBrightnessController {
             mUseSensor = MIUI_USE_MAIN_SENSOR;
             mMainSlowLux = lux;
             mMainFastLux = lux;
+            settleFrontLux();
             Slog.i(TAG, "MiuiAmbientPolicy: skip brightening transition, lux=" + lux
                     + ", mAmbientLux=" + mAmbientLux);
             applyAmbientLux(true, lux, true, true);
@@ -2463,6 +2540,7 @@ public class AutomaticBrightnessController {
             long nextDarkenTransition = nextAmbientLightDarkeningTransition(time);
             if (mMainSlowLux >= brighteningThreshold && mMainFastLux >= brighteningThreshold
                     && nextBrightenTransition <= time) {
+                settleFrontLux();
                 if (isUsingMainSensor() || (mUseSensor == MIUI_USE_ASSIST_SENSOR
                         && mMainFastLux >= mAssistFastLux)) {
                     mUseSensor = MIUI_USE_MAIN_SENSOR;
@@ -2473,6 +2551,7 @@ public class AutomaticBrightnessController {
                 nextBrightenTransition = nextAmbientLightBrighteningTransition(time);
                 nextDarkenTransition = nextAmbientLightDarkeningTransition(time);
             } else if (mMainFastLux <= darkeningThreshold && nextDarkenTransition <= time) {
+                settleFrontLux();
                 if (mUseSensor != MIUI_LUX_INVALID
                         && (isAssistSuppressedByTorch(time) || mAssistFastLux < 0f
                                 || mMainFastLux >= mAssistFastLux)) {
@@ -2506,7 +2585,8 @@ public class AutomaticBrightnessController {
                     return;
                 }
                 // DualSensorPolicy#setAmbientLuxWhenInvalid(HANDLE_ASSIST_LUX_EVENT)
-                mAssistFastLux = calculateAssistAmbientLux(time, mAmbientLightHorizonShort);
+                measureAssistLux(time);
+                mAssistRawSlowLux = mAssistRawFastLux;
                 mAssistSlowLux = mAssistFastLux;
                 if ((isUsingMainSensor() && mAssistFastLux > mAmbientBrighteningThreshold)
                         || (mUseSensor == MIUI_USE_ASSIST_SENSOR
@@ -2520,8 +2600,7 @@ public class AutomaticBrightnessController {
             }
 
             // DualSensorPolicy#updateDualSensorPolicy(HANDLE_ASSIST_LUX_EVENT)
-            mAssistSlowLux = calculateAssistAmbientLux(time, mAmbientLightHorizonLong);
-            mAssistFastLux = calculateAssistAmbientLux(time, mAmbientLightHorizonShort);
+            measureAssistLux(time);
             final boolean small = mAssistFastLux < mAssistBrighteningThreshold;
             final float assistBrighteningThreshold = small
                     ? mAssistBrighteningSmallThreshold : mAssistBrighteningThreshold;
@@ -2541,6 +2620,7 @@ public class AutomaticBrightnessController {
                     applyAmbientLux(false, mAssistFastLux, true, true);
                 } else if (mUseSensor == MIUI_USE_ASSIST_SENSOR) {
                     mUseSensor = MIUI_USE_MAIN_SENSOR;
+                    settleFrontLux();
                     applyAmbientLux(false, mMainFastLux, true, true);
                 }
                 updateAssistThresholds();
@@ -2694,7 +2774,8 @@ public class AutomaticBrightnessController {
                     : mUseSensor == MIUI_USE_ASSIST_SENSOR ? "assist" : "invalid"));
             pw.println("    mMainFastLux=" + mMainFastLux + ", mMainSlowLux=" + mMainSlowLux);
             pw.println("    mAssistFastLux=" + mAssistFastLux + ", mAssistSlowLux="
-                    + mAssistSlowLux);
+                    + mAssistSlowLux + ", mAssistRawFastLux=" + mAssistRawFastLux
+                    + ", mAssistRawSlowLux=" + mAssistRawSlowLux + ", mFrontLux=" + mFrontLux);
             pw.println("    mAmbientBrighteningSmallThreshold="
                     + mAmbientBrighteningSmallThreshold);
             pw.println("    mAssistBrighteningThreshold=" + mAssistBrighteningThreshold
