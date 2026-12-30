@@ -73,10 +73,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -90,6 +92,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -625,6 +628,7 @@ private fun OneUiCollapsedPill(
             onSetVolume = onSetVolume,
             onIconTap = onIconTap,
             onUserTouch = onUserTouch,
+            percentageColor = if (isDark) Color.White else Color(0xFF141720),
             modifier = Modifier.fillMaxSize(),
         )
         // Top "..." expand button
@@ -798,6 +802,7 @@ private fun OneUiExpandedPanel(
                             if (item.isRing) onCycleRinger()
                         },
                         onUserTouch = onUserTouch,
+                        percentageColor = if (isDark) Color.White else Color(0xFF141720),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(192.dp),
@@ -860,6 +865,7 @@ private fun ExpandableCollapsedPill(
                 onSetVolume = onSetVolume,
                 onIconTap = { if (item.isRing) onCycleRinger() },
                 onUserTouch = onUserTouch,
+                percentageColor = onBg,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -924,6 +930,7 @@ private fun ExpandableSidePanel(
                         onSetVolume = onSetVolume,
                         onIconTap = { if (item.isRing) onCycleRinger() },
                         onUserTouch = onUserTouch,
+                        percentageColor = onBg,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(176.dp),
@@ -1164,6 +1171,7 @@ private fun ColorOsCollapsedPill(
                 onSetVolume = onSetVolume,
                 onIconTap = { if (item.isRing) onCycleRinger() },
                 onUserTouch = onUserTouch,
+                percentageColor = onBg,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1227,6 +1235,7 @@ private fun ColorOsExpandedPanel(
                         onSetVolume = onSetVolume,
                         onIconTap = { if (item.isRing) onCycleRinger() },
                         onUserTouch = onUserTouch,
+                        percentageColor = onBg,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(176.dp),
@@ -1292,6 +1301,8 @@ private fun HyperOsCollapsedPill(
                 onSetVolume = onSetVolume,
                 onIconTap = { if (item.isRing) onCycleRinger() },
                 onUserTouch = onUserTouch,
+                percentageColor = Color.White,
+                percentageOnFillColor = Color(0xFF141720),
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1360,6 +1371,8 @@ private fun HyperOsExpandedPanel(
                             onSetVolume = onSetVolume,
                             onIconTap = { if (item.isRing) onCycleRinger() },
                             onUserTouch = onUserTouch,
+                            percentageColor = Color.White,
+                            percentageOnFillColor = Color(0xFF141720),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(184.dp),
@@ -1412,10 +1425,13 @@ private fun VerticalPillSlider(
     onSetVolume: (Int, Int) -> Unit,
     onIconTap: () -> Unit,
     onUserTouch: () -> Unit,
+    percentageColor: Color,
     modifier: Modifier = Modifier,
+    percentageOnFillColor: Color = iconColor,
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
+    val showPercentage = rememberVolumePercentageEnabled()
     val topInsetPx = with(density) { topInsetForExpand.toPx() }
     val range = (item.max - item.min).coerceAtLeast(1)
     val externalFraction = ((item.level - item.min).toFloat() / range.toFloat()).coerceIn(0f, 1f)
@@ -1497,6 +1513,36 @@ private fun VerticalPillSlider(
                     .background(fillColor),
             )
         }
+        // The fill passes over the percentage, which changes its color exactly at that line
+        if (showPercentage) {
+            val shownLevel = if (dragging) lastSentLevel else item.level
+            val position = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (topInsetForExpand > 0.dp) topInsetForExpand else 12.dp)
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawWithContent {
+                        clipRect(bottom = size.height * (1f - animatedFraction.coerceIn(0f, 1f))) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+            ) {
+                VolumePercentage(shownLevel, item.min, item.max, percentageColor, position)
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clearAndSetSemantics {}
+                    .drawWithContent {
+                        clipRect(top = size.height * (1f - animatedFraction.coerceIn(0f, 1f))) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+            ) {
+                VolumePercentage(shownLevel, item.min, item.max, percentageOnFillColor, position)
+            }
+        }
         // Bottom embedded stream icon
         Icon(
             imageVector = streamIconFor(item, ringerMode),
@@ -1553,6 +1599,14 @@ private fun SlimKnobVerticalSlider(
         }
     }
 
+    if (rememberVolumePercentageEnabled()) {
+        VolumePercentage(
+            level = if (dragging) lastSentLevel else item.level,
+            min = item.min,
+            max = item.max,
+            color = thumbColor,
+        )
+    }
     Box(
         modifier = modifier
             .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }

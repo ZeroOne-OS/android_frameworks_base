@@ -21,7 +21,13 @@ import android.view.View
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -48,12 +55,15 @@ import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderScope
 import com.android.systemui.volume.dialog.sliders.ui.compose.SliderTrack
 import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogOverscrollViewModel
 import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogSliderViewModel
+import com.android.systemui.volume.dialog.ui.compose.VolumePercentage
+import com.android.systemui.volume.dialog.ui.compose.rememberVolumePercentageEnabled
 import com.android.systemui.volume.haptics.ui.VolumeHapticsConfigsProvider
 import com.android.systemui.volume.ui.compose.slider.AccessibilityParams
 import com.android.systemui.volume.ui.compose.slider.Haptics
 import com.android.systemui.volume.ui.compose.slider.Slider
 import com.android.systemui.volume.ui.compose.slider.SliderIcon
 import javax.inject.Inject
+import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -73,13 +83,53 @@ constructor(
         val sliderComposeView: ComposeView = view.requireViewById(R.id.volume_dialog_slider)
         sliderComposeView.setContent {
             PlatformTheme {
-                VolumeDialogSlider(
-                    viewModel = viewModel,
-                    overscrollViewModel = overscrollViewModel,
-                    hapticsViewModelFactory = hapticsViewModelFactory,
-                    isVolumeDialogVertical = isVolumeDialogVertical,
-                )
+                WithVolumePercentage(viewModel, isVolumeDialogVertical) { modifier ->
+                    VolumeDialogSlider(
+                        viewModel = viewModel,
+                        overscrollViewModel = overscrollViewModel,
+                        hapticsViewModelFactory = hapticsViewModelFactory,
+                        isVolumeDialogVertical = isVolumeDialogVertical,
+                        modifier = modifier,
+                    )
+                }
             }
+        }
+    }
+}
+
+/** Shows the volume next to [slider] and not on it, where the thumb would cross the text. */
+@Composable
+private fun WithVolumePercentage(
+    viewModel: VolumeDialogSliderViewModel,
+    isVolumeDialogVertical: Boolean,
+    slider: @Composable (Modifier) -> Unit,
+) {
+    if (!rememberVolumePercentageEnabled()) {
+        slider(Modifier)
+        return
+    }
+
+    val state by viewModel.state.collectAsStateWithLifecycle(null)
+    val percentage: @Composable (Modifier) -> Unit = { modifier ->
+        state?.let {
+            VolumePercentage(
+                level = it.value.roundToInt(),
+                min = it.valueRange.start.roundToInt(),
+                max = it.valueRange.endInclusive.roundToInt(),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = modifier,
+            )
+        }
+    }
+    if (isVolumeDialogVertical) {
+        Column {
+            percentage(Modifier.fillMaxWidth().padding(bottom = 4.dp))
+            slider(Modifier.fillMaxWidth().weight(1f))
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            slider(Modifier.fillMaxHeight().weight(1f))
+            percentage(Modifier.width(48.dp))
         }
     }
 }
