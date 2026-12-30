@@ -87,4 +87,22 @@
     <string name="status_bar_ims_icon_design_lines">Dva riadky</string>
     <string name="status_bar_ims_icon_design_handset">Slúchadlo</string>
     <string name="quick_settings_adaptive_tone_label">Adaptívny tón</string>
+    <string name="zeroone_island_voice_call">Hlasový hovor</string>
+    <string name="zeroone_island_video_call">Videohovor</string>
+    <string name="zeroone_island_group_call">Skupinový hovor</string>
+    <string name="zeroone_island_not_in_contacts">Nie je vo vašich kontaktoch</string>
+    <string name="zeroone_island_calling">Volá sa…</string>
+    <string name="zeroone_island_join">Pripojiť sa</string>
+    <string name="zeroone_island_return">Späť</string>
+    <string name="zeroone_island_copy_code">Kopírovať kód</string>
+    <string name="zeroone_island_code_from">Kód od: %1$s</string>
+    <string name="zeroone_island_earbuds_case">Puzdro</string>
+    <string name="zeroone_island_protect_battery">Chrániť batériu</string>
+    <string name="zeroone_island_battery_low">Slabá batéria</string>
+    <string name="zeroone_island_slide_to_dim">Posunutím stlmíte</string>
+    <string name="dynamic_island_alarm_title">Ďalší budík</string>
+    <string name="dynamic_island_alarm_in_minutes">o %1$d min</string>
+    <string name="dynamic_island_alarm_in_hours">o %1$d h</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">o %1$d h %2$d min</string>
+    <string name="dynamic_island_alarm_in_days">o %1$d d</string>
 </resources>

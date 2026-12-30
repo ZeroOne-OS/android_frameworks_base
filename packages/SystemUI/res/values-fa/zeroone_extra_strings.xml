@@ -190,4 +190,22 @@
     <string name="status_bar_ims_icon_design_lines">دو خط</string>
     <string name="status_bar_ims_icon_design_handset">گوشی تلفن</string>
     <string name="quick_settings_adaptive_tone_label">تن رنگ تطبیقی</string>
+    <string name="zeroone_island_voice_call">تماس صوتی</string>
+    <string name="zeroone_island_video_call">تماس ویدیویی</string>
+    <string name="zeroone_island_group_call">تماس گروهی</string>
+    <string name="zeroone_island_not_in_contacts">در مخاطبینتان نیست</string>
+    <string name="zeroone_island_calling">درحال تماس…</string>
+    <string name="zeroone_island_join">پیوستن</string>
+    <string name="zeroone_island_return">بازگشت</string>
+    <string name="zeroone_island_copy_code">کپی کردن کد</string>
+    <string name="zeroone_island_code_from">کد از %1$s</string>
+    <string name="zeroone_island_earbuds_case">محفظه</string>
+    <string name="zeroone_island_protect_battery">محافظت از باتری</string>
+    <string name="zeroone_island_battery_low">باتری کم است</string>
+    <string name="zeroone_island_slide_to_dim">برای کم کردن نور بلغزانید</string>
+    <string name="dynamic_island_alarm_title">زنگ بعدی</string>
+    <string name="dynamic_island_alarm_in_minutes">%1$d دقیقه دیگر</string>
+    <string name="dynamic_island_alarm_in_hours">%1$d ساعت دیگر</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">%1$d ساعت و %2$d دقیقه دیگر</string>
+    <string name="dynamic_island_alarm_in_days">%1$d روز دیگر</string>
 </resources>

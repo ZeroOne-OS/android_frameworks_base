@@ -298,4 +298,22 @@
     <string name="status_bar_ims_icon_design_lines">Zwei Zeilen</string>
     <string name="status_bar_ims_icon_design_handset">Telefonhörer</string>
     <string name="quick_settings_adaptive_tone_label">Adaptiver Farbton</string>
+    <string name="zeroone_island_voice_call">Sprachanruf</string>
+    <string name="zeroone_island_video_call">Videoanruf</string>
+    <string name="zeroone_island_group_call">Gruppenanruf</string>
+    <string name="zeroone_island_not_in_contacts">Nicht in deinen Kontakten</string>
+    <string name="zeroone_island_calling">Wird angerufen…</string>
+    <string name="zeroone_island_join">Beitreten</string>
+    <string name="zeroone_island_return">Zurück</string>
+    <string name="zeroone_island_copy_code">Code kopieren</string>
+    <string name="zeroone_island_code_from">Code von %1$s</string>
+    <string name="zeroone_island_earbuds_case">Case</string>
+    <string name="zeroone_island_protect_battery">Akku schützen</string>
+    <string name="zeroone_island_battery_low">Akkustand niedrig</string>
+    <string name="zeroone_island_slide_to_dim">Zum Dimmen schieben</string>
+    <string name="dynamic_island_alarm_title">Nächster Wecker</string>
+    <string name="dynamic_island_alarm_in_minutes">in %1$d Min.</string>
+    <string name="dynamic_island_alarm_in_hours">in %1$d Std.</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">in %1$d Std. %2$d Min.</string>
+    <string name="dynamic_island_alarm_in_days">in %1$d T.</string>
 </resources>

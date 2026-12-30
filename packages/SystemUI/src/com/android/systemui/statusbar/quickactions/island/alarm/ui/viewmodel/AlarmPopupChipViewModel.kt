@@ -81,7 +81,11 @@ constructor(
                                 AlarmPopupState(
                                     nextAlarm = nextAlarm,
                                     activeNotification =
-                                        notifCollection.allNotifs.firstOrNull { it.isAlarmCandidate() },
+                                        notifCollection.allNotifs.let { all ->
+                                            all.firstOrNull {
+                                                it.isAlarmCandidate() && it.isRingingAlarm()
+                                            } ?: all.firstOrNull { it.isAlarmCandidate() }
+                                        },
                                 )
                             )
                         }
@@ -122,24 +126,24 @@ constructor(
     }
 
     private fun toPopupChipModel(state: AlarmPopupState): PopupChipModel {
-        val alarm = state.nextAlarm?.takeIf { it.triggerTime > 0L }
+        // While an alarm rings the island is about that one, not about the next.
         val activeNotification = state.activeNotification
-        if (alarm == null && activeNotification == null) {
+        val isRinging = activeNotification?.isRingingAlarm() == true
+        val alarm = state.nextAlarm?.takeIf { it.triggerTime > 0L && !isRinging }
+        if (alarm == null && !isRinging) {
             return PopupChipModel.Hidden(PopupChipId.Alarm)
         }
 
         val chipTimeText =
             alarm?.let { formatAlarmTime(it.triggerTime, skeleton = chipSkeleton()) }
-                ?: activeNotification?.notificationText().orEmpty().ifBlank {
-                    context.getString(R.string.dynamic_island_alarm_active_title)
-                }
+                ?: formatAlarmTime(System.currentTimeMillis(), skeleton = chipSkeleton())
         val fullTimeText =
             alarm?.let { formatAlarmTime(it.triggerTime, skeleton = chipSkeleton()) }
                 ?: chipTimeText
         val dayText =
             alarm?.let { formatAlarmTime(it.triggerTime, skeleton = daySkeleton()) }
                 ?: activeNotification?.notificationTitle().orEmpty().ifBlank {
-                    context.getString(R.string.dynamic_island_alarm_active_title)
+                    context.getString(R.string.stream_alarm)
                 }
         val onOpen =
             activeNotification?.sbn?.notification?.contentIntent.toActivityLaunchAction(
@@ -158,8 +162,8 @@ constructor(
         val model =
             AlarmPopupModel(
                 title =
-                    if (activeNotification?.hasSnoozeAction() == true) {
-                        context.getString(R.string.dynamic_island_alarm_active_title)
+                    if (isRinging) {
+                        context.getString(R.string.stream_alarm)
                     } else {
                         context.getString(R.string.dynamic_island_alarm_title)
                     },
@@ -169,17 +173,7 @@ constructor(
                 dayText = dayText,
                 onOpen = onOpen,
                 actions =
-                    buildList {
-                        activeNotification?.snoozeAction()?.toSendAction()?.let {
-                            add(
-                                PopupActionModel(
-                                    context.getString(R.string.dynamic_island_action_snooze),
-                                    it,
-                                    emphasized = true,
-                                )
-                            )
-                        }
-                    },
+                    if (isRinging) activeNotification?.ringingActions().orEmpty() else emptyList(),
             )
         val contentDescription =
             alarm?.let {
@@ -248,13 +242,26 @@ private fun NotificationEntry.notificationTitle(): String? {
     return sbn.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
 }
 
-private fun NotificationEntry.notificationText(): String? {
-    return sbn.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+/** The clock's own buttons, in its own words. Every clock puts snoozing before stopping. */
+private fun NotificationEntry.ringingActions(): List<PopupActionModel> {
+    val snooze = snoozeAction()
+    return sbn.notification.actions
+        .orEmpty()
+        .filter { !it.title.isNullOrBlank() }
+        .take(2)
+        .mapNotNull { action ->
+            action.actionIntent.toSendAction()?.let { send ->
+                PopupActionModel(
+                    action.title.toString(),
+                    send,
+                    emphasized = action.actionIntent != snooze,
+                )
+            }
+        }
 }
 
-private fun NotificationEntry.hasSnoozeAction(): Boolean {
-    return snoozeAction() != null
-}
+/** Rings now. A clock also keeps notifications for timers and for alarms that are still to come. */
+private fun NotificationEntry.isRingingAlarm(): Boolean = snoozeAction() != null
 
 private fun NotificationEntry.snoozeAction() =
     sbn.notification.actions.orEmpty().firstOrNull { action ->
@@ -262,7 +269,9 @@ private fun NotificationEntry.snoozeAction() =
     }?.actionIntent
         ?: sbn.notification.actions.orEmpty()
             .takeIf {
-                sbn.notification.category == Notification.CATEGORY_ALARM && it.size > 1
+                sbn.notification.category == Notification.CATEGORY_ALARM &&
+                    sbn.notification.fullScreenIntent != null &&
+                    it.size > 1
             }
             ?.firstOrNull()
             ?.actionIntent

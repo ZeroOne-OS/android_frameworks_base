@@ -17,6 +17,7 @@ import android.os.UserHandle
 import android.util.Log
 import android.util.Size
 import androidx.core.content.FileProvider
+import com.android.settingslib.R as SettingsLibR
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.res.R
 import com.android.systemui.dagger.SysUISingleton
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import lineageos.health.HealthInterface
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -75,6 +77,13 @@ constructor(
     private val _chargingEvent = MutableStateFlow<IslandEvent.Charging?>(null)
     val chargingEvent: StateFlow<IslandEvent.Charging?> = _chargingEvent.asStateFlow()
 
+    private val _lowBatteryEvent = MutableStateFlow<IslandEvent.LowBattery?>(null)
+    val lowBatteryEvent: StateFlow<IslandEvent.LowBattery?> = _lowBatteryEvent.asStateFlow()
+
+    /** Null when the device cannot stop charging at a limit. */
+    private val _isChargeLimitOn = MutableStateFlow<Boolean?>(null)
+    val isChargeLimitOn: StateFlow<Boolean?> = _isChargeLimitOn.asStateFlow()
+
     private val _ringerEvent = MutableStateFlow<IslandEvent.RingerMode?>(null)
     val ringerEvent: StateFlow<IslandEvent.RingerMode?> = _ringerEvent.asStateFlow()
 
@@ -82,6 +91,8 @@ constructor(
     val clipboardEvent: StateFlow<IslandEvent.Clipboard?> = _clipboardEvent.asStateFlow()
 
     var onChargingStarted: ((IslandEvent.Charging) -> Unit)? = null
+
+    var onLowBattery: ((IslandEvent.LowBattery) -> Unit)? = null
 
     var onRingerChanged: ((IslandEvent.RingerMode) -> Unit)? = null
 
@@ -105,6 +116,18 @@ constructor(
 
     private var wasCharging = false
     @Volatile var chargingDismissed = false
+    /** The level of the last update, to see it pass a warning level. */
+    private var lastLevel: Int? = null
+    /** The same levels the system's own warnings use. */
+    private val lowBatteryLevels =
+        listOf(
+            context.resources.getInteger(
+                com.android.internal.R.integer.config_lowBatteryWarningLevel
+            ),
+            context.resources.getInteger(
+                com.android.internal.R.integer.config_criticalBatteryWarningLevel
+            ),
+        )
     private var lastRingerMode = -1
     private var batteryJob: Job? = null
 
@@ -550,10 +573,12 @@ constructor(
                     }
                     .distinctUntilChanged()
                     .collect { snap ->
+                        updateLowBattery(snap)
                         val wasChargingBefore = wasCharging
                         wasCharging = snap.isCharging
                         if (snap.isCharging && !wasChargingBefore && snap.level != null) {
                             chargingDismissed = false
+                            readChargeLimit()
                             val isWireless = batteryController.isWirelessCharging
                             val telemetry = readBatteryTelemetry(isWireless)
                             val event =
@@ -594,7 +619,58 @@ constructor(
         chargingListening = false
         batteryJob?.cancel()
         batteryJob = null
+        lastLevel = null
         _chargingEvent.value = null
+        _lowBatteryEvent.value = null
+    }
+
+    /** Warns once as the level passes each warning level, and stops once something is done about it. */
+    private fun updateLowBattery(snap: ChargingSnapshot) {
+        val level = snap.level ?: return
+        val before = lastLevel
+        lastLevel = level
+        if (snap.isCharging || snap.isPowerSave) {
+            _lowBatteryEvent.value = null
+            return
+        }
+        if (before != null && lowBatteryLevels.any { level <= it && it < before }) {
+            val event = IslandEvent.LowBattery(level)
+            _lowBatteryEvent.value = event
+            onLowBattery?.invoke(event)
+        } else {
+            _lowBatteryEvent.value = _lowBatteryEvent.value?.copy(level = level)
+        }
+    }
+
+    fun clearLowBattery() {
+        _lowBatteryEvent.value = null
+    }
+
+    fun turnOnBatterySaver() = batteryController.setPowerSaveMode(true)
+
+    private fun readChargeLimit() {
+        _isChargeLimitOn.value =
+            runCatching {
+                    if (!HealthInterface.isChargingControlSupported(context)) null
+                    else {
+                        val health = HealthInterface.getInstance(context)
+                        health.getEnabled() && health.getMode() == HealthInterface.MODE_LIMIT
+                    }
+                }
+                .getOrNull()
+    }
+
+    fun toggleChargeLimit() {
+        val turnOn = _isChargeLimitOn.value == false
+        applicationScope.launch(backgroundDispatcher) {
+            runCatching {
+                    val health = HealthInterface.getInstance(context)
+                    if (turnOn) health.setMode(HealthInterface.MODE_LIMIT)
+                    health.setEnabled(turnOn)
+                }
+                .onFailure { Log.w(TAG, "Unable to change the charge limit", it) }
+            readChargeLimit()
+        }
     }
 
     fun startRinger() {
@@ -688,6 +764,11 @@ constructor(
         onRingerChanged?.invoke(event)
     }
 
+    /** Takes the copied text off the island. The clipboard and its history stay. */
+    fun hideClipboard() {
+        _clipboardEvent.value = null
+    }
+
     fun clearClipboard() {
         val state = clipboardUserState
         persistJob?.cancel()
@@ -762,10 +843,12 @@ constructor(
         val watts = if (rawWatts in 0.5f..150f) rawWatts else 0f
         val speed =
             when {
-                isWireless -> "Wireless"
-                watts >= 25f -> "Super Fast"
-                watts >= 12f -> "Fast"
-                watts > 0f -> "Charging"
+                isWireless ->
+                    context.getString(SettingsLibR.string.battery_info_status_charging_wireless)
+                watts >= 25f -> context.getString(R.string.zeroone_turbo_charging)
+                watts >= 12f ->
+                    context.getString(SettingsLibR.string.battery_info_status_charging_fast_v2)
+                watts > 0f -> context.getString(SettingsLibR.string.battery_info_status_charging)
                 else -> ""
             }
         return BatteryTelemetry(wattage = watts, temperatureC = tempC, speedLabel = speed)

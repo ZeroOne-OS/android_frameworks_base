@@ -179,6 +179,9 @@ internal fun PillEventIcon(
             }
             Icon(icon, null, tint = color, modifier = Modifier.size(SizeBadge))
         }
+        is IslandEvent.Navigation,
+        is IslandEvent.MissedCall,
+        is IslandEvent.LowBattery -> StaticPillEventIcon(event, tint)
         is IslandEvent.Otp ->
             Icon(Icons.Filled.Password, null, tint = tint ?: IndigoAccent, modifier = Modifier.size(SizeBadge))
         is IslandEvent.Privacy -> {
@@ -1257,14 +1260,13 @@ internal fun PillEventText(
             }
             MarqueeLabel(label, color, modifier)
         }
+        is IslandEvent.Navigation -> MarqueeLabel(event.title, overrideColor ?: BlueAccent, modifier)
+        is IslandEvent.MissedCall -> MarqueeLabel(event.title, overrideColor ?: RedAccent, modifier)
+        is IslandEvent.LowBattery -> MarqueeLabel("${event.level}%", overrideColor ?: RedAccent, modifier)
         is IslandEvent.Otp ->
             MarqueeLabel(event.code, overrideColor ?: IndigoAccent, modifier)
         is IslandEvent.Privacy -> {
-            val label = when {
-                event.camera && event.mic -> "Cam·Mic"
-                event.camera -> "Cam"
-                else -> "Mic"
-            }
+            val label = privacySensors(event.camera, event.mic)
             MarqueeLabel(label, overrideColor ?: GreenAccent, modifier)
         }
         is IslandEvent.BiometricUnlock -> MarqueeLabel(stringResource(R.string.ax_dynamic_bar_unlocked), overrideColor ?: GreenAccent, modifier)

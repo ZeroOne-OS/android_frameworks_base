@@ -50,4 +50,22 @@
     <string name="status_bar_ims_icon_design_lines">Du rêz</string>
     <string name="status_bar_ims_icon_design_handset">Destika telefonê</string>
     <string name="quick_settings_adaptive_tone_label">Tona adapteyî</string>
+    <string name="zeroone_island_voice_call">Banga dengî</string>
+    <string name="zeroone_island_video_call">Banga vîdyoyê</string>
+    <string name="zeroone_island_group_call">Banga komê</string>
+    <string name="zeroone_island_not_in_contacts">Di nav têkiliyên te de nîne</string>
+    <string name="zeroone_island_calling">Tê gerîn…</string>
+    <string name="zeroone_island_join">Tevlî bibe</string>
+    <string name="zeroone_island_return">Vegere</string>
+    <string name="zeroone_island_copy_code">Kodê kopî bike</string>
+    <string name="zeroone_island_code_from">Kod ji %1$s</string>
+    <string name="zeroone_island_earbuds_case">Qalik</string>
+    <string name="zeroone_island_protect_battery">Bataryayê biparêze</string>
+    <string name="zeroone_island_battery_low">Batarya kêm e</string>
+    <string name="zeroone_island_slide_to_dim">Ji bo kêmkirinê bikişîne</string>
+    <string name="dynamic_island_alarm_title">Alarma din</string>
+    <string name="dynamic_island_alarm_in_minutes">piştî %1$d xulekan</string>
+    <string name="dynamic_island_alarm_in_hours">piştî %1$d saetan</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">piştî %1$d saet %2$d xulekan</string>
+    <string name="dynamic_island_alarm_in_days">piştî %1$d rojan</string>
 </resources>

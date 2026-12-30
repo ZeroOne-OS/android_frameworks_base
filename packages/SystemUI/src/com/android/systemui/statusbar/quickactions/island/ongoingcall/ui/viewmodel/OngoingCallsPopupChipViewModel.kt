@@ -14,6 +14,7 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.lifecycle.Hydrator
+import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.island.ui.model.ChipIcon
 import com.android.systemui.statusbar.quickactions.island.ui.model.ColorsModel
 import com.android.systemui.statusbar.quickactions.island.ui.model.PopupChipId
@@ -22,13 +23,15 @@ import com.android.systemui.statusbar.quickactions.island.ui.model.PopupContentM
 import com.android.systemui.statusbar.quickactions.island.ui.viewmodel.IslandChipViewModel
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
+/**
+ * The calls of the island. One that rings comes first, and a second call shows beside the first as
+ * its own chip.
+ */
 class OngoingCallsPopupChipViewModel
 @AssistedInject
 constructor(
@@ -37,81 +40,75 @@ constructor(
 ) : IslandChipViewModel, ExclusiveActivatable() {
     private val hydrator = Hydrator("OngoingCallsPopupChipViewModel.hydrator")
 
-    private val timerFlow = flow {
-        while (true) {
-            emit(System.currentTimeMillis())
-            delay(1000)
-        }
-    }
-
-    override val chip: PopupChipModel by
+    val chips: List<PopupChipModel.Shown> by
         hydrator.hydratedStateOf(
-            traceName = "chip",
-            initialValue = PopupChipModel.Hidden(PopupChipId.OngoingCall),
+            traceName = "chips",
+            initialValue = emptyList(),
             source =
                 axDynamicBarInteractor.settings.isDynamicIslandCallsActive.flatMapLatest { enabled ->
                     if (!enabled) {
-                        flowOf(PopupChipModel.Hidden(PopupChipId.OngoingCall))
+                        flowOf(emptyList())
                     } else {
                         axDynamicBarInteractor.uiState
                             .map { uiState ->
-                                uiState.events.firstOrNull { it is IslandEvent.Call }
-                                    as? IslandEvent.Call
+                                uiState.events
+                                    .filterIsInstance<IslandEvent.Call>()
+                                    .sortedByDescending { it.isRinging }
+                                    .take(MAX_CALLS)
                             }
                             .distinctUntilChanged()
-                            .flatMapLatest { event ->
-                                if (event == null) {
-                                    flowOf(PopupChipModel.Hidden(PopupChipId.OngoingCall))
-                                } else if (event.connected && event.callStartTimeMs > 0L) {
-                                    timerFlow.map { currentTime ->
-                                        toPopupChipModel(event, currentTime)
-                                    }
-                                } else {
-                                    flowOf(toPopupChipModel(event, currentTime = 0L))
-                                }
-                            }
+                            .map(::toPopupChipModels)
                     }
                 },
         )
+
+    override val chip: PopupChipModel
+        get() = chips.firstOrNull() ?: PopupChipModel.Hidden(PopupChipId.OngoingCall)
+
+    /** The call that waits, or null when there is only one. */
+    val secondChip: PopupChipModel.Shown?
+        get() = chips.getOrNull(1)
 
     override suspend fun onActivated(): Nothing {
         hydrator.activate()
     }
 
-    private fun toPopupChipModel(event: IslandEvent.Call, currentTime: Long): PopupChipModel {
-        val iconModel =
-            Icon.Resource(
-                resId = com.android.systemui.res.R.drawable.ic_call,
-                contentDescription = ContentDescription.Loaded(event.callerName ?: "Call"),
-            )
-        val chipText =
-            if (event.connected && event.callStartTimeMs > 0L) {
-                val elapsedSecs =
-                    ((currentTime - event.callStartTimeMs) / 1000).coerceAtLeast(0)
-                String.format("%d:%02d", elapsedSecs / 60, elapsedSecs % 60)
-            } else {
+    private fun toPopupChipModels(calls: List<IslandEvent.Call>): List<PopupChipModel.Shown> =
+        calls.mapIndexed { index, event ->
+            val name =
                 event.callerName?.takeIf { it.isNotBlank() }
                     ?: event.number?.takeIf { it.isNotBlank() }
                     ?: context.getString(
-                        if (event.callType.contains("incoming", ignoreCase = true)) {
-                            com.android.systemui.res.R.string.ax_dynamic_bar_incoming_call
-                        } else {
-                            com.android.systemui.res.R.string.ax_dynamic_bar_call
-                        }
+                        if (event.isRinging) R.string.ax_dynamic_bar_incoming_call
+                        else R.string.ax_dynamic_bar_call
                     )
-            }
-        return PopupChipModel.Shown(
-            chipId = PopupChipId.OngoingCall,
-            icons = listOf(ChipIcon(icon = iconModel)),
-            chipText = chipText,
-            colors = ColorsModel.DynamicIsland,
-            contentDescription = event.callerName,
-            popupContent = PopupContentModel.OngoingCall(event),
-        )
-    }
+            PopupChipModel.Shown(
+                chipId = if (index == 0) PopupChipId.OngoingCall else PopupChipId.SecondCall,
+                icons =
+                    listOf(
+                        ChipIcon(
+                            icon =
+                                Icon.Resource(
+                                    resId = R.drawable.ic_call,
+                                    contentDescription = ContentDescription.Loaded(name),
+                                )
+                        )
+                    ),
+                chipText = name,
+                colors = ColorsModel.DynamicIsland,
+                contentDescription = name,
+                popupContent =
+                    PopupContentModel.OngoingCall(
+                        event = event,
+                        other = calls.getOrNull(1 - index),
+                    ),
+            )
+        }
 
     @AssistedFactory
     interface Factory {
         fun create(): OngoingCallsPopupChipViewModel
     }
 }
+
+private const val MAX_CALLS = 2

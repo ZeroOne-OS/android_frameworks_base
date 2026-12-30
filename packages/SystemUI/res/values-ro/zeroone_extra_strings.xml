@@ -174,4 +174,22 @@
     <string name="status_bar_ims_icon_design_lines">Două rânduri</string>
     <string name="status_bar_ims_icon_design_handset">Receptor</string>
     <string name="quick_settings_adaptive_tone_label">Nuanță adaptivă</string>
+    <string name="zeroone_island_voice_call">Apel vocal</string>
+    <string name="zeroone_island_video_call">Apel video</string>
+    <string name="zeroone_island_group_call">Apel de grup</string>
+    <string name="zeroone_island_not_in_contacts">Nu este în agenda ta</string>
+    <string name="zeroone_island_calling">Se apelează…</string>
+    <string name="zeroone_island_join">Alătură-te</string>
+    <string name="zeroone_island_return">Înapoi</string>
+    <string name="zeroone_island_copy_code">Copiază codul</string>
+    <string name="zeroone_island_code_from">Cod de la %1$s</string>
+    <string name="zeroone_island_earbuds_case">Carcasă</string>
+    <string name="zeroone_island_protect_battery">Protejează bateria</string>
+    <string name="zeroone_island_battery_low">Baterie descărcată</string>
+    <string name="zeroone_island_slide_to_dim">Glisează pentru a reduce lumina</string>
+    <string name="dynamic_island_alarm_title">Următoarea alarmă</string>
+    <string name="dynamic_island_alarm_in_minutes">în %1$d min</string>
+    <string name="dynamic_island_alarm_in_hours">în %1$d h</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">în %1$d h și %2$d min</string>
+    <string name="dynamic_island_alarm_in_days">în %1$d z</string>
 </resources>

@@ -168,4 +168,22 @@
     <string name="status_bar_ims_icon_design_lines">Twee regels</string>
     <string name="status_bar_ims_icon_design_handset">Telefoonhoorn</string>
     <string name="quick_settings_adaptive_tone_label">Adaptieve tint</string>
+    <string name="zeroone_island_voice_call">Spraakoproep</string>
+    <string name="zeroone_island_video_call">Videogesprek</string>
+    <string name="zeroone_island_group_call">Groepsgesprek</string>
+    <string name="zeroone_island_not_in_contacts">Niet in je contacten</string>
+    <string name="zeroone_island_calling">Bellen…</string>
+    <string name="zeroone_island_join">Deelnemen</string>
+    <string name="zeroone_island_return">Terug</string>
+    <string name="zeroone_island_copy_code">Code kopiëren</string>
+    <string name="zeroone_island_code_from">Code van %1$s</string>
+    <string name="zeroone_island_earbuds_case">Oplaadcase</string>
+    <string name="zeroone_island_protect_battery">Batterij beschermen</string>
+    <string name="zeroone_island_battery_low">Batterij bijna leeg</string>
+    <string name="zeroone_island_slide_to_dim">Schuif om te dimmen</string>
+    <string name="dynamic_island_alarm_title">Volgende wekker</string>
+    <string name="dynamic_island_alarm_in_minutes">over %1$d min</string>
+    <string name="dynamic_island_alarm_in_hours">over %1$d u</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">over %1$d u %2$d min</string>
+    <string name="dynamic_island_alarm_in_days">over %1$d d</string>
 </resources>

@@ -125,10 +125,19 @@ constructor(
     private val _tripEvents = MutableStateFlow<List<IslandEvent.Trip>>(emptyList())
     val tripEvents: StateFlow<List<IslandEvent.Trip>> = _tripEvents.asStateFlow()
 
+    private val _navigationEvents = MutableStateFlow<List<IslandEvent.Navigation>>(emptyList())
+    val navigationEvents: StateFlow<List<IslandEvent.Navigation>> = _navigationEvents.asStateFlow()
+
+    private val _missedCallEvents = MutableStateFlow<List<IslandEvent.MissedCall>>(emptyList())
+    val missedCallEvents: StateFlow<List<IslandEvent.MissedCall>> = _missedCallEvents.asStateFlow()
+
     private val _otpEvent = MutableStateFlow<IslandEvent.Otp?>(null)
     val otpEvent: StateFlow<IslandEvent.Otp?> = _otpEvent.asStateFlow()
 
+    /** Swiped away; they stay hidden until their notification is gone. */
     private val dismissedTripKeys = mutableSetOf<String>()
+    private val dismissedNavigationKeys = mutableSetOf<String>()
+    private val dismissedMissedCallKeys = mutableSetOf<String>()
 
     private val _nowPlayingEvent = MutableStateFlow<IslandEvent.NowPlaying?>(null)
     val nowPlayingEvent: StateFlow<IslandEvent.NowPlaying?> = _nowPlayingEvent.asStateFlow()
@@ -269,6 +278,10 @@ constructor(
                 IslandTripAndOtpParser.forgetTrip(sbn.key)
                 _tripEvents.value =
                     _tripEvents.value.filter { it.sbn.key != sbn.key }
+                dismissedNavigationKeys.remove(sbn.key)
+                _navigationEvents.update { list -> list.filter { it.sbn.key != sbn.key } }
+                dismissedMissedCallKeys.remove(sbn.key)
+                _missedCallEvents.update { list -> list.filter { it.sbn.key != sbn.key } }
 
                 if (_otpEvent.value?.key == sbn.key) {
                     _otpEvent.value = null
@@ -442,6 +455,7 @@ constructor(
                                 startTimeMs = startTime,
                                 actions = notifActions,
                                 pausedDurationMs = 0L,
+                                sbn = sbn,
                             )
                         )
                         return
@@ -466,6 +480,7 @@ constructor(
                             appName = title.ifEmpty { existing.appName },
                             state = RecordingState.SAVED,
                             actions = notifActions,
+                            sbn = sbn,
                         )
                     )
                     return
@@ -525,6 +540,24 @@ constructor(
                             allowHeuristicPromote
                         }
 
+                if (
+                    sbn.isOngoing &&
+                        category == Notification.CATEGORY_NAVIGATION &&
+                        "navigation" !in disabledTypes &&
+                        handleNavigation(sbn, extras)
+                ) {
+                    return
+                }
+
+                if (
+                    category == Notification.CATEGORY_MISSED_CALL &&
+                        (notifFlags and Notification.FLAG_GROUP_SUMMARY) == 0 &&
+                        "call" !in disabledTypes
+                ) {
+                    // The normal alert still follows.
+                    handleMissedCall(sbn, extras)
+                }
+
                 if (sbn.isOngoing && "trip" !in disabledTypes && sbn.key !in dismissedTripKeys) {
                     val tripTitle = extras.getText("android.title") ?: ""
                     val tripText =
@@ -566,6 +599,15 @@ constructor(
                 if (isLowPriorityOrSilent) return
                 if (!settings.isNotificationEventsActive()) return
                 if (zeroOneNotificationFilter.shouldSuppressPopup(sbn)) return
+                // The centered island warns about the same level itself, with a battery saver button.
+                if (
+                    pkg == context.packageName &&
+                        sbn.tag == LOW_BATTERY_TAG &&
+                        settings.isDynamicIslandEnabled.value &&
+                        "charging" !in disabledTypes
+                ) {
+                    return
+                }
                 if (category == Notification.CATEGORY_TRANSPORT ||
                     category == Notification.CATEGORY_SERVICE ||
                     category == Notification.CATEGORY_SYSTEM
@@ -819,6 +861,10 @@ constructor(
         _sportsEvents.value = emptyList()
         _nowPlayingEvent.value = null
         _tripEvents.value = emptyList()
+        _navigationEvents.value = emptyList()
+        _missedCallEvents.value = emptyList()
+        dismissedNavigationKeys.clear()
+        dismissedMissedCallKeys.clear()
         _otpEvent.value = null
         IslandTripAndOtpParser.clearAllTrips()
         nowPlayingNotificationKey = null
@@ -898,6 +944,16 @@ constructor(
         _tripEvents.value = _tripEvents.value.filter { it.sbn.key != key }
     }
 
+    fun clearNavigation(key: String) {
+        dismissedNavigationKeys.add(key)
+        _navigationEvents.update { list -> list.filter { it.sbn.key != key } }
+    }
+
+    fun clearMissedCall(key: String) {
+        dismissedMissedCallKeys.add(key)
+        _missedCallEvents.update { list -> list.filter { it.sbn.key != key } }
+    }
+
     fun clearOtp() {
         _otpEvent.value = null
     }
@@ -942,6 +998,7 @@ constructor(
             }
         }
 
+        val ownRemainingMs = endTimeMs - System.currentTimeMillis()
         if (isPaused && endTimeMs > System.currentTimeMillis()) {
             val existing = lastTimer
             if (existing != null && existing.endTimeMs > 0L) {
@@ -951,6 +1008,18 @@ constructor(
 
         val actions = extractNotificationActions(sbn)
         val isNewTimer = timerNotificationKey != sbn.key
+        // A paused timer has no end time, so what is left of it is kept as it was when it stopped.
+        val pausedRemainingMs =
+            when {
+                !isPaused -> 0L
+                ownRemainingMs > 0L -> ownRemainingMs
+                isNewTimer -> 0L
+                else ->
+                    lastTimer?.let { last ->
+                        if (last.isPaused) last.pausedRemainingMs
+                        else last.endTimeMs - System.currentTimeMillis()
+                    } ?: 0L
+            }.coerceAtLeast(0L)
         if (isNewTimer && endTimeMs > 0L) {
             timerOriginalDurationMs = (endTimeMs - System.currentTimeMillis()).coerceAtLeast(1000L)
         }
@@ -962,6 +1031,8 @@ constructor(
                 appIcon = icon,
                 isPaused = isPaused,
                 actions = actions,
+                pausedRemainingMs = pausedRemainingMs,
+                sbn = sbn,
             )
         timerNotificationKey = sbn.key
         lastTimer = event
@@ -1166,12 +1237,81 @@ constructor(
                 actions = actions,
                 connected = connected,
                 controls = controls,
+                appName = loadAppNameCached(sbn.packageName),
+                isVideo = extras.getBoolean(Notification.EXTRA_CALL_IS_VIDEO),
+                isGroup =
+                    (extras.getParcelableArrayList(
+                            Notification.EXTRA_PEOPLE_LIST,
+                            Person::class.java,
+                        )?.size ?: 0) > 1,
+                appActions = actions.filterNot { it.action.isCallControl(controls) },
             )
 
         val current = _callEvents.value.toMutableList()
         current.removeAll { it.sbn.key == sbn.key }
         current.add(0, event)
         _callEvents.value = current
+    }
+
+    /** True for a button [callControls] already covers. */
+    private fun Notification.Action.isCallControl(controls: IslandEvent.CallControls): Boolean =
+        actionIntent == controls.answer ||
+            actionIntent == controls.decline ||
+            actionIntent == controls.hangUp ||
+            actionIntent == controls.speaker ||
+            actionIntent == controls.mute
+
+    /**
+     * Shows the next turn. False when the notification has no words of its own to show, which leaves
+     * it to the general ongoing handling.
+     */
+    private fun handleNavigation(sbn: StatusBarNotification, extras: Bundle): Boolean {
+        val title = extras.getText(Notification.EXTRA_TITLE)?.trim().orEmpty()
+        val text = extras.getText(Notification.EXTRA_TEXT)?.trim().orEmpty()
+        if (title.isEmpty() && text.isEmpty()) return false
+        if (sbn.key in dismissedNavigationKeys) return true
+        val event =
+            IslandEvent.Navigation(
+                appName = loadAppNameCached(sbn.packageName),
+                title = title.ifEmpty { text },
+                text = if (title.isEmpty()) "" else text,
+                side = extras.getText(Notification.EXTRA_SUB_TEXT)?.trim().orEmpty(),
+                turnIcon =
+                    try {
+                        sbn.notification?.getLargeIcon()?.loadDrawable(context)
+                    } catch (_: Exception) {
+                        null
+                    },
+                sbn = sbn,
+                actions = extractNotificationActions(sbn),
+            )
+        _navigationEvents.update { list -> list.filter { it.sbn.key != sbn.key } + event }
+        return true
+    }
+
+    private fun handleMissedCall(sbn: StatusBarNotification, extras: Bundle) {
+        if (sbn.key in dismissedMissedCallKeys) return
+        val title = extras.getText(Notification.EXTRA_TITLE)?.trim().orEmpty()
+        val text = extras.getText(Notification.EXTRA_TEXT)?.trim().orEmpty()
+        // The dialer's title is "Missed call" and its text the caller; other apps start with the name.
+        val callerInText = sbn.packageName == DIALER_PACKAGE && text.isNotEmpty()
+        val event =
+            IslandEvent.MissedCall(
+                appName = loadAppNameCached(sbn.packageName),
+                title = if (callerInText) text else title,
+                text = if (callerInText) title else text,
+                timeMs = sbn.notification?.`when`?.takeIf { it > 0L } ?: sbn.postTime,
+                callerPhoto =
+                    try {
+                        sbn.notification?.getLargeIcon()?.loadDrawable(context)
+                    } catch (_: Exception) {
+                        null
+                    },
+                sbn = sbn,
+                actions = extractNotificationActions(sbn),
+            )
+        if (event.title.isEmpty()) return
+        _missedCallEvents.update { list -> listOf(event) + list.filter { it.sbn.key != sbn.key } }
     }
 
     /** The call buttons, with the dialer's speaker and mute toggles and their current state. */
@@ -1316,6 +1456,9 @@ constructor(
             _sportsEvents.value.filter { it.sbn?.packageName !in excluded }
         _callEvents.value =
             _callEvents.value.filter { it.sbn.packageName !in excluded }
+        _tripEvents.update { list -> list.filter { it.sbn.packageName !in excluded } }
+        _navigationEvents.update { list -> list.filter { it.sbn.packageName !in excluded } }
+        _missedCallEvents.update { list -> list.filter { it.sbn.packageName !in excluded } }
         synchronized(notificationLock) {
             val removedKeys = _notificationEvents.value
                 .filter { it.sbn.packageName in excluded }
@@ -1330,6 +1473,9 @@ constructor(
             _promotedOngoingEvents.value.filter { it.sbn.key != key && it.sbn.packageName != pkg }
         _sportsEvents.value =
             _sportsEvents.value.filter { it.key != key && it.sbn?.packageName != pkg }
+        _tripEvents.update { list -> list.filter { it.sbn.packageName != pkg } }
+        _navigationEvents.update { list -> list.filter { it.sbn.packageName != pkg } }
+        _missedCallEvents.update { list -> list.filter { it.sbn.packageName != pkg } }
         synchronized(notificationLock) {
             activeNotificationKeys.remove(key)
             _notificationEvents.update { list ->
@@ -1578,6 +1724,11 @@ constructor(
 }
 
 private fun Bundle.getText(key: String): String? = getCharSequence(key)?.toString()
+
+private const val DIALER_PACKAGE = "com.android.dialer"
+
+/** The tag of the system's own battery warnings, from PowerNotificationWarnings. */
+private const val LOW_BATTERY_TAG = "low_battery"
 
 private const val DIALER_SPEAKER_ON = "com.android.incallui.ACTION_TURN_ON_SPEAKER"
 private const val DIALER_SPEAKER_OFF = "com.android.incallui.ACTION_TURN_OFF_SPEAKER"

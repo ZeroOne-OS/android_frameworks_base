@@ -1,11 +1,13 @@
 package com.android.systemui.axdynamicbar.domain
 
 import android.app.Notification
+import android.content.Intent
 import android.database.ContentObserver
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.provider.Settings.Global
 import com.android.systemui.axdynamicbar.data.IslandEventRepository
 import com.android.systemui.axdynamicbar.model.IslandEvent
@@ -37,6 +39,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -131,9 +134,18 @@ constructor(
     private val statusBlocking: Boolean
         get() = _isDozing.value || isDreaming
 
+    /** Whether the centered island is on, which then shows [IslandEvent.CENTER_TYPES]. */
+    private val inCenter: Boolean
+        get() = settings.isDynamicIslandEnabled.value
+
     companion object {
         private const val TAG = "AxDynamicBarInteractor"
         private const val NOTIF_ALERT_DURATION_MS = 4500L
+
+        // How long the centered island keeps what the chip beside the clock may keep for longer.
+        private const val CENTER_CHARGING_MS = 5_000L
+        private const val CENTER_CLIPBOARD_MS = 8_000L
+        private const val CENTER_BLUETOOTH_MS = 12_000L
 
         private fun IslandEvent.Notification.isActiveCall(): Boolean {
             val extras = sbn.notification?.extras ?: return false
@@ -149,9 +161,14 @@ constructor(
 
         settings.init()
 
-        repository.system.onChargingStarted = { scheduleAutoDismiss(it) }
+        repository.system.onChargingStarted = {
+            scheduleAutoDismiss(it, if (inCenter) CENTER_CHARGING_MS else null)
+        }
+        repository.system.onLowBattery = { scheduleAutoDismiss(it) }
         repository.system.onRingerChanged = { scheduleAutoDismiss(it) }
-        repository.system.onClipboardCopied = { scheduleAutoDismiss(it) }
+        repository.system.onClipboardCopied = {
+            scheduleAutoDismiss(it, if (inCenter) CENTER_CLIPBOARD_MS else null)
+        }
 
         repository.notification.activeMediaPackageProvider = { repository.media.activeMediaPackage }
         settings.activeMediaPackageProvider = { repository.media.activeMediaPackage }
@@ -169,6 +186,29 @@ constructor(
                     scheduleAutoDismiss(event, 5_000L)
                 }
             }
+        }
+
+        applicationScope.launch {
+            repository.notification.otpEvent.collect { event ->
+                if (event != null) scheduleAutoDismiss(event)
+            }
+        }
+
+        applicationScope.launch {
+            // A device that just connected is news for a moment, not for as long as it is in use.
+            repository.connectivity.bluetoothEvent
+                .distinctUntilChangedBy { it?.address }
+                .collect { event ->
+                    if (event != null && inCenter) scheduleAutoDismiss(event, CENTER_BLUETOOTH_MS)
+                }
+        }
+
+        applicationScope.launch {
+            // The microphone only stays off for the call it was turned off in.
+            repository.notification.callEvents
+                .map { calls -> calls.any { it.connected } }
+                .distinctUntilChanged()
+                .collect { inCall -> if (!inCall) unmuteCallMic() }
         }
 
         applicationScope.launch {
@@ -361,6 +401,7 @@ constructor(
                 settings.isDynamicIslandCallsActive,
                 settings.keyguardBatteryChipMode,
                 settings.isGamingModeActive,
+                settings.isDynamicIslandEnabled,
             ) { args ->
                 @Suppress("UNCHECKED_CAST")
                 val raw = args[0] as List<IslandEvent>
@@ -402,6 +443,7 @@ constructor(
                     lockscreenMediaLyricsEnabled = lockscreenMediaLyricsEnabled,
                     isDynamicIslandOngoingActive = isDynamicIslandOngoingActive,
                     isDynamicIslandCallsActive = isDynamicIslandCallsActive,
+                    isDynamicIslandEnabled = args[11] as Boolean,
                     batteryChipMode = batteryChipMode,
                 )
             }.collect { result ->
@@ -415,7 +457,7 @@ constructor(
                 val isDynamicIslandCallsActive = result.isDynamicIslandCallsActive
                 val batteryChipMode = result.batteryChipMode
 
-                if (!isMainEnabled && !lockscreenMediaEnabled && !lockscreenMediaLyricsEnabled && !isDynamicIslandOngoingActive && !isDynamicIslandCallsActive) return@collect
+                if (!isMainEnabled && !lockscreenMediaEnabled && !lockscreenMediaLyricsEnabled && !result.isDynamicIslandEnabled) return@collect
 
                 dismissedEventIds.removeAll { id -> rawEvents.none { it.id == id } }
                 val events = rawEvents.filter { e ->
@@ -433,7 +475,8 @@ constructor(
                         } else {
                             (isMainEnabled && e !is IslandEvent.KeyguardIndication) ||
                                 (e is IslandEvent.PromotedOngoing && isDynamicIslandOngoingActive) ||
-                                (e is IslandEvent.Call && isDynamicIslandCallsActive)
+                                (e is IslandEvent.Call && isDynamicIslandCallsActive) ||
+                                (e.isForCenter && result.isDynamicIslandEnabled)
                         }
                 }
 
@@ -564,6 +607,10 @@ constructor(
                     event.team2Name,
                 )
             is IslandEvent.Trip -> repository.notification.clearTrip(event.sbn.key)
+            is IslandEvent.Navigation ->
+                repository.notification.clearNavigation(event.sbn.key)
+            is IslandEvent.MissedCall ->
+                repository.notification.clearMissedCall(event.sbn.key)
             is IslandEvent.Otp -> repository.notification.clearOtp()
             is IslandEvent.Privacy -> repository.privacy.clear()
             is IslandEvent.NowPlaying -> repository.notification.dismissNowPlaying()
@@ -573,13 +620,18 @@ constructor(
             is IslandEvent.Bluetooth -> repository.connectivity.clearBluetooth()
             is IslandEvent.Hotspot -> repository.connectivity.clearHotspot()
             is IslandEvent.Charging -> repository.system.clearCharging()
+            is IslandEvent.LowBattery -> repository.system.clearLowBattery()
             is IslandEvent.Alarm -> repository.notification.clearAlarm()
             is IslandEvent.Call -> repository.notification.clearCall(event.sbn.key)
             is IslandEvent.Timer -> repository.notification.clearTimer()
             is IslandEvent.Stopwatch -> repository.notification.clearStopwatch()
             is IslandEvent.RingerMode -> repository.system.clearRinger()
             is IslandEvent.Vpn -> repository.connectivity.clearVpn()
-            is IslandEvent.Clipboard -> repository.system.clearClipboard()
+            is IslandEvent.Clipboard ->
+                // Beside the clock this is the clipboard history and clearing it is the point. The
+                // centered island only shows what was copied, for a moment.
+                if (inCenter) repository.system.hideClipboard()
+                else repository.system.clearClipboard()
             is IslandEvent.Notification -> repository.notification.dismissNotification(event)
             is IslandEvent.AppSwitch -> repository.appTracking.clear()
             is IslandEvent.Torch -> {
@@ -607,7 +659,14 @@ constructor(
 
     override fun onNotificationInteractionEnd(eventId: String) {
         val event = _uiState.value.events.find { it.id == eventId } ?: return
-        scheduleAutoDismiss(event)
+        val centerMs =
+            when (event) {
+                is IslandEvent.Charging -> CENTER_CHARGING_MS
+                is IslandEvent.Clipboard -> CENTER_CLIPBOARD_MS
+                is IslandEvent.Bluetooth -> CENTER_BLUETOOTH_MS
+                else -> null
+            }
+        scheduleAutoDismiss(event, centerMs?.takeIf { inCenter })
     }
 
     override fun onNotificationAlertInteractionStart() {
@@ -781,6 +840,44 @@ constructor(
 
     override fun toggleTorch() = repository.torch.toggleTorch()
 
+    private val _isCallMicMuted = MutableStateFlow(false)
+    override val isCallMicMuted: StateFlow<Boolean> = _isCallMicMuted.asStateFlow()
+
+    override fun toggleCallMic() {
+        val mute = !_isCallMicMuted.value
+        audioManager.isMicrophoneMute = mute
+        _isCallMicMuted.value = mute
+    }
+
+    private fun unmuteCallMic() {
+        if (!_isCallMicMuted.value) return
+        audioManager.isMicrophoneMute = false
+        _isCallMicMuted.value = false
+    }
+
+    override val isChargeLimitOn: StateFlow<Boolean?> = repository.system.isChargeLimitOn
+
+    override fun toggleChargeLimit() = repository.system.toggleChargeLimit()
+
+    override fun turnOffHotspot() = repository.connectivity.turnOffHotspot()
+
+    override fun turnOnBatterySaver() = repository.system.turnOnBatterySaver()
+
+    override fun openBluetoothSettings() {
+        activityStarter.postStartActivityDismissingKeyguard(
+            Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+            0,
+        )
+    }
+
+    override fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        activityStarter.postStartActivityDismissingKeyguard(
+            Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            0,
+        )
+    }
+
     override fun launchNotificationDismissingKeyguard(event: IslandEvent.Notification) {
         val intent = event.sbn.notification?.contentIntent ?: return
         activityStarter.startPendingIntentDismissingKeyguard(intent)
@@ -878,5 +975,6 @@ private data class FilteredEventsResult(
     val lockscreenMediaLyricsEnabled: Boolean,
     val isDynamicIslandOngoingActive: Boolean,
     val isDynamicIslandCallsActive: Boolean,
+    val isDynamicIslandEnabled: Boolean,
     val batteryChipMode: Int,
 )

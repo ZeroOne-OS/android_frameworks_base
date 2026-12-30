@@ -185,4 +185,22 @@
     <string name="status_bar_ims_icon_design_lines">Két sor</string>
     <string name="status_bar_ims_icon_design_handset">Telefonkagyló</string>
     <string name="quick_settings_adaptive_tone_label">Adaptív színárnyalat</string>
+    <string name="zeroone_island_voice_call">Hanghívás</string>
+    <string name="zeroone_island_video_call">Videóhívás</string>
+    <string name="zeroone_island_group_call">Csoportos hívás</string>
+    <string name="zeroone_island_not_in_contacts">Nincs a névjegyei között</string>
+    <string name="zeroone_island_calling">Hívás…</string>
+    <string name="zeroone_island_join">Csatlakozás</string>
+    <string name="zeroone_island_return">Vissza</string>
+    <string name="zeroone_island_copy_code">Kód másolása</string>
+    <string name="zeroone_island_code_from">Kód innen: %1$s</string>
+    <string name="zeroone_island_earbuds_case">Tok</string>
+    <string name="zeroone_island_protect_battery">Akkumulátor védelme</string>
+    <string name="zeroone_island_battery_low">Alacsony töltöttség</string>
+    <string name="zeroone_island_slide_to_dim">Csúsztassa a halványításhoz</string>
+    <string name="dynamic_island_alarm_title">Következő ébresztés</string>
+    <string name="dynamic_island_alarm_in_minutes">%1$d perc múlva</string>
+    <string name="dynamic_island_alarm_in_hours">%1$d óra múlva</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">%1$d óra %2$d perc múlva</string>
+    <string name="dynamic_island_alarm_in_days">%1$d nap múlva</string>
 </resources>

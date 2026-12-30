@@ -185,4 +185,22 @@
     <string name="status_bar_ims_icon_design_lines">Dua baris</string>
     <string name="status_bar_ims_icon_design_handset">Gagang telepon</string>
     <string name="quick_settings_adaptive_tone_label">Rona adaptif</string>
+    <string name="zeroone_island_voice_call">Panggilan suara</string>
+    <string name="zeroone_island_video_call">Panggilan video</string>
+    <string name="zeroone_island_group_call">Panggilan grup</string>
+    <string name="zeroone_island_not_in_contacts">Tidak ada di kontak Anda</string>
+    <string name="zeroone_island_calling">Memanggil…</string>
+    <string name="zeroone_island_join">Gabung</string>
+    <string name="zeroone_island_return">Kembali</string>
+    <string name="zeroone_island_copy_code">Salin kode</string>
+    <string name="zeroone_island_code_from">Kode dari %1$s</string>
+    <string name="zeroone_island_earbuds_case">Kotak</string>
+    <string name="zeroone_island_protect_battery">Lindungi baterai</string>
+    <string name="zeroone_island_battery_low">Baterai lemah</string>
+    <string name="zeroone_island_slide_to_dim">Geser untuk meredupkan</string>
+    <string name="dynamic_island_alarm_title">Alarm berikutnya</string>
+    <string name="dynamic_island_alarm_in_minutes">%1$d mnt lagi</string>
+    <string name="dynamic_island_alarm_in_hours">%1$d jam lagi</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">%1$d jam %2$d mnt lagi</string>
+    <string name="dynamic_island_alarm_in_days">%1$d hari lagi</string>
 </resources>

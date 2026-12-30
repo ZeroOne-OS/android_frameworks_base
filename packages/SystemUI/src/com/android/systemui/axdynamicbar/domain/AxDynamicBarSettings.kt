@@ -6,6 +6,7 @@ import android.os.UserHandle
 import android.provider.Settings
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.shared.EVENT_TYPE_IDS
+import com.android.systemui.axdynamicbar.shared.IslandLook
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.util.settings.SecureSettings
@@ -32,6 +33,7 @@ class AxDynamicBarSettings @Inject constructor(
         const val KEY_COMPACT_NOTIFICATIONS = "ax_dynamic_bar_compact_notifications"
         const val KEY_CHIP_STYLE = "ax_dynamic_bar_chip_style"
         const val KEY_THEME = "ax_dynamic_bar_theme"
+        const val KEY_LOOK = IslandLook.KEY
         const val KEY_EXCLUDED_APPS = "ax_dynamic_bar_excluded_apps"
         const val KEY_ALERT_TIMEOUT = "ax_dynamic_bar_alert_timeout"
         const val KEY_NOTIF_ALERT_STYLE = "ax_dynamic_bar_notif_style"
@@ -221,6 +223,7 @@ class AxDynamicBarSettings @Inject constructor(
             UserHandle.USER_ALL,
         )
         listOf(
+            KEY_LOOK,
             KEY_NOTIF_ALERT_STYLE,
             KEY_OPEN_ANIM_STYLE,
             KEY_MEDIA_PILL_GESTURES,
@@ -289,7 +292,14 @@ class AxDynamicBarSettings @Inject constructor(
         _chipStyle.value =
             secureSettings.getIntForUser(KEY_CHIP_STYLE, 0, UserHandle.USER_CURRENT)
         _islandTheme.value =
-            secureSettings.getIntForUser(KEY_THEME, 0, UserHandle.USER_CURRENT)
+            IslandLook.themeFor(
+                    look =
+                        IslandLook.fromId(
+                            secureSettings.getIntForUser(KEY_LOOK, 0, UserHandle.USER_CURRENT)
+                        ),
+                    themeId = secureSettings.getIntForUser(KEY_THEME, 0, UserHandle.USER_CURRENT),
+                )
+                .id
 
         val diEnabled = systemSettings.getIntForUser(Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND, 0, UserHandle.USER_CURRENT) == 1
         _isDynamicIslandEnabled.value = diEnabled

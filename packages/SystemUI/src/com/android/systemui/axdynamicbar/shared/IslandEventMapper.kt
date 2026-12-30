@@ -19,8 +19,10 @@ package com.android.systemui.axdynamicbar.shared
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AvTimer
+import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.CallMissed
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.Pause
@@ -115,6 +118,21 @@ internal fun eventStyleFor(event: IslandEvent): EventStyle = when (event) {
             IslandEvent.TripType.PACKAGE -> Icons.Filled.LocalShipping
         },
         labelRes = R.string.ax_dynamic_bar_on,
+    )
+    is IslandEvent.Navigation -> EventStyle(
+        accent = BlueAccent,
+        icon = Icons.Filled.Navigation,
+        labelRes = R.string.ax_dynamic_bar_on,
+    )
+    is IslandEvent.MissedCall -> EventStyle(
+        accent = RedAccent,
+        icon = Icons.Filled.CallMissed,
+        labelRes = R.string.ax_dynamic_bar_call,
+    )
+    is IslandEvent.LowBattery -> EventStyle(
+        accent = RedAccent,
+        icon = Icons.Filled.BatteryAlert,
+        labelRes = R.string.zeroone_island_battery_low,
     )
     is IslandEvent.Otp -> EventStyle(
         accent = IndigoAccent,

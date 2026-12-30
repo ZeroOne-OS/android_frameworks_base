@@ -29,6 +29,7 @@ val Kosmos.dynamicIslandViewModelFactory: DynamicIslandViewModel.Factory by
                     alarmChip = HiddenIslandChip(PopupChipId.Alarm),
                     ongoingCallChip = HiddenIslandChip(PopupChipId.OngoingCall),
                     promotedOngoingChip = HiddenIslandChip(PopupChipId.PromotedOngoing),
+                    eventChip = HiddenIslandChip(PopupChipId.Event("")),
                 )
             }
         }

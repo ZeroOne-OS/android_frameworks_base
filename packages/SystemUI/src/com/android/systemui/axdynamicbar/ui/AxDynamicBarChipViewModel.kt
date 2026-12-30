@@ -14,6 +14,7 @@ import com.android.systemui.statusbar.policy.BatteryController
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -67,14 +68,27 @@ constructor(
             .distinctUntilChanged()
             .stateIn(applicationScope, SharingStarted.Eagerly, false)
 
+    /** What the centered island shows while unlocked, which the chip then leaves to it. */
+    private val shownInCenter: Flow<(IslandEvent) -> Boolean> =
+        combine(
+            interactor.settings.isDynamicIslandEnabled,
+            interactor.settings.isDynamicIslandOngoingActive,
+            interactor.settings.isDynamicIslandCallsActive,
+        ) { enabled, ongoing, calls ->
+            { event: IslandEvent ->
+                (enabled && event.isForCenter) ||
+                    (ongoing && event is IslandEvent.PromotedOngoing) ||
+                    (calls && event is IslandEvent.Call)
+            }
+        }
+
     val chipState: StateFlow<AxDynamicBarChipState?> =
         combine(
                 interactor.uiState,
                 interactor.isOnKeyguard,
                 interactor.settings.isEnabled,
-                interactor.settings.isDynamicIslandOngoingActive,
-                interactor.settings.isDynamicIslandCallsActive,
-            ) { uiState, onKeyguard, isMainEnabled, islandHasOngoing, islandHasCalls ->
+                shownInCenter,
+            ) { uiState, onKeyguard, isMainEnabled, isShownInCenter ->
                 if (!uiState.shouldShow) return@combine null
                 // When only the centered Dynamic Island is enabled (not AxDynamicBar), keep the
                 // left status bar chip hidden; notification alerts still render at top-center via
@@ -82,14 +96,7 @@ constructor(
                 if (!onKeyguard && !isMainEnabled) return@combine null
                 val filteredEvents =
                     uiState.events.filter { event ->
-                        // The centered island already shows each ongoing update and call on its own chip.
-                        if (
-                            !onKeyguard &&
-                                ((islandHasOngoing && event is IslandEvent.PromotedOngoing) ||
-                                    (islandHasCalls && event is IslandEvent.Call))
-                        ) {
-                            return@filter false
-                        }
+                        if (!onKeyguard && isShownInCenter(event)) return@filter false
                         interactor.settings.isEventEnabled(event) ||
                             (event is IslandEvent.Media &&
                                 onKeyguard &&

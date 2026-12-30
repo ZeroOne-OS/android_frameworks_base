@@ -48,7 +48,6 @@ import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.shared.*
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.res.R
-import com.android.systemui.statusbar.quickactions.island.ui.compose.CallIslandCard
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -279,10 +278,12 @@ private fun SingleObsidianEventCapsule(
                 lyricsModel = if (hasLyrics) model else null,
             )
         }
-        is IslandEvent.Call -> {
-            CallIslandCard(event = event, modifier = Modifier.fillMaxWidth())
-        }
         else -> {
+            val activity = ownActivityFor(event, interactor)
+            if (activity != null) {
+                IslandActivityCard(activity)
+                return
+            }
             val aura = obsidianAuraFor(event)
             PrimaryCard(accent = aura) {
                 AnimatedContent(
@@ -309,20 +310,16 @@ private fun SingleObsidianEventCapsule(
     }
 }
 
+/** Null for what has a content of its own here, such as the clipboard with its history. */
+@Composable
+private fun ownActivityFor(event: IslandEvent, interactor: IslandActions): IslandActivity? =
+    if (event is IslandEvent.Clipboard) null else islandActivityFor(event, interactor)
+
 @Composable
 private fun obsidianAuraFor(event: IslandEvent): Color =
     when (event) {
         is IslandEvent.Torch -> ObsidianAmber
-        is IslandEvent.Charging -> ObsidianEmerald
-        is IslandEvent.AudioRecording -> ObsidianCrimson
-        is IslandEvent.Timer -> ObsidianSky
         is IslandEvent.Stopwatch -> ObsidianEmerald
-        is IslandEvent.Trip -> when (event.type) {
-            IslandEvent.TripType.RIDE -> ObsidianEmerald
-            IslandEvent.TripType.FOOD -> ObsidianAmber
-            IslandEvent.TripType.PACKAGE -> ObsidianSky
-        }
-        is IslandEvent.Otp -> ObsidianAccent
         is IslandEvent.Privacy -> ObsidianEmerald
         else -> accentColorFor(event)
     }
@@ -350,32 +347,27 @@ internal fun ExpandedEventContent(
     interactor: IslandActions,
     hapticsViewModelFactory: SliderHapticsViewModel.Factory,
 ) {
+    val activity = ownActivityFor(event, interactor)
+    if (activity != null) {
+        IslandActivityBody(activity)
+        return
+    }
     when (event) {
-        is IslandEvent.AudioRecording -> AudioRecordingExpanded(event, interactor)
-        is IslandEvent.PromotedOngoing -> PromotedOngoingExpanded(event, interactor)
         is IslandEvent.Sports -> SportsExpanded(event, interactor)
-        is IslandEvent.Trip -> TripExpanded(event, interactor)
-        is IslandEvent.Otp -> OtpExpanded(event, interactor)
         is IslandEvent.Privacy -> PrivacyExpanded(event, interactor)
         is IslandEvent.NowPlaying -> NowPlayingExpanded(event, interactor)
         is IslandEvent.Media -> MediaExpanded(event, interactor)
-        is IslandEvent.Bluetooth -> BluetoothExpanded(event, interactor)
-        is IslandEvent.Hotspot -> HotspotExpanded(event)
-        is IslandEvent.Charging -> ChargingExpanded(event)
         is IslandEvent.Alarm -> AlarmExpanded(event, interactor)
-        is IslandEvent.Timer -> TimerExpanded(event, interactor)
         is IslandEvent.Stopwatch -> StopwatchExpanded(event, interactor)
         is IslandEvent.RingerMode -> RingerModeExpanded(event, interactor)
         is IslandEvent.Vpn -> VpnExpanded(event)
         is IslandEvent.Clipboard -> ClipboardExpanded(event, interactor)
-        is IslandEvent.Call ->
-            CallIslandCard(event = event, modifier = Modifier.fillMaxWidth())
         is IslandEvent.Notification -> NotificationExpanded(event, interactor)
         is IslandEvent.AppSwitch -> AppHistoryExpanded(event, interactor)
         is IslandEvent.Torch -> TorchExpanded(event, interactor, hapticsViewModelFactory)
         is IslandEvent.BiometricUnlock -> BiometricUnlockExpanded(event)
-        is IslandEvent.KeyguardIndication -> {}
-        is IslandEvent.AospChip -> {}
+        // The rest is an activity, or has nothing to open.
+        else -> {}
     }
 }
 

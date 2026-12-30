@@ -45,10 +45,16 @@ sealed class PopupChipId(val value: String) {
 
     data object OngoingCall : PopupChipId("OngoingCall")
 
+    /** The call that waits while [OngoingCall] is ringing or going on. */
+    data object SecondCall : PopupChipId("SecondCall")
+
     data object PromotedOngoing : PopupChipId("PromotedOngoing")
 
     /** One chip for a single promoted ongoing notification. */
     data class PromotedOngoingItem(val key: String) : PopupChipId("PromotedOngoing:$key")
+
+    /** One chip for a single event of the dynamic bar. */
+    data class Event(val id: String) : PopupChipId("Event:$id")
 
     data object AvControlsIndicator : PopupChipId("AvControlsIndicator")
 
@@ -85,7 +91,11 @@ sealed interface PopupContentModel {
 
     data class PromotedOngoing(val event: IslandEvent.PromotedOngoing) : PopupContentModel
 
-    data class OngoingCall(val event: IslandEvent.Call) : PopupContentModel
+    /** [other] is a second call that goes on at the same time. */
+    data class OngoingCall(val event: IslandEvent.Call, val other: IslandEvent.Call? = null) :
+        PopupContentModel
+
+    data class Event(val event: IslandEvent) : PopupContentModel
 }
 
 /** Model for individual status bar popup chips. */

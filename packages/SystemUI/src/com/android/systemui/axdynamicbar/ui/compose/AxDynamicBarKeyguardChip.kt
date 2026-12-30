@@ -1067,15 +1067,14 @@ private fun KeyguardPrimaryText(event: IslandEvent, color: Color, modifier: Modi
         is IslandEvent.Trip -> MarqueeText(
             event.eta?.let { "${event.appName} · $it" } ?: event.title, color, modifier,
         )
+        is IslandEvent.Navigation -> MarqueeText(event.title, color, modifier)
+        is IslandEvent.MissedCall -> MarqueeText(event.title, color, modifier)
+        is IslandEvent.LowBattery -> MarqueeText("${event.level}%", color, modifier)
         is IslandEvent.Otp -> MarqueeText(
-            "OTP · ${event.appName}", color, modifier,
+            stringResource(R.string.zeroone_island_code_from, event.appName), color, modifier,
         )
         is IslandEvent.Privacy -> MarqueeText(
-            when {
-                event.camera && event.mic -> "Camera & Mic"
-                event.camera -> "Camera"
-                else -> "Microphone"
-            },
+            privacySensors(event.camera, event.mic),
             color,
             modifier,
         )
@@ -1101,6 +1100,9 @@ private fun secondaryTextFor(event: IslandEvent): String? = when (event) {
         listOfNotNull(watts, event.timeRemaining).joinToString(" · ").takeIf { it.isNotEmpty() }
     }
     is IslandEvent.Trip -> event.eta ?: event.text.takeIf { it.isNotBlank() }?.take(28)
+    is IslandEvent.Navigation -> event.text.takeIf { it.isNotBlank() }?.take(28)
+    is IslandEvent.MissedCall -> event.text.takeIf { it.isNotBlank() }?.take(28)
+    is IslandEvent.LowBattery -> stringResource(R.string.zeroone_island_battery_low)
     is IslandEvent.Privacy -> event.apps.joinToString(", ") { it.label }.takeIf { it.isNotBlank() }
     is IslandEvent.Otp -> null
     is IslandEvent.Bluetooth -> event.batterySummary()

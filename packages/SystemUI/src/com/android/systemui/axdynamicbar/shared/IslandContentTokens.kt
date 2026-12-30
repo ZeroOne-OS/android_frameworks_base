@@ -202,7 +202,9 @@ enum class DynamicIslandTheme(val id: Int) {
     HYPER_OS(3),
     NEON_GLOW(4),
     MINIMAL_LIGHT(5),
-    LIQUID_ACRYLIC(6);
+    LIQUID_ACRYLIC(6),
+    /** Draws [IslandLook.INK]. Never stored as a theme, see [IslandLook.themeFor]. */
+    INK(7);
 
     companion object {
         fun fromId(id: Int): DynamicIslandTheme =
@@ -247,20 +249,18 @@ enum class IslandOpenAnimStyle(val id: Int) {
 }
 
 /**
- * Observes `Settings.Secure.ax_dynamic_bar_theme` live so centered Dynamic Island surfaces
- * (`StatusBarDynamicIslandChip` and `StatusBarPopup`) react instantly to theme switches.
+ * Observes the look and the theme live so centered Dynamic Island surfaces
+ * (`StatusBarDynamicIslandChip` and `StatusBarPopup`) react instantly to a switch.
  */
 @Composable
 internal fun rememberObservedIslandTheme(): DynamicIslandTheme {
     val context = LocalContext.current
+    fun readInt(key: String): Int =
+        Settings.Secure.getIntForUser(context.contentResolver, key, 0, UserHandle.USER_CURRENT)
     fun read(): DynamicIslandTheme =
-        DynamicIslandTheme.fromId(
-            Settings.Secure.getIntForUser(
-                context.contentResolver,
-                "ax_dynamic_bar_theme",
-                DynamicIslandTheme.OBSIDIAN.id,
-                UserHandle.USER_CURRENT,
-            )
+        IslandLook.themeFor(
+            look = IslandLook.fromId(readInt(IslandLook.KEY)),
+            themeId = readInt("ax_dynamic_bar_theme"),
         )
     var theme by remember(context) { mutableStateOf(read()) }
     DisposableEffect(context) {
@@ -270,12 +270,14 @@ internal fun rememberObservedIslandTheme(): DynamicIslandTheme {
                     theme = read()
                 }
             }
-        context.contentResolver.registerContentObserver(
-            Settings.Secure.getUriFor("ax_dynamic_bar_theme"),
-            false,
-            observer,
-            UserHandle.USER_ALL,
-        )
+        listOf("ax_dynamic_bar_theme", IslandLook.KEY).forEach { key ->
+            context.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(key),
+                false,
+                observer,
+                UserHandle.USER_ALL,
+            )
+        }
         theme = read()
         onDispose { context.contentResolver.unregisterContentObserver(observer) }
     }
@@ -389,7 +391,7 @@ private fun islandThemePalette(theme: DynamicIslandTheme): IslandThemePalette {
                 secondary = scheme.onSurfaceVariant,
                 pillBg = scheme.secondaryContainer.copy(alpha = if (darkSurface) 0.55f else 0.78f),
                 iconBtnBg = scheme.surfaceContainerHighest,
-                cornerRadius = 28.dp,
+                cornerRadius = 34.dp,
                 auraAlpha = 0.10f,
                 useLiveBlur = false,
                 hasBorder = false,
@@ -493,6 +495,24 @@ private fun islandThemePalette(theme: DynamicIslandTheme): IslandThemePalette {
             accentBorder = false,
             shadowElevation = 22.dp,
             pagerDotInactive = Color.White.copy(alpha = 0.36f),
+        )
+        DynamicIslandTheme.INK -> IslandThemePalette(
+            bg = Color.Black,
+            blurBg = Color.Black,
+            surface = Color(0xFF1A1F21),
+            border = Color.Transparent,
+            onCard = Color.White,
+            secondary = Color(0xFFA9B5B9),
+            pillBg = Color(0xFF23292B),
+            iconBtnBg = Color(0xFF23292B),
+            cornerRadius = 44.dp,
+            auraAlpha = 0f,
+            useLiveBlur = false,
+            hasBorder = false,
+            borderWidth = 0.dp,
+            accentBorder = false,
+            shadowElevation = 18.dp,
+            pagerDotInactive = Color.White.copy(alpha = 0.32f),
         )
     }
 }
@@ -638,6 +658,7 @@ internal fun statusBarDynamicChipFill(accent: Color): Color {
         DynamicIslandTheme.NEON_GLOW -> lerp(Color(0xFF000000), accent, 0.14f)
         DynamicIslandTheme.MINIMAL_LIGHT -> lerp(Color(0xFFF8F9FC), accent, 0.10f)
         DynamicIslandTheme.LIQUID_ACRYLIC -> lerp(Color(0xD60C0E16), accent, 0.22f)
+        DynamicIslandTheme.INK -> Color.Black
     }
 }
 
@@ -655,6 +676,7 @@ internal fun statusBarDynamicChipBorder(accent: Color): Color? {
         DynamicIslandTheme.NEON_GLOW -> accent.copy(alpha = 0.78f)
         DynamicIslandTheme.MINIMAL_LIGHT -> Color.Black.copy(alpha = 0.08f)
         DynamicIslandTheme.LIQUID_ACRYLIC -> Color.White.copy(alpha = 0.44f)
+        DynamicIslandTheme.INK -> null
     }
 }
 

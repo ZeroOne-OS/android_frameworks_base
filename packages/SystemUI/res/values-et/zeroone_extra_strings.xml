@@ -77,4 +77,22 @@
     <string name="status_bar_ims_icon_design_lines">Kaks rida</string>
     <string name="status_bar_ims_icon_design_handset">Telefonitoru</string>
     <string name="quick_settings_adaptive_tone_label">Kohanduv toon</string>
+    <string name="zeroone_island_voice_call">Häälkõne</string>
+    <string name="zeroone_island_video_call">Videokõne</string>
+    <string name="zeroone_island_group_call">Grupikõne</string>
+    <string name="zeroone_island_not_in_contacts">Pole teie kontaktides</string>
+    <string name="zeroone_island_calling">Helistamine…</string>
+    <string name="zeroone_island_join">Liitu</string>
+    <string name="zeroone_island_return">Tagasi</string>
+    <string name="zeroone_island_copy_code">Kopeeri kood</string>
+    <string name="zeroone_island_code_from">Kood saatjalt %1$s</string>
+    <string name="zeroone_island_earbuds_case">Karp</string>
+    <string name="zeroone_island_protect_battery">Kaitse akut</string>
+    <string name="zeroone_island_battery_low">Aku on tühjenemas</string>
+    <string name="zeroone_island_slide_to_dim">Hämardamiseks lohistage</string>
+    <string name="dynamic_island_alarm_title">Järgmine äratus</string>
+    <string name="dynamic_island_alarm_in_minutes">%1$d min pärast</string>
+    <string name="dynamic_island_alarm_in_hours">%1$d t pärast</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">%1$d t %2$d min pärast</string>
+    <string name="dynamic_island_alarm_in_days">%1$d p pärast</string>
 </resources>

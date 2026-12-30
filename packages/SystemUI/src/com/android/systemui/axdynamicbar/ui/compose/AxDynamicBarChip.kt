@@ -191,7 +191,7 @@ fun AxDynamicBarChip(
                                         viewModel.interactor.copySensitiveToClipboard(current.code)
                                         Toast.makeText(
                                             localContext,
-                                            "Copied OTP: ${current.code}",
+                                            localContext.getString(R.string.clipboard_overlay_text_copied),
                                             Toast.LENGTH_SHORT,
                                         ).show()
                                         viewModel.interactor.dismissEvent(current)

@@ -178,4 +178,22 @@
     <string name="status_bar_ims_icon_design_lines">Duas linhas</string>
     <string name="status_bar_ims_icon_design_handset">Auscultador</string>
     <string name="quick_settings_adaptive_tone_label">Tom adaptável</string>
+    <string name="zeroone_island_voice_call">Chamada de voz</string>
+    <string name="zeroone_island_video_call">Videochamada</string>
+    <string name="zeroone_island_group_call">Chamada de grupo</string>
+    <string name="zeroone_island_not_in_contacts">Não está nos seus contactos</string>
+    <string name="zeroone_island_calling">A chamar…</string>
+    <string name="zeroone_island_join">Aderir</string>
+    <string name="zeroone_island_return">Voltar</string>
+    <string name="zeroone_island_copy_code">Copiar código</string>
+    <string name="zeroone_island_code_from">Código de %1$s</string>
+    <string name="zeroone_island_earbuds_case">Estojo</string>
+    <string name="zeroone_island_protect_battery">Proteger bateria</string>
+    <string name="zeroone_island_battery_low">Bateria fraca</string>
+    <string name="zeroone_island_slide_to_dim">Deslize para diminuir a luz</string>
+    <string name="dynamic_island_alarm_title">Próximo alarme</string>
+    <string name="dynamic_island_alarm_in_minutes">dentro de %1$d min</string>
+    <string name="dynamic_island_alarm_in_hours">dentro de %1$d h</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">dentro de %1$d h e %2$d min</string>
+    <string name="dynamic_island_alarm_in_days">dentro de %1$d d</string>
 </resources>

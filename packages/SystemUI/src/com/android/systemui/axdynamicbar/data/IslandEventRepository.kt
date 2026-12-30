@@ -67,36 +67,7 @@ constructor(
         if (listenersStarted) return
         listenersStarted = true
         Log.d(TAG, "Starting event listeners")
-        syncDisabledTypes()
-
-        val isMainEnabled = settings.isEnabled.value
-        val isLockscreenMediaEnabled = settings.isLockscreenMediaEnabled.value
-        val isLockscreenMediaLyricsEnabled = settings.isLockscreenMediaLyricsEnabled.value
-        val isDynamicIslandEnabled = settings.isDynamicIslandEnabled.value
-        val isDynamicIslandOngoingActive = settings.isDynamicIslandOngoingActive.value
-        val isDynamicIslandCallsActive = settings.isDynamicIslandCallsActive.value
-
-        if (isMainEnabled) {
-            if (isTypeEnabled("media") || isLockscreenMediaEnabled || isLockscreenMediaLyricsEnabled) media.startListening()
-            if (isTypeEnabled("bluetooth")) connectivity.startBluetooth()
-            if (isTypeEnabled("hotspot")) connectivity.startHotspot()
-            if (isTypeEnabled("vpn")) connectivity.startVpn()
-            if (isTypeEnabled("charging")) system.startCharging()
-            if (isTypeEnabled("ringer")) system.startRinger()
-            if (isTypeEnabled("clipboard")) system.startClipboard()
-            notification.startListening()
-            if (isTypeEnabled("app_switch")) appTracking.startListening()
-            if (isTypeEnabled("torch")) torch.startListening()
-            if (isTypeEnabled("biometric_unlock")) biometric.startListening()
-            if (isTypeEnabled("privacy")) privacy.startListening()
-        } else {
-            if (isLockscreenMediaEnabled || isLockscreenMediaLyricsEnabled) {
-                media.startListening()
-            }
-            if (isDynamicIslandEnabled || isDynamicIslandOngoingActive || isDynamicIslandCallsActive) {
-                notification.startListening()
-            }
-        }
+        syncListeners()
     }
 
     fun stopListening() {
@@ -104,8 +75,13 @@ constructor(
         listenersStarted = false
         Log.d(TAG, "Stopping event listeners")
         media.stopListening()
-        connectivity.stopListening()
-        system.stopListening()
+        // Each source runs on its own switch, so each one is stopped on its own as well.
+        connectivity.stopBluetooth()
+        connectivity.stopHotspot()
+        connectivity.stopVpn()
+        system.stopCharging()
+        system.stopRinger()
+        system.stopClipboard()
         notification.stopListening()
         torch.stopListening()
         appTracking.stopListening()
@@ -115,64 +91,64 @@ constructor(
 
     fun refreshListeners() {
         if (!listenersStarted) return
+        syncListeners()
+    }
+
+    /**
+     * Runs exactly the sources that something shows: the chip beside the clock takes all of them,
+     * the centered island those in [IslandEvent.CENTER_TYPES], the lockscreen its media.
+     */
+    private fun syncListeners() {
         syncDisabledTypes()
 
-        val isMainEnabled = settings.isEnabled.value
-        val isLockscreenMediaEnabled = settings.isLockscreenMediaEnabled.value
-        val isLockscreenMediaLyricsEnabled = settings.isLockscreenMediaLyricsEnabled.value
-        val isDynamicIslandEnabled = settings.isDynamicIslandEnabled.value
-        val isDynamicIslandOngoingActive = settings.isDynamicIslandOngoingActive.value
-        val isDynamicIslandCallsActive = settings.isDynamicIslandCallsActive.value
+        val side = settings.isEnabled.value
+        val center = settings.isDynamicIslandEnabled.value
+        val lockscreenMedia =
+            settings.isLockscreenMediaEnabled.value || settings.isLockscreenMediaLyricsEnabled.value
 
-        if (isMainEnabled) {
-            if (isTypeEnabled("media") || isLockscreenMediaEnabled || isLockscreenMediaLyricsEnabled) media.startListening()
-            else media.stopListening()
+        fun run(wanted: Boolean, start: () -> Unit, stop: () -> Unit) =
+            if (wanted) start() else stop()
 
-            if (isTypeEnabled("bluetooth")) connectivity.startBluetooth()
-            else connectivity.stopBluetooth()
-            if (isTypeEnabled("hotspot")) connectivity.startHotspot()
-            else connectivity.stopHotspot()
-            if (isTypeEnabled("vpn")) connectivity.startVpn()
-            else connectivity.stopVpn()
-
-            if (isTypeEnabled("charging")) system.startCharging()
-            else system.stopCharging()
-            if (isTypeEnabled("ringer")) system.startRinger()
-            else system.stopRinger()
-            if (isTypeEnabled("clipboard")) system.startClipboard()
-            else system.stopClipboard()
-
-            notification.startListening()
-
-            if (isTypeEnabled("app_switch")) appTracking.startListening()
-            else appTracking.stopListening()
-            if (isTypeEnabled("torch")) torch.startListening()
-            else torch.stopListening()
-            if (isTypeEnabled("biometric_unlock")) biometric.startListening()
-            else biometric.stopListening()
-            if (isTypeEnabled("privacy")) privacy.startListening()
-            else privacy.stopListening()
-
-        } else {
-            connectivity.stopListening()
-            system.stopListening()
-            torch.stopListening()
-            appTracking.stopListening()
-            biometric.stopListening()
-            privacy.stopListening()
-
-            if (isLockscreenMediaEnabled || isLockscreenMediaLyricsEnabled) {
-                media.startListening()
-            } else {
-                media.stopListening()
-            }
-
-            if (isDynamicIslandEnabled || isDynamicIslandOngoingActive || isDynamicIslandCallsActive) {
-                notification.startListening()
-            } else {
-                notification.stopListening()
-            }
-        }
+        run(
+            (side && isTypeEnabled("media")) || lockscreenMedia,
+            media::startListening,
+            media::stopListening,
+        )
+        run(
+            (side || center) && isTypeEnabled("bluetooth"),
+            connectivity::startBluetooth,
+            connectivity::stopBluetooth,
+        )
+        run(
+            (side || center) && isTypeEnabled("hotspot"),
+            connectivity::startHotspot,
+            connectivity::stopHotspot,
+        )
+        run(side && isTypeEnabled("vpn"), connectivity::startVpn, connectivity::stopVpn)
+        run(
+            (side || center) && isTypeEnabled("charging"),
+            system::startCharging,
+            system::stopCharging,
+        )
+        run(side && isTypeEnabled("ringer"), system::startRinger, system::stopRinger)
+        run(
+            (side || center) && isTypeEnabled("clipboard"),
+            system::startClipboard,
+            system::stopClipboard,
+        )
+        run(side || center, notification::startListening, notification::stopListening)
+        run(
+            side && isTypeEnabled("app_switch"),
+            appTracking::startListening,
+            appTracking::stopListening,
+        )
+        run(side && isTypeEnabled("torch"), torch::startListening, torch::stopListening)
+        run(
+            side && isTypeEnabled("biometric_unlock"),
+            biometric::startListening,
+            biometric::stopListening,
+        )
+        run(side && isTypeEnabled("privacy"), privacy::startListening, privacy::stopListening)
     }
 
     private fun syncDisabledTypes() {
@@ -186,9 +162,13 @@ constructor(
         }
         val tripAndOtpGroup = combine(
             notification.tripEvents,
+            notification.navigationEvents,
+            notification.missedCallEvents,
             notification.otpEvent,
-        ) { trips, otp ->
+        ) { trips, navigation, missedCalls, otp ->
             (if (isTypeEnabled("trip")) trips else emptyList()) +
+                (if (isTypeEnabled("navigation")) navigation else emptyList()) +
+                (if (isTypeEnabled("call")) missedCalls else emptyList()) +
                 listOfNotNull(otp?.takeIf { isTypeEnabled("otp") })
         }
         val promotedGroup = combine(
@@ -234,21 +214,25 @@ constructor(
             m?.takeIf { isTypeEnabled("media") || lockscreenMediaActive }
         }
 
+        val batteryEvents =
+            combine(system.chargingEvent, system.lowBatteryEvent) { charging, low ->
+                if (isTypeEnabled("charging")) listOfNotNull(charging, low) else emptyList()
+            }
+
         val midGroup =
             combine(
                 activeMediaEventFlow,
                 connectivity.bluetoothEvent,
                 connectivity.hotspotEvent,
-                system.chargingEvent,
+                batteryEvents,
                 notification.alarmEvent,
-            ) { m, bt, hotspot, charging, alarm ->
+            ) { m, bt, hotspot, battery, alarm ->
                 listOfNotNull(
                     m,
                     bt?.takeIf { isTypeEnabled("bluetooth") },
                     hotspot?.takeIf { isTypeEnabled("hotspot") },
-                    charging?.takeIf { isTypeEnabled("charging") },
                     alarm?.takeIf { isTypeEnabled("alarm") },
-                )
+                ) + battery
             }
         val lowGroupA =
             combine(

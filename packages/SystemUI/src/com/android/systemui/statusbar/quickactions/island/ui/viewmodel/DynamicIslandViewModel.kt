@@ -28,6 +28,7 @@ import com.android.systemui.statusbar.chips.call.ui.viewmodel.CallChipViewModel
 import com.android.systemui.statusbar.chips.ui.viewmodel.IslandChipClaims
 import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.statusbar.quickactions.island.alarm.ui.viewmodel.AlarmPopupChipViewModel
+import com.android.systemui.statusbar.quickactions.island.event.ui.viewmodel.IslandEventPopupChipViewModel
 import com.android.systemui.statusbar.quickactions.island.flashlight.ui.viewmodel.FlashlightPopupChipViewModel
 import com.android.systemui.statusbar.quickactions.island.livescore.ui.viewmodel.LiveScorePopupChipViewModel
 import com.android.systemui.statusbar.quickactions.island.media.ui.viewmodel.MediaControlChipViewModel
@@ -62,6 +63,7 @@ internal constructor(
     private val alarmChip: IslandChipViewModel,
     private val ongoingCallChip: IslandChipViewModel,
     private val promotedOngoingChip: IslandChipViewModel,
+    private val eventChip: IslandChipViewModel,
     private val keyguardStateController: KeyguardStateController? = null,
     private val shadeInteractor: ShadeInteractor? = null,
 ) : ExclusiveActivatable() {
@@ -77,6 +79,7 @@ internal constructor(
         alarmChipFactory: AlarmPopupChipViewModel.Factory,
         ongoingCallChipFactory: OngoingCallsPopupChipViewModel.Factory,
         promotedOngoingChipFactory: PromotedOngoingPopupChipViewModel.Factory,
+        eventChipFactory: IslandEventPopupChipViewModel.Factory,
         keyguardStateController: KeyguardStateController,
         shadeInteractor: ShadeInteractor,
     ) : this(
@@ -89,6 +92,7 @@ internal constructor(
         alarmChip = alarmChipFactory.create(),
         ongoingCallChip = ongoingCallChipFactory.create(),
         promotedOngoingChip = promotedOngoingChipFactory.create(),
+        eventChip = eventChipFactory.create(),
         keyguardStateController = keyguardStateController,
         shadeInteractor = shadeInteractor,
     )
@@ -103,7 +107,7 @@ internal constructor(
                 isZeroEngineGameActive = readZeroEngineGameActive()
                 if (!isDynamicIslandEnabled) {
                     currentShownPopupChipId = null
-                } else if (isInGame() && currentShownPopupChipId != PopupChipId.OngoingCall) {
+                } else if (isInGame() && !currentShownPopupChipId.isCall()) {
                     currentShownPopupChipId = null
                 }
             }
@@ -170,7 +174,7 @@ internal constructor(
         if (top == foregroundPackage) return
         foregroundPackage = top
         // Opening a game (ZeroEngine list or CATEGORY_GAME) hides non-call popups immediately.
-        if (isInGame() && currentShownPopupChipId != PopupChipId.OngoingCall) {
+        if (isInGame() && !currentShownPopupChipId.isCall()) {
             currentShownPopupChipId = null
         }
         // Opening the player a media chip belongs to puts that popup away. Other chips stay.
@@ -186,6 +190,13 @@ internal constructor(
     /** Every ongoing update the island is showing, one chip per notification. */
     private val promotedOngoingChips: List<PopupChipModel.Shown>
         get() = (promotedOngoingChip as? PromotedOngoingPopupChipViewModel)?.chips.orEmpty()
+
+    /** Directions, codes, timers and the rest of what the dynamic bar knows about. */
+    private val eventChips: List<PopupChipModel.Shown>
+        get() = (eventChip as? IslandEventPopupChipViewModel)?.chips.orEmpty()
+
+    private val secondCallChip: PopupChipModel.Shown?
+        get() = (ongoingCallChip as? OngoingCallsPopupChipViewModel)?.secondChip
 
     private val incomingPopupChipBundle: PopupChipBundle by derivedStateOf {
         PopupChipBundle(
@@ -217,11 +228,11 @@ internal constructor(
                 bundle.ongoingCall,
             )
             .filterIsInstance<PopupChipModel.Shown>()
+            .plus(listOfNotNull(secondCallChip))
             .plus(promotedOngoingChips)
+            .plus(eventChips)
             .filterNot { chip ->
-                inGame &&
-                    chip.chipId != PopupChipId.OngoingCall &&
-                    chip.chipId != PopupChipId.Alarm
+                inGame && !chip.chipId.isCall() && chip.chipId != PopupChipId.Alarm
             }
             .filterNot { it.isOwnedByForegroundApp() }
             .filterNot { chip ->
@@ -241,6 +252,10 @@ internal constructor(
                             hiddenChips[chip.chipId] = chip.hideKey()
                             if (chip.popupContent is PopupContentModel.PromotedOngoing) {
                                 (promotedOngoingChip as? PromotedOngoingPopupChipViewModel)
+                                    ?.dismiss(chip.popupContent.event)
+                            }
+                            if (chip.popupContent is PopupContentModel.Event) {
+                                (eventChip as? IslandEventPopupChipViewModel)
                                     ?.dismiss(chip.popupContent.event)
                             }
                             if (currentShownPopupChipId == chip.chipId) {
@@ -290,7 +305,9 @@ internal constructor(
                                 promotedOngoingChip.chip,
                             )
                             .filterIsInstance<PopupChipModel.Shown>()
+                            .plus(listOfNotNull(secondCallChip))
                             .plus(promotedOngoingChips)
+                            .plus(eventChips)
                             .associate { it.chipId to it.hideKey() }
                     }
                     .collect { present ->
@@ -309,6 +326,7 @@ internal constructor(
             launch { alarmChip.activate() }
             launch { ongoingCallChip.activate() }
             launch { promotedOngoingChip.activate() }
+            launch { eventChip.activate() }
             try {
                 awaitCancellation()
             } finally {
@@ -347,6 +365,7 @@ internal constructor(
                 )
             is PopupContentModel.OngoingCall -> !content.event.connected
             is PopupContentModel.PromotedOngoing -> content.event.sbn.key
+            is PopupContentModel.Event -> content.event.id
             else -> null
         }
 
@@ -360,6 +379,7 @@ internal constructor(
                         is PopupContentModel.OngoingCall ->
                             CallChipViewModel.KEY_PREFIX + content.event.sbn.key
                         is PopupContentModel.PromotedOngoing -> content.event.sbn.key
+                        is PopupContentModel.Event -> content.event.source?.key
                         else -> null
                     }
                 },
@@ -372,12 +392,16 @@ internal constructor(
         this != PopupChipId.AvControlsIndicator &&
             this != PopupChipId.ShareScreenPrivacyIndicator
 
+    private fun PopupChipId?.isCall(): Boolean =
+        this == PopupChipId.OngoingCall || this == PopupChipId.SecondCall
+
     private fun PopupChipModel.Shown.isOwnedByForegroundApp(): Boolean {
         val open = foregroundPackage ?: return false
         return when (val content = popupContent) {
             is PopupContentModel.Media -> content.model.packageName == open
             is PopupContentModel.OngoingCall -> content.event.sbn.packageName == open
             is PopupContentModel.PromotedOngoing -> content.event.sbn.packageName == open
+            is PopupContentModel.Event -> content.event.source?.packageName == open
             else -> false
         }
     }
@@ -397,10 +421,7 @@ internal constructor(
             snapshotFlow {
                     val call = ongoingCallChip.chip as? PopupChipModel.Shown
                     val event = (call?.popupContent as? PopupContentModel.OngoingCall)?.event
-                    val ringing =
-                        event != null &&
-                            !event.connected &&
-                            event.callType == "Phone:incoming"
+                    val ringing = event?.isRinging == true
                     CallAutoOpen(
                         chipId = if (event != null) call.chipId else null,
                         key = event?.sbn?.key,

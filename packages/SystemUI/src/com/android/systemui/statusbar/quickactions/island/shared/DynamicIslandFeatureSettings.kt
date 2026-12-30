@@ -42,6 +42,9 @@ object DynamicIslandFeatureSettings {
     const val HEIGHT_SCALE = Settings.System.STATUS_BAR_DYNAMIC_ISLAND_HEIGHT_SCALE
     const val VERTICAL_OFFSET = Settings.System.STATUS_BAR_DYNAMIC_ISLAND_VERTICAL_OFFSET
 
+    /** Room for a time or a name beside the camera. */
+    const val WIDTH_DEFAULT = 172
+
     const val SCALE_MIN = 0.7f
     const val SCALE_MAX = 1.4f
     private const val SCALE_PERCENT_DEFAULT = 100
@@ -99,11 +102,11 @@ object DynamicIslandFeatureSettings {
     fun observeDynamicIslandEnabled(context: Context): Flow<Boolean> =
         observeDynamicIslandFeatureEnabled(context, SHOW_DYNAMIC_ISLAND, defaultValue = false)
 
-    fun ContentResolver.readDynamicIslandWidth(defaultValue: Int = 96): Int {
+    fun ContentResolver.readDynamicIslandWidth(defaultValue: Int = WIDTH_DEFAULT): Int {
         return Settings.System.getIntForUser(this, WIDTH, defaultValue, UserHandle.USER_CURRENT)
     }
 
-    fun observeDynamicIslandWidth(context: Context, defaultValue: Int = 96): Flow<Int> =
+    fun observeDynamicIslandWidth(context: Context, defaultValue: Int = WIDTH_DEFAULT): Flow<Int> =
         callbackFlow {
             val observer =
                 object : ContentObserver(Handler(Looper.getMainLooper())) {

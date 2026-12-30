@@ -274,4 +274,22 @@
     <string name="status_bar_ims_icon_design_lines">Две строки</string>
     <string name="status_bar_ims_icon_design_handset">Телефонная трубка</string>
     <string name="quick_settings_adaptive_tone_label">Адаптивный оттенок</string>
+    <string name="zeroone_island_voice_call">Голосовой вызов</string>
+    <string name="zeroone_island_video_call">Видеовызов</string>
+    <string name="zeroone_island_group_call">Групповой вызов</string>
+    <string name="zeroone_island_not_in_contacts">Нет в ваших контактах</string>
+    <string name="zeroone_island_calling">Вызов…</string>
+    <string name="zeroone_island_join">Присоединиться</string>
+    <string name="zeroone_island_return">Вернуться</string>
+    <string name="zeroone_island_copy_code">Скопировать код</string>
+    <string name="zeroone_island_code_from">Код от %1$s</string>
+    <string name="zeroone_island_earbuds_case">Футляр</string>
+    <string name="zeroone_island_protect_battery">Защитить батарею</string>
+    <string name="zeroone_island_battery_low">Низкий заряд батареи</string>
+    <string name="zeroone_island_slide_to_dim">Проведите, чтобы приглушить</string>
+    <string name="dynamic_island_alarm_title">Следующий будильник</string>
+    <string name="dynamic_island_alarm_in_minutes">через %1$d мин</string>
+    <string name="dynamic_island_alarm_in_hours">через %1$d ч</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">через %1$d ч %2$d мин</string>
+    <string name="dynamic_island_alarm_in_days">через %1$d дн.</string>
 </resources>

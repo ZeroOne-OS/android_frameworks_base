@@ -57,6 +57,7 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val actions: List<NotificationAction> = emptyList(),
         val appIcon: Drawable? = null,
         val pausedDurationMs: Long = 0L,
+        val sbn: StatusBarNotification? = null,
     ) : IslandEvent(priority = 84, id = "audio_recording") {
         override fun withoutDrawables() = copy(appIcon = null)
     }
@@ -127,6 +128,11 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val speedLabel: String = "",
     ) : IslandEvent(priority = 50, id = "charging") {
         override val behavior = EventBehavior(autoDismissMs = 3000L)
+    }
+
+    /** The battery just fell to one of the levels worth a warning and is not charging. */
+    data class LowBattery(val level: Int) : IslandEvent(priority = 79, id = "low_battery") {
+        override val behavior = EventBehavior(autoDismissMs = 10_000L)
     }
 
     data class RingerMode(val mode: Int, val label: String) :
@@ -220,6 +226,30 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         override fun withoutDrawables() = copy(appIcon = null)
     }
 
+    /** The next turn, as the navigation app words it. */
+    data class Navigation(
+        val appName: String,
+        val title: String,
+        val text: String,
+        /** Usually the time and distance that are left. */
+        val side: String = "",
+        val turnIcon: Drawable? = null,
+        val sbn: StatusBarNotification,
+        val actions: List<NotificationAction> = emptyList(),
+    ) : IslandEvent(priority = 77, id = "navigation_${sbn.key}")
+
+    data class MissedCall(
+        val appName: String,
+        val title: String,
+        val text: String,
+        val timeMs: Long,
+        val callerPhoto: Drawable? = null,
+        val sbn: StatusBarNotification,
+        val actions: List<NotificationAction> = emptyList(),
+    ) : IslandEvent(priority = 62, id = "missed_${sbn.key}") {
+        override fun withoutDrawables() = copy(callerPhoto = null)
+    }
+
     data class Otp(
         val code: String,
         val sender: String,
@@ -228,7 +258,7 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val key: String,
         val sbn: StatusBarNotification? = null,
     ) : IslandEvent(priority = 78, id = "otp_$key") {
-        override val behavior = EventBehavior(autoDismissMs = 12_000L)
+        override val behavior = EventBehavior(autoDismissMs = 30_000L)
         override fun withoutDrawables() = copy(appIcon = null)
     }
 
@@ -263,6 +293,8 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val appIcon: Drawable? = null,
         val isPaused: Boolean = false,
         val actions: List<NotificationAction> = emptyList(),
+        val pausedRemainingMs: Long = 0L,
+        val sbn: StatusBarNotification? = null,
     ) : IslandEvent(priority = 45, id = "timer") {
         override fun withoutDrawables() = copy(appIcon = null)
     }
@@ -359,7 +391,15 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         /** True once the dialer's chronometer is running, which is the connected call. */
         val connected: Boolean = false,
         val controls: CallControls = CallControls(),
+        val appName: String = "",
+        val isVideo: Boolean = false,
+        val isGroup: Boolean = false,
+        /** The calling app's own buttons besides answer, decline and hang up. */
+        val appActions: List<NotificationAction> = emptyList(),
     ) : IslandEvent(priority = 100, id = "call_${sbn.key}") {
+        val isRinging: Boolean
+            get() = !connected && callType == "Phone:incoming"
+
         override fun withoutDrawables() = copy(appIcon = null, callerPhoto = null)
     }
 
@@ -407,12 +447,32 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
     companion object {
         internal val DEFAULT_BEHAVIOR = EventBehavior()
 
+        /**
+         * Events the centered island takes from the interactor as they are. Everything else it
+         * shows has a chip view model of its own.
+         */
+        val CENTER_TYPES: Set<Class<out IslandEvent>> =
+            setOf(
+                AudioRecording::class.java,
+                Trip::class.java,
+                Navigation::class.java,
+                Otp::class.java,
+                Timer::class.java,
+                Bluetooth::class.java,
+                Hotspot::class.java,
+                Charging::class.java,
+                LowBattery::class.java,
+                Clipboard::class.java,
+                MissedCall::class.java,
+            )
+
         val ONGOING_TYPES: Set<Class<out IslandEvent>> =
             setOf(
                 AudioRecording::class.java,
                 PromotedOngoing::class.java,
                 Sports::class.java,
                 Trip::class.java,
+                Navigation::class.java,
                 Privacy::class.java,
                 Media::class.java,
                 Call::class.java,
@@ -424,6 +484,24 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
 
     val isOngoing: Boolean
         get() = this::class.java in ONGOING_TYPES
+
+    /** The notification this event stands for, so nothing else in the status bar repeats it. */
+    val source: StatusBarNotification?
+        get() =
+            when (this) {
+                is AudioRecording -> sbn
+                is Timer -> sbn
+                is Trip -> sbn
+                is Navigation -> sbn
+                is MissedCall -> sbn
+                is Call -> sbn
+                is PromotedOngoing -> sbn
+                else -> null
+            }
+
+    /** True when the centered island shows this event, see [CENTER_TYPES]. */
+    val isForCenter: Boolean
+        get() = this::class.java in CENTER_TYPES && !(this is Hotspot && numDevices <= 0)
 
     override fun compareTo(other: IslandEvent): Int = other.priority - this.priority
 }

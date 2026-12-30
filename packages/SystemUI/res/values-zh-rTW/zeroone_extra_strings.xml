@@ -328,4 +328,21 @@
     <string name="status_bar_ims_icon_design_lines">雙行</string>
     <string name="status_bar_ims_icon_design_handset">話筒</string>
     <string name="quick_settings_adaptive_tone_label">自動調整色調</string>
+    <string name="zeroone_island_voice_call">語音通話</string>
+    <string name="zeroone_island_video_call">視訊通話</string>
+    <string name="zeroone_island_group_call">群組通話</string>
+    <string name="zeroone_island_not_in_contacts">不在你的聯絡人中</string>
+    <string name="zeroone_island_calling">撥號中…</string>
+    <string name="zeroone_island_join">加入</string>
+    <string name="zeroone_island_return">返回</string>
+    <string name="zeroone_island_copy_code">複製驗證碼</string>
+    <string name="zeroone_island_code_from">來自 %1$s 的驗證碼</string>
+    <string name="zeroone_island_earbuds_case">充電盒</string>
+    <string name="zeroone_island_protect_battery">保護電池</string>
+    <string name="zeroone_island_battery_low">電量不足</string>
+    <string name="zeroone_island_slide_to_dim">滑動即可調暗</string>
+    <string name="dynamic_island_alarm_in_minutes">%1$d 分鐘後</string>
+    <string name="dynamic_island_alarm_in_hours">%1$d 小時後</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">%1$d 小時 %2$d 分鐘後</string>
+    <string name="dynamic_island_alarm_in_days">%1$d 天後</string>
 </resources>

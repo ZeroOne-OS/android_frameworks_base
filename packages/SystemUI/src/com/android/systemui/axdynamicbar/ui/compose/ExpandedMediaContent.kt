@@ -48,7 +48,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -105,6 +104,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -131,10 +131,11 @@ import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private val AlbumArtSize = 50.dp
 private val PlayPauseSize = 42.dp
 private val ControlButtonSize = 36.dp
 private val ControlIconSize = 18.dp
+private val MediaCardArtSize = 96.dp
+private val MediaEndIconSize = 22.dp
 private val SeekBarHeight = 24.dp
 
 /** Compact scrub hit-area + sleek linear bar for obsidian capsule media. */
@@ -192,6 +193,9 @@ private fun ExpressiveWavySeekBarView(
     isPlaying: Boolean,
     isScrubbing: Boolean,
     modifier: Modifier = Modifier,
+    trackColor: Color = Color.White.copy(alpha = 0.24f),
+    thumbColor: Color = Color.White,
+    thickness: Dp = 3.dp,
 ) {
     val amplitude by animateFloatAsState(
         targetValue = if (isPlaying && !isScrubbing) 1f else 0f,
@@ -209,7 +213,7 @@ private fun ExpressiveWavySeekBarView(
         label = "wavy_phase_val",
     )
     val strokeHeight by animateDpAsState(
-        targetValue = if (isScrubbing) 4.dp else 3.dp,
+        targetValue = if (isScrubbing) thickness + 1.dp else thickness,
         animationSpec = AccordSeekEmphasizeSpringDp,
         label = "wavy_stroke",
     )
@@ -223,7 +227,7 @@ private fun ExpressiveWavySeekBarView(
         // Remaining flat track
         if (thumbX < size.width) {
             drawLine(
-                color = Color.White.copy(alpha = 0.24f),
+                color = trackColor,
                 start = Offset(thumbX, midY),
                 end = Offset(size.width, midY),
                 strokeWidth = strokePx,
@@ -258,7 +262,7 @@ private fun ExpressiveWavySeekBarView(
         val thumbW = (if (isScrubbing) 4.5.dp else 3.5.dp).toPx()
         val thumbH = (if (isScrubbing) 16.dp else 13.dp).toPx()
         drawRoundRect(
-            color = Color.White,
+            color = thumbColor,
             topLeft = Offset((thumbX - thumbW / 2f).coerceIn(0f, size.width - thumbW), midY - thumbH / 2f),
             size = Size(thumbW, thumbH),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbW / 2f, thumbW / 2f),
@@ -531,18 +535,26 @@ internal fun AccordMediaSurface(
 
 private val inlineLrcTimestampRegex = Regex("\\[(\\d+):(\\d+)(?:[.:](\\d+))?\\]")
 
+/**
+ * The music card. [camera] is set when the card lies over the camera, which then sits in the middle
+ * of the top row.
+ */
 @Composable
 internal fun MediaCard(
     event: IslandEvent.Media,
     interactor: IslandActions,
     lyricsModel: MediaControlChipModel? = null,
     showShadow: Boolean = true,
+    camera: IslandCardCamera? = null,
 ) {
-    val colors = rememberMediaColors(event)
-    val accent = colors.accent
+    val look = islandLookColors(IslandTone.WARM)
     val art = rememberStableAlbumArt(event.albumArt)
     val openApp = {
         interactor.openMediaApp()
+        interactor.collapseIsland()
+    }
+    val openOutput = {
+        interactor.openMediaOutputSwitcher()
         interactor.collapseIsland()
     }
 
@@ -554,7 +566,8 @@ internal fun MediaCard(
     var showInlineLyrics by remember(event.track, hasLyrics) { mutableStateOf(hasLyrics) }
 
     ObsidianCapsuleContainer(
-        accent = accent,
+        // The glow of the themes that have one follows the cover.
+        accent = rememberMediaColors(event).accent,
         showShadow = showShadow,
         modifier =
             Modifier
@@ -563,166 +576,91 @@ internal fun MediaCard(
                 .animateContentSize(
                     animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
                 ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        contentPadding = islandCardPadding(look.ink, camera),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Row 1: Compact 50dp album art + Track/Artist + output pill tag
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(AlbumArtSize)
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF6366F1), Color(0xFFEC4899), Color(0xFFF59E0B))
-                                )
-                            )
-                            .clickable(onClick = openApp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (art != null) {
-                        Image(
-                            bitmap = art,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        val fallback = event.appIcon
-                        if (fallback != null) {
-                            Image(
-                                bitmap = fallback.toScaledBitmap(32.dp),
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
-                                contentScale = ContentScale.Crop,
-                            )
-                        } else {
-                            Icon(
-                                Icons.Filled.MusicNote,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                }
+            IslandTopRow(
+                app = rememberAppLabel(event.packageName),
+                side =
+                    event.outputDeviceName.ifBlank {
+                        stringResource(R.string.ax_dynamic_bar_media_output)
+                    },
+                colors = look,
+                gap = camera?.gap,
+                onSide = openOutput,
+            )
 
-                Column(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = openApp,
-                            ),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val title = event.track.ifEmpty { stringResource(R.string.ax_dynamic_bar_now_playing) }
-                    AnimatedContent(
-                        targetState = title to event.artist,
-                        transitionSpec = {
-                            (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 6 }) togetherWith
-                                (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 6 })
-                        },
-                        label = "obsidian_media_meta",
-                    ) { (trackLine, artistLine) ->
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = openApp,
+                        ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                MediaCardArt(art, event.appIcon, look)
+                val title =
+                    event.track.ifEmpty { stringResource(R.string.ax_dynamic_bar_now_playing) }
+                AnimatedContent(
+                    targetState = title to event.artist,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 6 }) togetherWith
+                            (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 6 })
+                    },
+                    label = "island_media_title",
+                    modifier = Modifier.weight(1f),
+                ) { (trackLine, artistLine) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = trackLine,
+                            color = look.text,
+                            fontSize = 24.sp,
+                            lineHeight = 30.sp,
+                            fontWeight = if (look.ink) FontWeight.Normal else FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (artistLine.isNotEmpty()) {
                             Text(
-                                text = trackLine,
-                                color = Color.White,
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.2).sp,
+                                text = artistLine,
+                                color = look.secondary,
+                                fontSize = 16.sp,
+                                lineHeight = 22.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (artistLine.isNotEmpty()) {
-                                Text(
-                                    text = artistLine,
-                                    color = ObsidianSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
                         }
                     }
                 }
-
-                Row(
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(ObsidianPillBg)
-                            .clickable {
-                                interactor.openMediaOutputSwitcher()
-                                interactor.collapseIsland()
-                            }
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (event.isPlaying) {
-                        WaveformAnimation(
-                            color = Color(0xFF8EA8FF),
-                            modifier = Modifier.size(width = 13.dp, height = 11.dp),
-                            isAnimating = true,
-                            barCount = 3,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.VolumeUp,
-                            contentDescription = stringResource(R.string.ax_dynamic_bar_media_output),
-                            tint = Color.White.copy(alpha = 0.88f),
-                            modifier = Modifier.size(13.dp),
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.ax_dynamic_bar_media_output),
-                        color = Color.White.copy(alpha = 0.88f),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
             }
 
-            // Optional compact inline synced lyrics strip inside the same capsule
             AnimatedVisibility(
                 visible = hasLyrics && showInlineLyrics,
                 enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.82f, stiffness = 460f)),
                 exit = fadeOut(tween(140)) + shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 500f)),
             ) {
-                lyricsModel?.let { model ->
-                    CompactInlineLyricsStrip(model = model, accent = accent)
-                }
+                lyricsModel?.let { model -> CompactInlineLyricsStrip(model = model, look = look) }
             }
 
-            // Row 2: Slim interactive scrubber with timestamps
             if (event.duration > 0L) {
                 MediaSeekBar(
                     event = event,
                     interactor = interactor,
-                    accent = accent,
-                    cinematic = true,
+                    accent = look.accent,
+                    look = look,
                 )
             }
 
-            // Row 3: Crisp transport controls
-            CompactObsidianMediaControls(
+            MediaCardButtons(
                 event = event,
                 interactor = interactor,
-                accent = accent,
+                look = look,
                 hasLyrics = hasLyrics,
                 showInlineLyrics = showInlineLyrics,
                 onToggleLyrics = { showInlineLyrics = !showInlineLyrics },
@@ -731,186 +669,195 @@ internal fun MediaCard(
     }
 }
 
+/** The cover, with one corner pulled in where the title begins. */
 @Composable
-private fun CompactObsidianMediaControls(
+private fun MediaCardArt(
+    art: ImageBitmap?,
+    appIcon: android.graphics.drawable.Drawable?,
+    look: IslandLookColors,
+) {
+    val shape =
+        if (look.ink) {
+            RoundedCornerShape(24.dp)
+        } else {
+            RoundedCornerShape(
+                topStart = 32.dp,
+                topEnd = 32.dp,
+                bottomEnd = 32.dp,
+                bottomStart = 10.dp,
+            )
+        }
+    Box(
+        modifier =
+            Modifier.size(MediaCardArtSize)
+                .clip(shape)
+                .background(if (look.ink) look.track else look.button),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            art != null ->
+                Image(
+                    bitmap = art,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            appIcon != null ->
+                Image(
+                    bitmap = appIcon.toScaledBitmap(48.dp),
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                )
+            else ->
+                Icon(
+                    Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = look.accent,
+                    modifier = Modifier.size(40.dp),
+                )
+        }
+    }
+}
+
+/** Previous, play and next, with the app's own buttons and the lyrics at the two ends. */
+@Composable
+private fun MediaCardButtons(
     event: IslandEvent.Media,
     interactor: IslandActions,
-    accent: Color,
+    look: IslandLookColors,
     hasLyrics: Boolean,
     showInlineLyrics: Boolean,
     onToggleLyrics: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().height(if (look.ink) 56.dp else 64.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Left slot: Custom action 0 or subtle shuffle in 36dp circle
-        val leftAction = event.customActions.firstOrNull()
-        if (leftAction != null) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(ControlButtonSize)
-                        .clip(CircleShape)
-                        .background(ObsidianIconBtnBg)
-                        .clickable { leftAction.perform(interactor) },
-                contentAlignment = Alignment.Center,
-            ) {
+        event.customActions.firstOrNull()?.let { action ->
+            MediaEndButton(onClick = { action.perform(interactor) }) {
                 CustomActionIcon(
-                    ca = leftAction,
-                    tint = Color.White.copy(alpha = 0.90f),
-                    modifier = Modifier.size(ControlIconSize),
-                )
-            }
-        } else {
-            Box(
-                modifier =
-                    Modifier
-                        .size(ControlButtonSize)
-                        .clip(CircleShape)
-                        .background(ObsidianIconBtnBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ax_accord_ic_nowplaying_shuffle),
-                    contentDescription = stringResource(R.string.ax_dynamic_bar_shuffle),
-                    tint = Color.White.copy(alpha = 0.42f),
-                    modifier = Modifier.size(ControlIconSize),
+                    ca = action,
+                    tint = look.secondary,
+                    modifier = Modifier.size(MediaEndIconSize),
                 )
             }
         }
-
-        // Center transport cluster (Prev · White Play/Pause · Next, 12dp gap)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(ControlButtonSize)
-                        .clip(CircleShape)
-                        .background(ObsidianIconBtnBg)
-                        .clickable { interactor.skipPrev() },
-                contentAlignment = Alignment.Center,
-            ) {
+        MediaTransportButton(
+            icon = Icons.Filled.SkipPrevious,
+            label = stringResource(R.string.controls_media_button_prev),
+            look = look,
+            isMain = false,
+            onClick = interactor::skipPrev,
+        )
+        MediaTransportButton(
+            icon = if (event.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+            label =
+                stringResource(
+                    if (event.isPlaying) R.string.controls_media_button_pause
+                    else R.string.controls_media_button_play
+                ),
+            look = look,
+            isMain = true,
+            onClick = interactor::togglePlayPause,
+        )
+        MediaTransportButton(
+            icon = Icons.Filled.SkipNext,
+            label = stringResource(R.string.controls_media_button_next),
+            look = look,
+            isMain = false,
+            onClick = interactor::skipNext,
+        )
+        val lastAction = event.customActions.getOrNull(1)
+        if (hasLyrics) {
+            MediaEndButton(onClick = onToggleLyrics) {
                 Icon(
-                    imageVector = Icons.Filled.SkipPrevious,
-                    contentDescription = stringResource(R.string.ax_dynamic_bar_previous),
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
+                    imageVector = Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = if (showInlineLyrics) look.accent else look.secondary,
+                    modifier = Modifier.size(MediaEndIconSize),
                 )
             }
-
-            // Play / Pause focal anchor (42dp solid white circle, dark #090B10 glyph)
-            Box(
-                modifier =
-                    Modifier
-                        .size(PlayPauseSize)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable { interactor.togglePlayPause() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (event.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription =
-                        if (event.isPlaying) stringResource(R.string.ax_dynamic_bar_pause)
-                        else stringResource(R.string.ax_dynamic_bar_play),
-                    tint = Color(0xFF090B10),
-                    modifier = Modifier.size(22.dp),
+        } else if (lastAction != null) {
+            MediaEndButton(onClick = { lastAction.perform(interactor) }) {
+                CustomActionIcon(
+                    ca = lastAction,
+                    tint = look.secondary,
+                    modifier = Modifier.size(MediaEndIconSize),
                 )
-            }
-
-            Box(
-                modifier =
-                    Modifier
-                        .size(ControlButtonSize)
-                        .clip(CircleShape)
-                        .background(ObsidianIconBtnBg)
-                        .clickable { interactor.skipNext() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.SkipNext,
-                    contentDescription = stringResource(R.string.ax_dynamic_bar_next),
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-
-        // Right slot: Lyrics toggle if available, else Custom action 1, else Output
-        when {
-            hasLyrics -> {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(ControlButtonSize)
-                            .clip(CircleShape)
-                            .background(
-                                if (showInlineLyrics) ObsidianActiveTintBg
-                                else ObsidianIconBtnBg,
-                            )
-                            .clickable(onClick = onToggleLyrics),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.MusicNote,
-                        contentDescription = null,
-                        tint = if (showInlineLyrics) ObsidianActiveTintFg else Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            event.customActions.size > 1 -> {
-                val ca = event.customActions[1]
-                Box(
-                    modifier =
-                        Modifier
-                            .size(ControlButtonSize)
-                            .clip(CircleShape)
-                            .background(ObsidianIconBtnBg)
-                            .clickable { ca.perform(interactor) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CustomActionIcon(
-                        ca = ca,
-                        tint = Color.White.copy(alpha = 0.90f),
-                        modifier = Modifier.size(ControlIconSize),
-                    )
-                }
-            }
-            else -> {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(ControlButtonSize)
-                            .clip(CircleShape)
-                            .background(ObsidianIconBtnBg)
-                            .clickable {
-                                interactor.openMediaOutputSwitcher()
-                                interactor.collapseIsland()
-                            },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.VolumeUp,
-                        contentDescription = stringResource(R.string.ax_dynamic_bar_media_output),
-                        tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
+private fun RowScope.MediaTransportButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    look: IslandLookColors,
+    isMain: Boolean,
+    onClick: () -> Unit,
+) {
+    val iconSize =
+        when {
+            look.ink -> if (isMain) 46.dp else 34.dp
+            else -> if (isMain) 28.dp else 24.dp
+        }
+    Box(
+        modifier =
+            Modifier.weight(if (isMain && !look.ink) 1.7f else 1f)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(if (isMain) 32.dp else 20.dp))
+                .background(
+                    when {
+                        look.ink -> Color.Transparent
+                        isMain -> look.accent
+                        else -> look.button
+                    }
+                )
+                .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint =
+                when {
+                    look.ink -> if (isMain) Color.White else look.onButton
+                    isMain -> look.onAccent
+                    else -> look.onButton
+                },
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
+private fun MediaEndButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun rememberAppLabel(packageName: String): String {
+    val context = LocalContext.current
+    return remember(packageName) {
+        runCatching {
+                val manager = context.packageManager
+                manager.getApplicationLabel(manager.getApplicationInfo(packageName, 0)).toString()
+            }
+            .getOrDefault("")
+    }
+}
+
+@Composable
 private fun CompactInlineLyricsStrip(
     model: MediaControlChipModel,
-    accent: Color,
+    look: IslandLookColors,
 ) {
     val lyricLines = remember(model.timedLyrics, model.syncedLyrics) {
         when {
@@ -953,9 +900,9 @@ private fun CompactInlineLyricsStrip(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.06f))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (look.ink) Color.Transparent else look.button)
+                .padding(horizontal = 14.dp, vertical = if (look.ink) 0.dp else 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
@@ -968,8 +915,8 @@ private fun CompactInlineLyricsStrip(
         ) { line ->
             Text(
                 text = line,
-                color = lerp(ObsidianOnCard, accent, 0.25f),
-                fontSize = 12.sp,
+                color = if (look.ink) look.accent else look.onButton,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -1727,6 +1674,8 @@ private fun MediaSeekBar(
     interactor: IslandActions,
     accent: Color,
     cinematic: Boolean = false,
+    /** The colors of the island's look, for its card. The times then go below the bar. */
+    look: IslandLookColors? = null,
 ) {
     val mediaProgress = rememberMediaProgress(event)
     val isPlaying = event.isPlaying
@@ -1798,9 +1747,12 @@ private fun MediaSeekBar(
             com.android.internal.graphics.ColorUtils.setAlphaComponent(accent.toArgb(), 60)
         }
 
-    val labelColor = if (cinematic) Color.White.copy(alpha = 0.55f) else SubtleGray
+    val labelColor =
+        look?.secondary ?: if (cinematic) Color.White.copy(alpha = 0.55f) else SubtleGray
     val timeStyle =
-        if (cinematic) {
+        if (look != null) {
+            TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+        } else if (cinematic) {
             TextStyle(
                 color = labelColor,
                 fontSize = 11.sp,
@@ -1919,6 +1871,17 @@ private fun MediaSeekBar(
                     accent = accent,
                     isScrubbing = isScrubbing,
                 )
+            } else if (look != null) {
+                ExpressiveWavySeekBarView(
+                    displayFraction = displayFraction,
+                    accent = look.accent,
+                    isPlaying = isPlaying,
+                    isScrubbing = isScrubbing,
+                    modifier = Modifier.fillMaxWidth(),
+                    trackColor = look.track,
+                    thumbColor = look.accent,
+                    thickness = 4.dp,
+                )
             } else {
                 MediaSquiggleSeekBarView(
                     displayFraction = displayFraction,
@@ -2028,6 +1991,9 @@ private fun MediaSeekBar(
                     )
                 }
             }
+        } else if (look != null) {
+            seekBox()
+            timeRow()
         } else {
             timeRow()
             seekBox()

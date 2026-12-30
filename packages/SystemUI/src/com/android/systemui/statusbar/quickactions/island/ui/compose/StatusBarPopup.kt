@@ -20,26 +20,33 @@ import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.ViewTreeObserver
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -53,8 +60,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -64,41 +79,36 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.shared.IslandActions
-import com.android.systemui.axdynamicbar.shared.IslandCardAction
 import com.android.systemui.axdynamicbar.shared.LocalIslandTheme
-import com.android.systemui.axdynamicbar.shared.ObsidianAmber
-import com.android.systemui.axdynamicbar.shared.ObsidianCrimson
-import com.android.systemui.axdynamicbar.shared.ObsidianEmerald
+import com.android.systemui.axdynamicbar.shared.ObsidianCapsuleContainer
+import com.android.systemui.axdynamicbar.shared.ObsidianCapsuleCorner
 import com.android.systemui.axdynamicbar.shared.ObsidianMaxWidth
 import com.android.systemui.axdynamicbar.shared.ObsidianPagerIndicator
+import com.android.systemui.axdynamicbar.shared.currentIslandPalette
+import com.android.systemui.axdynamicbar.shared.islandLookColors
 import com.android.systemui.axdynamicbar.shared.rememberObservedIslandTheme
-import com.android.systemui.axdynamicbar.ui.compose.AlarmExpanded
+import com.android.systemui.axdynamicbar.ui.compose.IslandActivity
+import com.android.systemui.axdynamicbar.ui.compose.IslandActivityCard
+import com.android.systemui.axdynamicbar.ui.compose.IslandButtonRow
+import com.android.systemui.axdynamicbar.ui.compose.IslandCardCamera
 import com.android.systemui.axdynamicbar.ui.compose.LocalDismissSwipeLock
 import com.android.systemui.axdynamicbar.ui.compose.MediaCard
-import com.android.systemui.axdynamicbar.ui.compose.PrimaryCard
-import com.android.systemui.axdynamicbar.ui.compose.PromotedOngoingExpanded
-import com.android.systemui.axdynamicbar.ui.compose.ScreenRecordExpanded
-import com.android.systemui.axdynamicbar.ui.compose.SportsExpanded
-import com.android.systemui.axdynamicbar.ui.compose.StopwatchExpanded
-import com.android.systemui.axdynamicbar.ui.compose.TorchExpanded
 import com.android.systemui.common.shared.model.Icon
-import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.media.MediaSessionManager
-import com.android.systemui.res.R
-import com.android.systemui.statusbar.quickactions.island.screenrecord.shared.model.ScreenRecordPopupModel
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.statusbar.quickactions.island.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.island.ui.model.PopupChipModel
@@ -110,8 +120,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * Displays a popup in the status bar area. The offset is calculated to draw the popup below the
- * status bar.
+ * Displays the card of an island chip. With a camera in the middle of the top edge the card lies over
+ * the pill, with its top row on both sides of the camera, and grows out of the pill. Otherwise it
+ * opens below the status bar.
+ *
+ * While [isQuick] only the pill and its buttons show, and a tap on it calls [onExpand].
  *
  * With a [sideEdge] camera the island is docked to the left or right edge, so the popup opens
  * beside the pill instead: next to it on the inner side and centered on the camera, growing out
@@ -124,6 +137,11 @@ fun StatusBarPopup(
     islandActions: IslandActions,
     chipBoundsInScreen: Rect? = null,
     sideEdge: DynamicIslandCutoutEdge? = null,
+    cameraCenterY: Float? = null,
+    cameraGap: Dp = 0.dp,
+    pillHeight: Dp = 40.dp,
+    isQuick: Boolean = false,
+    onExpand: () -> Unit = {},
     stackedChips: List<PopupChipModel.Shown>? = null,
 ) {
     val context = LocalContext.current
@@ -151,8 +169,30 @@ fun StatusBarPopup(
             DynamicIslandEdge.LEFT -> Offset(-slideOutPx, 0f)
             DynamicIslandEdge.RIGHT -> Offset(slideOutPx, 0f)
         }
+    val screenCenterX =
+        LocalConfiguration.current.windowConfiguration.maxBounds.exactCenterX()
+    val nearCameraPx = with(density) { 12.dp.toPx() }
+    val isOverCamera =
+        cameraCenterY != null &&
+            chipBoundsInScreen != null &&
+            abs(chipBoundsInScreen.center.x - screenCenterX) <= nearCameraPx &&
+            abs(chipBoundsInScreen.center.y - cameraCenterY) <= nearCameraPx
+    val cardTopPx =
+        if (isOverCamera && cameraCenterY != null) {
+            with(density) { (cameraCenterY - CameraFromCardTop.toPx()).coerceAtLeast(2.dp.toPx()) }
+        } else {
+            null
+        }
+    val camera =
+        cardTopPx?.let { top ->
+            IslandCardCamera(
+                centerY = with(density) { ((cameraCenterY ?: top) - top).toDp() },
+                gap = (cameraGap - 6.dp).coerceAtLeast(20.dp),
+            )
+        }
     IslandPopupWindow(
         sideEdge = sideEdge,
+        cardTopPx = cardTopPx,
         topMarginPx = topMarginPx,
         chipBoundsInScreen = chipBoundsInScreen,
         sideGapPx = sideGapPx,
@@ -224,13 +264,42 @@ fun StatusBarPopup(
             }
         }
 
+        val islandTheme = rememberObservedIslandTheme()
+        // The blur of a live blur theme fills the bounds of the card, so it cannot follow a shape
+        // that grows. Those themes keep scaling the whole card.
+        val growsFromPill =
+            (sideEdge == null || sideEdge.edge == DynamicIslandEdge.TOP) &&
+                !currentIslandPalette(islandTheme).useLiveBlur
+        val growth = remember { Animatable(0f) }
+        val cardCorner = ObsidianCapsuleCorner
+        val pillColor =
+            with(islandActivityForChip(viewModel, islandActions)) {
+                islandLookColors(tone, isWarm, islandTheme).pill
+            }
+
         val scaleX = remember { Animatable(initialScaleFromChip.x) }
         val scaleY = remember { Animatable(initialScaleFromChip.y) }
         val alpha = remember { Animatable(0f) }
         val translationX = remember { Animatable(enterOffset.x) }
         val translationY = remember { Animatable(enterOffset.y) }
 
-        LaunchedEffect(isVisible, popupBoundsInScreen != null, sideEdge) {
+        LaunchedEffect(isVisible, popupBoundsInScreen != null, sideEdge, growsFromPill) {
+            if (growsFromPill) {
+                if (isVisible && popupBoundsInScreen != null) {
+                    coroutineScope {
+                        launch { alpha.animateTo(1f, tween(70)) }
+                        launch {
+                            growth.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 380f))
+                        }
+                    }
+                } else if (!isVisible) {
+                    coroutineScope {
+                        launch { growth.animateTo(0f, tween(200, easing = FastOutSlowInEasing)) }
+                        launch { alpha.animateTo(0f, tween(60, delayMillis = 170)) }
+                    }
+                }
+                return@LaunchedEffect
+            }
             if (isVisible && popupBoundsInScreen != null) {
                 scaleX.snapTo(initialScaleFromChip.x)
                 scaleY.snapTo(initialScaleFromChip.y)
@@ -398,18 +467,22 @@ fun StatusBarPopup(
         AnimatedVisibility(
             visible = isVisible,
             enter = fadeIn(animationSpec = tween(60)),
-            exit = fadeOut(animationSpec = tween(160)),
+            exit =
+                fadeOut(
+                    animationSpec =
+                        if (growsFromPill) tween(durationMillis = 40, delayMillis = 190)
+                        else tween(160)
+                ),
         ) {
             val swipeLock = remember { mutableStateOf(false) }
             val pagerScope = rememberCoroutineScope()
-            val islandTheme = rememberObservedIslandTheme()
             CompositionLocalProvider(
                 LocalDismissSwipeLock provides swipeLock,
                 LocalIslandTheme provides islandTheme,
             ) {
                 Box(
                     modifier =
-                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        Modifier.padding(horizontal = 8.dp, vertical = CardOuterPadding)
                             .wrapContentSize()
                             .animateContentSize(
                                 animationSpec = spring(dampingRatio = 0.76f, stiffness = 420f),
@@ -439,6 +512,22 @@ fun StatusBarPopup(
                                 }
                             }
                             .graphicsLayer {
+                                if (growsFromPill) {
+                                    this.alpha = alpha.value
+                                    val grown = growth.value.coerceIn(0f, 1f)
+                                    val pill = chipBoundsInScreen
+                                    val card = popupBoundsInScreen
+                                    if (grown < 1f && pill != null && card != null) {
+                                        shape =
+                                            GrowingCardShape(
+                                                pill = pill.translate(-card.left, -card.top),
+                                                cardCorner = cardCorner,
+                                                grown = grown,
+                                            )
+                                        clip = true
+                                    }
+                                    return@graphicsLayer
+                                }
                                 this.scaleX = scaleX.value
                                 this.scaleY = scaleY.value
                                 this.alpha = alpha.value
@@ -446,7 +535,34 @@ fun StatusBarPopup(
                                 this.translationY = translationY.value
                                 this.transformOrigin = transformOrigin
                             }
+                            .drawWithContent {
+                                drawContent()
+                                // The pill fades out of the card while it grows.
+                                val pillLeft = 1f - growth.value / PILL_COLOR_UNTIL
+                                if (growsFromPill && pillLeft > 0f) {
+                                    drawRect(pillColor, alpha = pillLeft.coerceAtMost(1f))
+                                }
+                            },
+                    contentAlignment = Alignment.TopCenter,
                 ) {
+                    AnimatedContent(
+                        targetState = isQuick,
+                        transitionSpec = {
+                            (fadeIn(tween(180, delayMillis = 60)) togetherWith fadeOut(tween(90)))
+                                .using(null)
+                        },
+                        contentAlignment = Alignment.TopCenter,
+                        label = "island_quick",
+                    ) { quick ->
+                    if (quick) {
+                        IslandQuickPanel(
+                            activity = islandActivityForChip(viewModel, actionsFor(viewModel)),
+                            camera = camera,
+                            pillHeight = pillHeight,
+                            onExpand = onExpand,
+                        )
+                        return@AnimatedContent
+                    }
                     if (stackedChips != null && stackedChips.size > 1) {
                         val initialIdx =
                             remember(stackedChips, viewModel.chipId) {
@@ -469,7 +585,12 @@ fun StatusBarPopup(
                             ) { page ->
                                 val stackedChip =
                                     stackedChips.getOrNull(page) ?: return@HorizontalPager
-                                IslandPopupBody(stackedChip, actionsFor(stackedChip), mediaColor)
+                                IslandPopupBody(
+                                    stackedChip,
+                                    actionsFor(stackedChip),
+                                    mediaColor,
+                                    camera,
+                                )
                             }
                             ObsidianPagerIndicator(
                                 pageCount = stackedChips.size,
@@ -480,10 +601,53 @@ fun StatusBarPopup(
                             )
                         }
                     } else {
-                        IslandPopupBody(viewModel, actionsFor(viewModel), mediaColor)
+                        IslandPopupBody(viewModel, actionsFor(viewModel), mediaColor, camera)
+                    }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The pill with the buttons that are used the most, for a press and hold. A tap opens the card.
+ */
+@Composable
+private fun IslandQuickPanel(
+    activity: IslandActivity,
+    camera: IslandCardCamera?,
+    pillHeight: Dp,
+    onExpand: () -> Unit,
+) {
+    val colors = islandLookColors(activity.tone, warm = activity.isWarm)
+    ObsidianCapsuleContainer(
+        accent = colors.accent,
+        modifier = Modifier.width(QuickPanelWidth),
+        contentPadding =
+            PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top =
+                    camera?.let { (it.centerY - pillHeight / 2).coerceAtLeast(0.dp) } ?: 6.dp,
+                bottom = 12.dp,
+            ),
+        showShadow = false,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            IslandPillRow(
+                activity = activity,
+                // It lies on the card here and not on the pill.
+                colors = colors.copy(onPill = colors.text),
+                height = pillHeight,
+                cameraGap = camera?.gap ?: 20.dp,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .clickable(role = Role.Button, onClick = onExpand),
+                sidePadding = 4.dp,
+            )
+            IslandButtonRow(buttons = activity.buttons, colors = colors)
         }
     }
 }
@@ -493,10 +657,15 @@ private fun IslandPopupBody(
     chip: PopupChipModel.Shown,
     popupActions: IslandActions,
     mediaColor: Int,
+    camera: IslandCardCamera?,
 ) {
     val context = LocalContext.current
-    val hapticsFactory =
-        popupActions.sliderHapticsViewModelFactory ?: unsupportedHapticsFactory()
+    // Something that goes away on its own stays for as long as its card is open.
+    val heldEventId = (chip.popupContent as? PopupContentModel.Event)?.event?.id
+    DisposableEffect(heldEventId) {
+        heldEventId?.let { popupActions.onNotificationInteraction(it) }
+        onDispose { heldEventId?.let { popupActions.onNotificationInteractionEnd(it) } }
+    }
     when (val popupContent = chip.popupContent) {
                     is PopupContentModel.Media -> {
                         val model = popupContent.model
@@ -539,175 +708,17 @@ private fun IslandPopupBody(
                                 interactor = popupActions,
                                 lyricsModel = if (hasLyrics) model else null,
                                 showShadow = false,
+                                camera = camera,
                             )
                         }
-                    }
-                    is PopupContentModel.ScreenRecord -> {
-                        Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard(accent = ObsidianCrimson, showShadow = false) {
-                                when (val model = popupContent.model) {
-                                    is ScreenRecordPopupModel.Starting ->
-                                        ScreenRecordExpanded(
-                                            countdownSeconds = model.secondsUntilStarted,
-                                            startElapsedRealtimeMs = 0L,
-                                            onStop = null,
-                                        )
-                                    is ScreenRecordPopupModel.Recording ->
-                                        ScreenRecordExpanded(
-                                            countdownSeconds = null,
-                                            startElapsedRealtimeMs = model.startElapsedRealtimeMs,
-                                            onStop = {
-                                                model.stopRecording()
-                                                chip.hidePopup()
-                                            },
-                                        )
-                                }
-                            }
-                        }
-                    }
-                    is PopupContentModel.LiveScore -> {
-                        val model = popupContent.model
-                        val eventSports =
-                            remember(model) {
-                                val titleParts =
-                                    model.title?.split(
-                                        Regex("\\s*vs\\s*|\\s*-\\s*|\\s*@\\s*"),
-                                        limit = 2,
-                                    ) ?: emptyList()
-                                val scoreParts =
-                                    model.score.split(Regex("\\s*-\\s*|\\s*:\\s*"), limit = 2)
-                                IslandEvent.Sports(
-                                    team1Name =
-                                        titleParts.getOrNull(0) ?: model.title ?: model.appName,
-                                    team2Name = titleParts.getOrNull(1) ?: "",
-                                    score1 = scoreParts.getOrNull(0) ?: model.score,
-                                    score2 = scoreParts.getOrNull(1) ?: "",
-                                    team1Icon = (model.icon as? Icon.Loaded)?.drawable,
-                                    statusDetail = model.subtitle.orEmpty(),
-                                    league = model.appName,
-                                    key = model.key,
-                                )
-                            }
-                        Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard(showShadow = false) {
-                                SportsExpanded(event = eventSports, interactor = popupActions)
-                            }
-                        }
-                    }
-                    is PopupContentModel.Flashlight -> {
-                        val model = popupContent.model
-                        val eventTorch =
-                            remember(model) {
-                                IslandEvent.Torch(
-                                    level = model.level ?: -1,
-                                    maxLevel = model.maxLevel ?: -1,
-                                )
-                            }
-                        Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard(accent = ObsidianAmber, showShadow = false) {
-                                TorchExpanded(
-                                    event = eventTorch,
-                                    interactor = popupActions,
-                                    hapticsViewModelFactory = hapticsFactory,
-                                )
-                            }
-                        }
-                    }
-                    is PopupContentModel.Stopwatch -> {
-                        val model = popupContent.model
-                        val startTimeMs =
-                            remember(model.baseElapsedRealtimeMs, model.isRunning) {
-                                val elapsedMs =
-                                    (android.os.SystemClock.elapsedRealtime() -
-                                            model.baseElapsedRealtimeMs)
-                                        .coerceAtLeast(0L)
-                                System.currentTimeMillis() - elapsedMs
-                            }
-                        val event =
-                            IslandEvent.Stopwatch(
-                                label =
-                                    model.subtitle?.takeIf { it.isNotBlank() } ?: model.title,
-                                startTimeMs = startTimeMs,
-                                isRunning = model.isRunning,
-                            )
-                        val openClock =
-                            stringResource(R.string.dynamic_island_open_clock_action)
-                        val cardActions =
-                            buildList {
-                                model.actions.forEach { action ->
-                                    add(
-                                        IslandCardAction(
-                                            label = action.label,
-                                            onClick = action.onClick,
-                                            emphasized = action.emphasized,
-                                        )
-                                    )
-                                }
-                                model.onOpen?.let { open ->
-                                    add(IslandCardAction(label = openClock, onClick = open))
-                                }
-                            }
-                        Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard(accent = ObsidianEmerald, showShadow = false) {
-                                StopwatchExpanded(
-                                    event = event,
-                                    interactor = popupActions,
-                                    frozenElapsedText = model.elapsedTimeText,
-                                    cardActions = cardActions,
-                                )
-                            }
-                        }
-                    }
-                    is PopupContentModel.Alarm -> {
-                        val model = popupContent.model
-                        val event =
-                            IslandEvent.Alarm(
-                                label = model.title,
-                                triggerTimeMs = model.triggerTimeMs,
-                                isRinging = model.actions.isNotEmpty(),
-                            )
-                        val openClock =
-                            stringResource(R.string.dynamic_island_open_clock_action)
-                        val cardActions =
-                            buildList {
-                                model.actions.forEach { action ->
-                                    add(
-                                        IslandCardAction(
-                                            label = action.label,
-                                            onClick = action.onClick,
-                                            emphasized = action.emphasized,
-                                        )
-                                    )
-                                }
-                                model.onOpen?.let { open ->
-                                    add(IslandCardAction(label = openClock, onClick = open))
-                                }
-                            }
-                        Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard(accent = ObsidianAmber, showShadow = false) {
-                                AlarmExpanded(
-                                    event = event,
-                                    interactor = popupActions,
-                                    timeText = model.fullTimeText,
-                                    cardActions = cardActions,
-                                )
-                            }
-                        }
-                    }
-                    is PopupContentModel.PromotedOngoing -> {
-                        Box(modifier = Modifier.widthIn(min = 336.dp, max = ObsidianMaxWidth)) {
-                            PrimaryCard(showShadow = false) {
-                                PromotedOngoingExpanded(
-                                    event = popupContent.event,
-                                    interactor = popupActions,
-                                )
-                            }
-                        }
-                    }
-                    is PopupContentModel.OngoingCall -> {
-                        CallIslandCard(event = popupContent.event)
                     }
                     PopupContentModel.None -> Unit
+                    else ->
+                        IslandActivityCard(
+                            activity = islandActivityForChip(chip, popupActions),
+                            camera = camera,
+                            showShadow = false,
+                        )
     }
 }
 
@@ -741,6 +752,8 @@ internal fun LayoutCoordinates.boundsInScreen(view: View): Rect {
 @Composable
 private fun IslandPopupWindow(
     sideEdge: DynamicIslandCutoutEdge?,
+    /** Where the card starts when it lies over the camera, or null to open below it. */
+    cardTopPx: Float?,
     topMarginPx: Int,
     chipBoundsInScreen: Rect?,
     sideGapPx: Int,
@@ -803,8 +816,16 @@ private fun IslandPopupWindow(
         val cutoutBottomPx =
             hostView.rootWindowInsets?.displayCutout?.boundingRectTop?.bottom ?: 0
         val belowCutoutGapPx = with(density) { 6.dp.roundToPx() }
+        val cardOuterPaddingPx = with(density) { CardOuterPadding.toPx() }
         val topCenterProvider =
-            remember(chipBoundsInScreen, topMarginPx, sideMarginPx, cutoutBottomPx, belowCutoutGapPx) {
+            remember(
+                chipBoundsInScreen,
+                cardTopPx,
+                topMarginPx,
+                sideMarginPx,
+                cutoutBottomPx,
+                belowCutoutGapPx,
+            ) {
                 object : PopupPositionProvider {
                     override fun calculatePosition(
                         anchorBounds: IntRect,
@@ -818,6 +839,13 @@ private fun IslandPopupWindow(
                         val centerX =
                             chipBoundsInScreen?.center?.x?.roundToInt()
                                 ?: (windowSize.width / 2)
+                        if (cardTopPx != null) {
+                            // Dead centre on the camera, which sits in the middle of the top row.
+                            return IntOffset(
+                                x = centerX - popupContentSize.width / 2,
+                                y = (cardTopPx - cardOuterPaddingPx).roundToInt(),
+                            )
+                        }
                         val x =
                             (centerX - popupContentSize.width / 2)
                                 .coerceIn(sideMarginPx.coerceAtMost(maxX), maxX)
@@ -847,16 +875,28 @@ private fun IslandPopupWindow(
     }
 }
 
-private fun unsupportedHapticsFactory(): SliderHapticsViewModel.Factory {
-    return object : SliderHapticsViewModel.Factory {
-        override fun create(
-            interactionSource: androidx.compose.foundation.interaction.InteractionSource,
-            sliderRange: ClosedFloatingPointRange<Float>,
-            orientation: androidx.compose.foundation.gestures.Orientation,
-            sliderHapticFeedbackConfig: com.android.systemui.haptics.slider.SliderHapticFeedbackConfig,
-            sliderTrackerConfig: com.android.systemui.haptics.slider.SeekableSliderTrackerConfig,
-        ): SliderHapticsViewModel {
-            throw UnsupportedOperationException()
-        }
+/** The outline of the card on its way from the [pill] to its full size. */
+private data class GrowingCardShape(
+    private val pill: Rect,
+    private val cardCorner: Dp,
+    private val grown: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val bounds = lerp(pill, Rect(Offset.Zero, size), grown)
+        val corner = lerp(pill.height / 2f, with(density) { cardCorner.toPx() }, grown)
+        return Outline.Rounded(RoundRect(bounds, CornerRadius(corner)))
     }
 }
+
+/** How long the popup takes to shrink back into the pill, after which its window can go. */
+internal const val ISLAND_POPUP_CLOSE_MS = 240L
+
+/** From the top of the card to the middle of the camera. */
+private val CameraFromCardTop = 24.dp
+private val CardOuterPadding = 4.dp
+private val QuickPanelWidth = 316.dp
+private const val PILL_COLOR_UNTIL = 0.35f

@@ -66,4 +66,22 @@
     <string name="status_bar_ims_icon_design_lines">Dues línies</string>
     <string name="status_bar_ims_icon_design_handset">Auricular</string>
     <string name="quick_settings_adaptive_tone_label">To adaptatiu</string>
+    <string name="zeroone_island_voice_call">Trucada de veu</string>
+    <string name="zeroone_island_video_call">Videotrucada</string>
+    <string name="zeroone_island_group_call">Trucada de grup</string>
+    <string name="zeroone_island_not_in_contacts">No és als teus contactes</string>
+    <string name="zeroone_island_calling">Trucant…</string>
+    <string name="zeroone_island_join">Uneix-m\'hi</string>
+    <string name="zeroone_island_return">Torna</string>
+    <string name="zeroone_island_copy_code">Copia el codi</string>
+    <string name="zeroone_island_code_from">Codi de: %1$s</string>
+    <string name="zeroone_island_earbuds_case">Estoig</string>
+    <string name="zeroone_island_protect_battery">Protegeix la bateria</string>
+    <string name="zeroone_island_battery_low">Queda poca bateria</string>
+    <string name="zeroone_island_slide_to_dim">Llisca per atenuar</string>
+    <string name="dynamic_island_alarm_title">Pròxima alarma</string>
+    <string name="dynamic_island_alarm_in_minutes">d\'aquí a %1$d min</string>
+    <string name="dynamic_island_alarm_in_hours">d\'aquí a %1$d h</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">d\'aquí a %1$d h %2$d min</string>
+    <string name="dynamic_island_alarm_in_days">d\'aquí a %1$d d</string>
 </resources>

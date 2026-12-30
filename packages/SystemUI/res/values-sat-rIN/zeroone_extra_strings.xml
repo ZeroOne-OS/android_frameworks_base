@@ -41,4 +41,22 @@
     <string name="status_bar_ims_icon_design_lines">ᱵᱟᱨ ᱞᱟᱭᱤᱱ</string>
     <string name="status_bar_ims_icon_design_handset">ᱯᱷᱚᱱ</string>
     <string name="quick_settings_adaptive_tone_label">Adaptive tone</string>
+    <string name="zeroone_island_voice_call">ᱟᱲᱟᱝ ᱠᱚᱞ</string>
+    <string name="zeroone_island_video_call">ᱵᱷᱤᱰᱤᱭᱳ ᱠᱚᱞ</string>
+    <string name="zeroone_island_group_call">ᱜᱟᱫ ᱠᱚᱞ</string>
+    <string name="zeroone_island_not_in_contacts">ᱟᱢᱟᱜ ᱯᱚᱨᱪᱚᱭ ᱨᱮ ᱵᱟᱹᱱᱩᱜᱼᱟ</string>
+    <string name="zeroone_island_calling">ᱠᱚᱞ ᱮᱫᱟᱭ…</string>
+    <string name="zeroone_island_join">ᱥᱮᱞᱮᱫ</string>
+    <string name="zeroone_island_return">ᱨᱩᱣᱟᱹᱲ</string>
+    <string name="zeroone_island_copy_code">ᱠᱳᱰ ᱱᱚᱠᱚᱞ ᱢᱮ</string>
+    <string name="zeroone_island_code_from">%1$s ᱠᱷᱚᱱ ᱠᱳᱰ</string>
+    <string name="zeroone_island_earbuds_case">ᱠᱮᱥ</string>
+    <string name="zeroone_island_protect_battery">ᱵᱮᱴᱨᱤ ᱨᱩᱠᱷᱤᱭᱟᱹ</string>
+    <string name="zeroone_island_battery_low">ᱵᱮᱴᱨᱤ ᱠᱚᱢ ᱢᱮᱱᱟᱜᱼᱟ</string>
+    <string name="zeroone_island_slide_to_dim">ᱠᱚᱢ ᱞᱟᱹᱜᱤᱫ ᱚᱨ ᱢᱮ</string>
+    <string name="dynamic_island_alarm_title">ᱤᱱᱟᱹ ᱛᱟᱭᱚᱢ ᱮᱞᱟᱨᱢ</string>
+    <string name="dynamic_island_alarm_in_minutes">%1$d ᱴᱤᱯᱤᱡ ᱛᱟᱭᱚᱢ</string>
+    <string name="dynamic_island_alarm_in_hours">%1$d ᱴᱟᱲᱟᱝ ᱛᱟᱭᱚᱢ</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">%1$d ᱴᱟᱲᱟᱝ %2$d ᱴᱤᱯᱤᱡ ᱛᱟᱭᱚᱢ</string>
+    <string name="dynamic_island_alarm_in_days">%1$d ᱢᱟᱦᱟᱸ ᱛᱟᱭᱚᱢ</string>
 </resources>

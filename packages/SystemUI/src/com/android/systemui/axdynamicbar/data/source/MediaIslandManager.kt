@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.SystemClock
 import android.os.UserHandle
 import android.util.Log
+import com.android.settingslib.R as SettingsLibR
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
@@ -378,19 +379,24 @@ constructor(
                 AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
                 AudioDeviceInfo.TYPE_BLUETOOTH_SCO ->
                     primary.productName?.toString()?.takeIf { it.isNotEmpty() } ?: "Bluetooth"
-                AudioDeviceInfo.TYPE_USB_HEADSET -> "USB Headset"
-                AudioDeviceInfo.TYPE_USB_DEVICE -> "USB Audio"
-                AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "Headphones"
-                AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Headset"
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_USB_DEVICE ->
+                    context.getString(SettingsLibR.string.media_transfer_usb_audio_name)
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET ->
+                    context.getString(SettingsLibR.string.media_transfer_wired_headphone_name)
                 AudioDeviceInfo.TYPE_HDMI -> "HDMI"
-                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Speaker"
-                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Earpiece"
-                null -> "Speaker"
-                else -> primary.productName?.toString()?.takeIf { it.isNotEmpty() } ?: "Speaker"
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                null -> thisPhone()
+                else -> primary.productName?.toString()?.takeIf { it.isNotEmpty() } ?: thisPhone()
             }
         } catch (_: Exception) {
-            "Speaker"
+            thisPhone()
         }
+
+    private fun thisPhone(): String =
+        context.getString(SettingsLibR.string.media_transfer_this_device_name)
 
     fun openMediaOutputSwitcher() {
         val pkg = getActiveController()?.packageName ?: return

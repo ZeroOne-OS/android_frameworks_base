@@ -88,4 +88,22 @@
     <string name="status_bar_ims_icon_design_lines">שתי שורות</string>
     <string name="status_bar_ims_icon_design_handset">שפופרת</string>
     <string name="quick_settings_adaptive_tone_label">גוון מסתגל</string>
+    <string name="zeroone_island_voice_call">שיחה קולית</string>
+    <string name="zeroone_island_video_call">שיחת וידאו</string>
+    <string name="zeroone_island_group_call">שיחה קבוצתית</string>
+    <string name="zeroone_island_not_in_contacts">לא נמצא באנשי הקשר שלך</string>
+    <string name="zeroone_island_calling">מתבצעת שיחה…</string>
+    <string name="zeroone_island_join">הצטרפות</string>
+    <string name="zeroone_island_return">חזרה</string>
+    <string name="zeroone_island_copy_code">העתקת הקוד</string>
+    <string name="zeroone_island_code_from">קוד מאת %1$s</string>
+    <string name="zeroone_island_earbuds_case">נרתיק</string>
+    <string name="zeroone_island_protect_battery">הגנה על הסוללה</string>
+    <string name="zeroone_island_battery_low">הסוללה חלשה</string>
+    <string name="zeroone_island_slide_to_dim">יש להחליק לעמעום</string>
+    <string name="dynamic_island_alarm_title">ההתראה הבאה</string>
+    <string name="dynamic_island_alarm_in_minutes">בעוד %1$d דק\'</string>
+    <string name="dynamic_island_alarm_in_hours">בעוד %1$d שע\'</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">בעוד %1$d שע\' ו-%2$d דק\'</string>
+    <string name="dynamic_island_alarm_in_days">בעוד %1$d ימים</string>
 </resources>

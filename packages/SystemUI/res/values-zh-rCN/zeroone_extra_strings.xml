@@ -193,4 +193,22 @@
     <string name="status_bar_ims_icon_design_lines">双行</string>
     <string name="status_bar_ims_icon_design_handset">听筒</string>
     <string name="quick_settings_adaptive_tone_label">自适应色调</string>
+    <string name="zeroone_island_voice_call">语音通话</string>
+    <string name="zeroone_island_video_call">视频通话</string>
+    <string name="zeroone_island_group_call">群组通话</string>
+    <string name="zeroone_island_not_in_contacts">不在您的通讯录中</string>
+    <string name="zeroone_island_calling">正在呼叫…</string>
+    <string name="zeroone_island_join">加入</string>
+    <string name="zeroone_island_return">返回</string>
+    <string name="zeroone_island_copy_code">复制验证码</string>
+    <string name="zeroone_island_code_from">来自 %1$s 的验证码</string>
+    <string name="zeroone_island_earbuds_case">充电盒</string>
+    <string name="zeroone_island_protect_battery">保护电池</string>
+    <string name="zeroone_island_battery_low">电量不足</string>
+    <string name="zeroone_island_slide_to_dim">滑动调暗</string>
+    <string name="dynamic_island_alarm_title">下一个闹钟</string>
+    <string name="dynamic_island_alarm_in_minutes">%1$d 分钟后</string>
+    <string name="dynamic_island_alarm_in_hours">%1$d 小时后</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">%1$d 小时 %2$d 分钟后</string>
+    <string name="dynamic_island_alarm_in_days">%1$d 天后</string>
 </resources>

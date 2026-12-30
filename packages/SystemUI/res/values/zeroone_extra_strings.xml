@@ -423,4 +423,28 @@
     <string name="quick_settings_nr_sa_label" translatable="false">5G SA</string>
     <string name="zeroone_nr_sa_failed">Couldn\'t change 5G SA</string>
     <string name="quick_settings_adaptive_tone_label">Adaptive tone</string>
+
+    <!-- Dynamic Island -->
+    <!-- The kind of a call, on the call card of the Dynamic Island [CHAR LIMIT=20] -->
+    <string name="zeroone_island_voice_call">Voice call</string>
+    <string name="zeroone_island_video_call">Video call</string>
+    <string name="zeroone_island_group_call">Group call</string>
+    <!-- Below a phone number that calls and that is nobody the user knows [CHAR LIMIT=40] -->
+    <string name="zeroone_island_not_in_contacts">Not in your contacts</string>
+    <!-- Below the name while the other side has not answered yet [CHAR LIMIT=30] -->
+    <string name="zeroone_island_calling">Calling…</string>
+    <!-- Button that joins a group call [CHAR LIMIT=12] -->
+    <string name="zeroone_island_join">Join</string>
+    <!-- Button that goes back to the video call that goes on [CHAR LIMIT=12] -->
+    <string name="zeroone_island_return">Return</string>
+    <!-- Button that copies a one-time code from a message [CHAR LIMIT=20] -->
+    <string name="zeroone_island_copy_code">Copy code</string>
+    <string name="zeroone_island_code_from">Code from <xliff:g id="sender" example="My bank">%1$s</xliff:g></string>
+    <!-- The charging case of earbuds, above its battery level [CHAR LIMIT=12] -->
+    <string name="zeroone_island_earbuds_case">Case</string>
+    <!-- Button that stops charging at a limit, to spare the battery [CHAR LIMIT=24] -->
+    <string name="zeroone_island_protect_battery">Protect battery</string>
+    <string name="zeroone_island_battery_low">Battery is low</string>
+    <!-- Above the slider for how bright the flashlight is [CHAR LIMIT=40] -->
+    <string name="zeroone_island_slide_to_dim">Slide to dim</string>
 </resources>

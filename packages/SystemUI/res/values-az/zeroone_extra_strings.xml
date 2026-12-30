@@ -52,4 +52,22 @@
     <string name="status_bar_ims_icon_design_lines">İki sətir</string>
     <string name="status_bar_ims_icon_design_handset">Telefon dəstəyi</string>
     <string name="quick_settings_adaptive_tone_label">Uyğunlaşan ton</string>
+    <string name="zeroone_island_voice_call">Səsli zəng</string>
+    <string name="zeroone_island_video_call">Video zəng</string>
+    <string name="zeroone_island_group_call">Qrup zəngi</string>
+    <string name="zeroone_island_not_in_contacts">Kontaktlarınızda yoxdur</string>
+    <string name="zeroone_island_calling">Zəng edilir…</string>
+    <string name="zeroone_island_join">Qoşul</string>
+    <string name="zeroone_island_return">Qayıt</string>
+    <string name="zeroone_island_copy_code">Kodu kopyala</string>
+    <string name="zeroone_island_code_from">%1$s göndərən kod</string>
+    <string name="zeroone_island_earbuds_case">Qutu</string>
+    <string name="zeroone_island_protect_battery">Batareyanı qoru</string>
+    <string name="zeroone_island_battery_low">Batareya zəifdir</string>
+    <string name="zeroone_island_slide_to_dim">Qısmaq üçün sürüşdürün</string>
+    <string name="dynamic_island_alarm_title">Növbəti siqnal</string>
+    <string name="dynamic_island_alarm_in_minutes">%1$d dəq sonra</string>
+    <string name="dynamic_island_alarm_in_hours">%1$d saat sonra</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">%1$d saat %2$d dəq sonra</string>
+    <string name="dynamic_island_alarm_in_days">%1$d gün sonra</string>
 </resources>

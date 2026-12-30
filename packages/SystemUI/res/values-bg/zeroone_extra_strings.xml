@@ -188,4 +188,22 @@
     <string name="status_bar_ims_icon_design_lines">Два реда</string>
     <string name="status_bar_ims_icon_design_handset">Телефонна слушалка</string>
     <string name="quick_settings_adaptive_tone_label">Адаптивен тон</string>
+    <string name="zeroone_island_voice_call">Гласово обаждане</string>
+    <string name="zeroone_island_video_call">Видеообаждане</string>
+    <string name="zeroone_island_group_call">Групово обаждане</string>
+    <string name="zeroone_island_not_in_contacts">Не е в контактите ви</string>
+    <string name="zeroone_island_calling">Набиране…</string>
+    <string name="zeroone_island_join">Присъединяване</string>
+    <string name="zeroone_island_return">Връщане</string>
+    <string name="zeroone_island_copy_code">Копиране на кода</string>
+    <string name="zeroone_island_code_from">Код от %1$s</string>
+    <string name="zeroone_island_earbuds_case">Калъф</string>
+    <string name="zeroone_island_protect_battery">Защита на батерията</string>
+    <string name="zeroone_island_battery_low">Батерията е изтощена</string>
+    <string name="zeroone_island_slide_to_dim">Плъзнете за затъмняване</string>
+    <string name="dynamic_island_alarm_title">Следващ будилник</string>
+    <string name="dynamic_island_alarm_in_minutes">след %1$d мин</string>
+    <string name="dynamic_island_alarm_in_hours">след %1$d ч</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">след %1$d ч %2$d мин</string>
+    <string name="dynamic_island_alarm_in_days">след %1$d дн</string>
 </resources>

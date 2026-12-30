@@ -195,4 +195,22 @@
     <string name="status_bar_ims_icon_design_lines">سطران</string>
     <string name="status_bar_ims_icon_design_handset">سماعة هاتف</string>
     <string name="quick_settings_adaptive_tone_label">درجة لون متكيّفة</string>
+    <string name="zeroone_island_voice_call">مكالمة صوتية</string>
+    <string name="zeroone_island_video_call">مكالمة فيديو</string>
+    <string name="zeroone_island_group_call">مكالمة جماعية</string>
+    <string name="zeroone_island_not_in_contacts">ليس ضمن جهات اتصالك</string>
+    <string name="zeroone_island_calling">جارٍ الاتصال…</string>
+    <string name="zeroone_island_join">انضمام</string>
+    <string name="zeroone_island_return">رجوع</string>
+    <string name="zeroone_island_copy_code">نسخ الرمز</string>
+    <string name="zeroone_island_code_from">رمز من %1$s</string>
+    <string name="zeroone_island_earbuds_case">العلبة</string>
+    <string name="zeroone_island_protect_battery">حماية البطارية</string>
+    <string name="zeroone_island_battery_low">البطارية منخفضة</string>
+    <string name="zeroone_island_slide_to_dim">مرّر لخفض السطوع</string>
+    <string name="dynamic_island_alarm_title">المنبّه التالي</string>
+    <string name="dynamic_island_alarm_in_minutes">بعد %1$d د</string>
+    <string name="dynamic_island_alarm_in_hours">بعد %1$d س</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">بعد %1$d س %2$d د</string>
+    <string name="dynamic_island_alarm_in_days">بعد %1$d ي</string>
 </resources>

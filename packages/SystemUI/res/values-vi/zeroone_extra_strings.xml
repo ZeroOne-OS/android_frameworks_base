@@ -187,4 +187,22 @@
     <string name="status_bar_ims_icon_design_lines">Hai dòng</string>
     <string name="status_bar_ims_icon_design_handset">Ống nghe</string>
     <string name="quick_settings_adaptive_tone_label">Tông màu thích ứng</string>
+    <string name="zeroone_island_voice_call">Cuộc gọi thoại</string>
+    <string name="zeroone_island_video_call">Cuộc gọi video</string>
+    <string name="zeroone_island_group_call">Cuộc gọi nhóm</string>
+    <string name="zeroone_island_not_in_contacts">Không có trong danh bạ</string>
+    <string name="zeroone_island_calling">Đang gọi…</string>
+    <string name="zeroone_island_join">Tham gia</string>
+    <string name="zeroone_island_return">Quay lại</string>
+    <string name="zeroone_island_copy_code">Sao chép mã</string>
+    <string name="zeroone_island_code_from">Mã từ %1$s</string>
+    <string name="zeroone_island_earbuds_case">Hộp sạc</string>
+    <string name="zeroone_island_protect_battery">Bảo vệ pin</string>
+    <string name="zeroone_island_battery_low">Pin yếu</string>
+    <string name="zeroone_island_slide_to_dim">Trượt để giảm sáng</string>
+    <string name="dynamic_island_alarm_title">Báo thức tiếp theo</string>
+    <string name="dynamic_island_alarm_in_minutes">sau %1$d phút</string>
+    <string name="dynamic_island_alarm_in_hours">sau %1$d giờ</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">sau %1$d giờ %2$d phút</string>
+    <string name="dynamic_island_alarm_in_days">sau %1$d ngày</string>
 </resources>

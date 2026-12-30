@@ -4,6 +4,7 @@ import android.net.Uri
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.media.MediaSessionManager
+import kotlinx.coroutines.flow.StateFlow
 
 val EVENT_TYPE_IDS: Map<Class<out IslandEvent>, String> =
     mapOf(
@@ -11,13 +12,16 @@ val EVENT_TYPE_IDS: Map<Class<out IslandEvent>, String> =
         IslandEvent.PromotedOngoing::class.java to "promoted_ongoing",
         IslandEvent.Sports::class.java to "sports",
         IslandEvent.Trip::class.java to "trip",
+        IslandEvent.Navigation::class.java to "navigation",
         IslandEvent.Otp::class.java to "otp",
         IslandEvent.Privacy::class.java to "privacy",
         IslandEvent.Media::class.java to "media",
         IslandEvent.Call::class.java to "call",
+        IslandEvent.MissedCall::class.java to "call",
         IslandEvent.Bluetooth::class.java to "bluetooth",
         IslandEvent.Hotspot::class.java to "hotspot",
         IslandEvent.Charging::class.java to "charging",
+        IslandEvent.LowBattery::class.java to "charging",
         IslandEvent.Alarm::class.java to "alarm",
         IslandEvent.Timer::class.java to "timer",
         IslandEvent.Stopwatch::class.java to "stopwatch",
@@ -38,6 +42,12 @@ interface IslandActions {
         get() = kotlinx.coroutines.flow.MutableStateFlow(null)
     val hasNotificationAlert: kotlinx.coroutines.flow.StateFlow<Boolean>
         get() = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Whether the microphone is off for a call whose app has no mute button of its own. */
+    val isCallMicMuted: StateFlow<Boolean>
+
+    /** Whether charging stops at a limit, null on a device that cannot do that. */
+    val isChargeLimitOn: StateFlow<Boolean?>
 
     val onFocusableRequested: ((Boolean) -> Unit)?
         get() = null
@@ -67,6 +77,12 @@ interface IslandActions {
     fun removeClipboardItem(id: Long)
     fun switchToApp(taskId: Int)
     fun killApp(taskId: Int)
+    fun toggleCallMic()
+    fun toggleChargeLimit()
+    fun openBluetoothSettings()
+    fun turnOffHotspot()
+    fun turnOnBatterySaver()
+    fun shareText(text: String)
     fun onNotificationInteraction(eventId: String)
     fun onNotificationInteractionEnd(eventId: String)
     fun onNotificationAlertInteractionStart()

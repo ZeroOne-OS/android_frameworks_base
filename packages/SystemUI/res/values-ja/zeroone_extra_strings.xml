@@ -184,4 +184,22 @@
     <string name="status_bar_ims_icon_design_lines">2 行</string>
     <string name="status_bar_ims_icon_design_handset">受話器</string>
     <string name="quick_settings_adaptive_tone_label">色調の自動調整</string>
+    <string name="zeroone_island_voice_call">音声通話</string>
+    <string name="zeroone_island_video_call">ビデオ通話</string>
+    <string name="zeroone_island_group_call">グループ通話</string>
+    <string name="zeroone_island_not_in_contacts">連絡先に未登録</string>
+    <string name="zeroone_island_calling">発信中…</string>
+    <string name="zeroone_island_join">参加</string>
+    <string name="zeroone_island_return">戻る</string>
+    <string name="zeroone_island_copy_code">コードをコピー</string>
+    <string name="zeroone_island_code_from">%1$s からのコード</string>
+    <string name="zeroone_island_earbuds_case">ケース</string>
+    <string name="zeroone_island_protect_battery">電池を保護</string>
+    <string name="zeroone_island_battery_low">電池残量が少なくなっています</string>
+    <string name="zeroone_island_slide_to_dim">スライドして暗くする</string>
+    <string name="dynamic_island_alarm_title">次のアラーム</string>
+    <string name="dynamic_island_alarm_in_minutes">%1$d分後</string>
+    <string name="dynamic_island_alarm_in_hours">%1$d時間後</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">%1$d時間%2$d分後</string>
+    <string name="dynamic_island_alarm_in_days">%1$d日後</string>
 </resources>

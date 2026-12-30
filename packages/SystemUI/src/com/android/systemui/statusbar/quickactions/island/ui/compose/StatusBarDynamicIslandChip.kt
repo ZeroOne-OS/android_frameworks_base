@@ -21,46 +21,31 @@ import android.graphics.RectF
 import android.view.DisplayCutout
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
@@ -68,562 +53,234 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.android.systemui.axdynamicbar.shared.DynamicIslandTheme
-import com.android.systemui.axdynamicbar.shared.currentIslandPalette
-import com.android.systemui.axdynamicbar.shared.rememberObservedIslandTheme
-import com.android.systemui.common.ui.compose.Icon
+import androidx.compose.ui.unit.sp
+import com.android.systemui.axdynamicbar.shared.IslandLookColors
+import com.android.systemui.axdynamicbar.shared.LobedShape
+import com.android.systemui.axdynamicbar.shared.islandLookColors
+import com.android.systemui.axdynamicbar.shared.toScaledBitmap
+import com.android.systemui.axdynamicbar.ui.compose.IslandActivity
+import com.android.systemui.axdynamicbar.ui.compose.IslandBadge
+import com.android.systemui.axdynamicbar.ui.compose.islandRim
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.quickactions.island.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.quickactions.island.shared.DynamicIslandFeatureSettings.observeDynamicIslandScale
 import com.android.systemui.statusbar.quickactions.island.shared.DynamicIslandFeatureSettings.observeDynamicIslandVerticalOffset
 import com.android.systemui.statusbar.quickactions.island.shared.DynamicIslandFeatureSettings.observeDynamicIslandWidth
-import com.android.systemui.statusbar.quickactions.island.ui.model.PopupChipModel
-import com.android.systemui.statusbar.quickactions.island.ui.model.PopupContentModel
-import com.android.systemui.statusbar.quickactions.island.screenrecord.shared.model.ScreenRecordPopupModel
 import kotlin.math.ceil
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 
-/** Single centered status bar capsule styled like a compact dynamic island. */
+/** The height of the pill and how wide it may get, from the settings and the status bar. */
+@Immutable
+internal data class IslandPillSize(val height: Dp, val minWidth: Dp, val maxWidth: Dp)
+
 @Composable
-fun StatusBarDynamicIslandChip(
-    viewModel: PopupChipModel.Shown,
-    pageCount: Int,
-    cutoutSpec: DynamicIslandCutoutSpec,
-    onTap: () -> Unit,
-    modifier: Modifier = Modifier,
-    pageIndex: Int = 0,
-    onNextPage: () -> Unit = {},
-) {
-    val isMediaChip = viewModel.popupContent is PopupContentModel.Media
-    val isCallChip = viewModel.popupContent is PopupContentModel.OngoingCall
-    val chipShape = RoundedCornerShape(50)
-    val colors = viewModel.colors
-    val heightScale = rememberDynamicIslandHeightScale()
-    val view = LocalView.current
-    val hapticOnTap: () -> Unit = {
-        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-        onTap()
-    }
-    val mediaOpenApp: (() -> Unit)? =
-        (viewModel.popupContent as? PopupContentModel.Media)
-            ?.takeIf { it.model.isPlaying }
-            ?.model
-            ?.openApp
-    val hapticOnLongPress: () -> Unit = {
-        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        mediaOpenApp?.invoke()
-    }
-    val islandTheme = rememberObservedIslandTheme()
-    val themedPalette =
-        if (islandTheme != DynamicIslandTheme.OBSIDIAN) {
-            currentIslandPalette(islandTheme)
-        } else {
-            null
-        }
-    val chipBackgroundColor =
-        themedPalette?.bg
-            ?: colors.chipBackground(
-                isPopupShown = viewModel.isPopupShown,
-                colorScheme = MaterialTheme.colorScheme,
-            )
-    val chipContentColor =
-        themedPalette?.onCard
-            ?: colors.chipContent(
-                isPopupShown = viewModel.isPopupShown,
-                colorScheme = MaterialTheme.colorScheme,
-            )
-    val chipOutline =
-        when {
-            themedPalette == null ->
-                colors.chipOutline(
-                    isPopupShown = viewModel.isPopupShown,
-                    colorScheme = MaterialTheme.colorScheme,
-                )
-            !themedPalette.hasBorder -> Color.Transparent
-            themedPalette.accentBorder -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-            else -> themedPalette.border
-        }
-    val islandWidth =
-        islandWidthFor(
-            popupContent = viewModel.popupContent,
-            chipText = viewModel.chipText,
-            configuredWidth = rememberDynamicIslandWidth(),
-            cutoutSpec = cutoutSpec,
-            pageCount = pageCount,
-        )
-    if (viewModel.popupContent.isUtilityStatusContent() && viewModel.icons.isNotEmpty()) {
-        UtilityStatusIslandChip(
-            viewModel = viewModel,
-            onTap = hapticOnTap,
-            pageCount = pageCount,
-            pageIndex = pageIndex,
-            onNextPage = onNextPage,
-            cutoutSpec = cutoutSpec,
-            heightScale = heightScale,
-            islandWidth = islandWidth,
-            chipBackgroundColor = chipBackgroundColor,
-            chipContentColor = chipContentColor,
-            chipOutline = chipOutline,
-            modifier = modifier,
-        )
-        return
-    }
-    val hasInlineTimer = viewModel.popupContent is PopupContentModel.Stopwatch
-    val trailingDecorationWidth =
-        when (val popupContent = viewModel.popupContent) {
-            is PopupContentModel.Media ->
-                if (popupContent.model.isPlaying) {
-                    14.dp
-                } else {
-                    pageDotsWidth(pageCount)
-                }
-            is PopupContentModel.ScreenRecord -> pageDotsWidth(pageCount).coerceAtLeast(11.dp)
-            else -> pageDotsWidth(pageCount)
-        }
-    val leadingDecorationWidth =
-        when {
-            viewModel.icons.isEmpty() -> 0.dp
-            else -> 18.dp + (8.dp * (viewModel.icons.size - 1))
-        }
-    val maxTextWidth =
-        (islandWidth - 24.dp - leadingDecorationWidth - trailingDecorationWidth)
-            .coerceAtLeast(0.dp)
-    val collapseState = rememberDynamicIslandCollapseState(viewModel.isPopupShown)
-    // A chip centred on the camera keeps its icon and text on either side of the lens, so short
-    // labels are not hidden behind it.
-    val cameraGap =
-        cutoutSpec.embeddedGapWidth.takeIf { !isMediaChip && cutoutSpec.cutoutCenterX != null }
-
-    CameraSplitRow(
-        leadingCount = viewModel.icons.size,
-        cameraGap = cameraGap,
-        modifier =
-            modifier
-                .defaultMinSize(
-                    minHeight = (32.dp + if (isCallChip) CallExtraHeight else 0.dp) * heightScale
-                )
-                .width(islandWidth)
-                .graphicsLayer { scaleX = collapseState.scale }
-                .clip(chipShape)
-                .background(chipBackgroundColor)
-                .border(width = 1.dp, color = chipOutline, shape = chipShape)
-                .combinedClickable(
-                    onClick = hapticOnTap,
-                    onLongClick = mediaOpenApp?.let { { hapticOnLongPress() } },
-                )
-                .padding(
-                    horizontal = if (isMediaChip) 9.dp else 11.dp,
-                    vertical = 7.dp * heightScale,
-                )
-                .graphicsLayer { alpha = collapseState.contentAlpha },
-        horizontalArrangement =
-            if (isMediaChip) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        viewModel.icons.forEachIndexed { index, chipIcon ->
-            val isArtworkLike =
-                index == 0 &&
-                    (viewModel.popupContent is PopupContentModel.Media ||
-                        viewModel.popupContent is PopupContentModel.LiveScore)
-            UprightContent {
-                Icon(
-                    icon = chipIcon.icon,
-                    modifier =
-                        Modifier.size(if (isArtworkLike) 18.dp else 16.dp)
-                            .then(
-                                if (isArtworkLike) {
-                                    Modifier.clip(RoundedCornerShape(5.dp))
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                    tint = if (isArtworkLike) Color.Unspecified else chipContentColor,
-                )
-            }
-        }
-
-        viewModel.chipText
-            ?.takeIf {
-                !isMediaChip &&
-                    viewModel.popupContent !is PopupContentModel.ScreenRecord &&
-                    !hasInlineTimer &&
-                    it.isNotBlank()
-            }
-            ?.let { text ->
-                UprightContent {
-                    val textStyle =
-                        if (isCallChip) {
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum",
-                            )
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        }
-                    Text(
-                        text = text,
-                        style = textStyle,
-                        color = chipContentColor,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = maxTextWidth),
-                    )
-                }
-            }
-
-        when (val popupContent = viewModel.popupContent) {
-            is PopupContentModel.Media ->
-                if (popupContent.model.isPlaying) {
-                    UprightContent {
-                        AudioReactiveBars(
-                            isPlaying = true,
-                            color = chipContentColor,
-                        )
-                    }
-                } else if (pageCount > 1) {
-                    UprightContent {
-                        PageDots(
-                            count = pageCount,
-                            index = pageIndex,
-                            color = chipContentColor,
-                            onClick = onNextPage,
-                        )
-                    }
-                }
-            is PopupContentModel.ScreenRecord ->
-                when (val model = popupContent.model) {
-                    is ScreenRecordPopupModel.Starting ->
-                        StatusContent(
-                            text = viewModel.chipText.orEmpty(),
-                            color = chipContentColor,
-                            pageCount = pageCount,
-                            pageIndex = pageIndex,
-                            onNextPage = onNextPage,
-                        )
-                    is ScreenRecordPopupModel.Recording ->
-                        StatusContent(
-                            text = viewModel.chipText.orEmpty(),
-                            color = chipContentColor,
-                            pageCount = pageCount,
-                            pageIndex = pageIndex,
-                            onNextPage = onNextPage,
-                        )
-                }
-            is PopupContentModel.Stopwatch ->
-                StatusContent(
-                    text =
-                        popupContent.model.elapsedTimeText
-                            ?: rememberElapsedDurationText(
-                                popupContent.model.baseElapsedRealtimeMs
-                            ),
-                    color = chipContentColor,
-                    pageCount = pageCount,
-                    pageIndex = pageIndex,
-                    onNextPage = onNextPage,
-                )
-            else -> {
-                if (pageCount > 1) {
-                    UprightContent {
-                        PageDots(
-                            count = pageCount,
-                            index = pageIndex,
-                            color = chipContentColor,
-                            onClick = onNextPage,
-                        )
-                    }
-                }
-            }
-        }
-    }
+internal fun rememberIslandPillSize(ink: Boolean): IslandPillSize {
+    val statusBarHeight = dimensionResource(R.dimen.status_bar_height)
+    val fits = (statusBarHeight - PillVerticalMargin * 2).coerceIn(MinPillHeight, MaxPillHeight)
+    val height = fits * rememberDynamicIslandHeightScale() * if (ink) INK_HEIGHT else 1f
+    return IslandPillSize(height, rememberDynamicIslandWidth(), MaxDynamicIslandWidth)
 }
 
+/**
+ * The island at rest: what goes on in the badge on one side of the camera, and the one thing worth
+ * reading on the other.
+ */
 @Composable
-private fun UtilityStatusIslandChip(
-    viewModel: PopupChipModel.Shown,
-    onTap: () -> Unit,
-    pageCount: Int,
-    pageIndex: Int,
-    onNextPage: () -> Unit,
+internal fun StatusBarDynamicIslandChip(
+    activity: IslandActivity,
+    size: IslandPillSize,
     cutoutSpec: DynamicIslandCutoutSpec,
-    heightScale: Float = 1f,
-    islandWidth: Dp,
-    chipBackgroundColor: Color,
-    chipContentColor: Color,
-    chipOutline: Color,
+    /** False without a camera to go around. */
+    hasCamera: Boolean,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // The cutout gap is physical, so the pill cannot shrink through the camera hole.
-    val contentTint = viewModel.contentTint ?: chipContentColor
-    val startText =
-        when (val popupContent = viewModel.popupContent) {
-            is PopupContentModel.Alarm ->
-                rememberAlarmCountdownText(popupContent.model.triggerTimeMs)
-            else -> viewModel.startText
-        }
-    // Centred on a camera, the two sides have to be as wide as each other, or the gap drifts off
-    // the lens towards the shorter side and the text ends up behind it.
-    val splitAroundCamera = cutoutSpec.cutoutCenterX != null
-    val utilityText =
-        when (val popupContent = viewModel.popupContent) {
-            is PopupContentModel.ScreenRecord ->
-                when (val model = popupContent.model) {
-                    is ScreenRecordPopupModel.Starting -> "${model.secondsUntilStarted}s"
-                    is ScreenRecordPopupModel.Recording ->
-                        rememberElapsedDurationText(model.startElapsedRealtimeMs)
-                }
-            is PopupContentModel.Stopwatch ->
-                popupContent.model.elapsedTimeText
-                    ?: rememberElapsedDurationText(popupContent.model.baseElapsedRealtimeMs)
-            is PopupContentModel.Alarm -> viewModel.chipText.orEmpty()
-            is PopupContentModel.Flashlight -> viewModel.chipText.orEmpty()
-            else -> ""
-        }
-    val collapseState = rememberDynamicIslandCollapseState(viewModel.isPopupShown)
+    val view = LocalView.current
+    val colors = islandLookColors(activity.tone, warm = activity.isWarm)
+    val shape = RoundedCornerShape(50)
+    val description =
+        listOf(activity.app, activity.value.ifEmpty { activity.title })
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString()
+    IslandPillRow(
+        activity = activity,
+        colors = colors,
+        height = size.height,
+        cameraGap = if (hasCamera) cutoutSpec.embeddedGapWidth else NoCameraGap,
+        modifier =
+            modifier
+                .widthIn(min = size.minWidth, max = size.maxWidth)
+                .clip(shape)
+                .background(colors.pill)
+                .border(width = 1.dp, color = colors.pillBorder, shape = shape)
+                .islandPillProgress(activity, colors)
+                .combinedClickable(
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onTap()
+                    },
+                    onLongClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        onLongPress()
+                    },
+                )
+                .semantics(mergeDescendants = true) { contentDescription = description },
+    )
+}
 
-    val icon: @Composable () -> Unit = {
+/** The content of the pill, which the quick buttons also have at their top. */
+@Composable
+internal fun IslandPillRow(
+    activity: IslandActivity,
+    colors: IslandLookColors,
+    height: Dp,
+    cameraGap: Dp,
+    modifier: Modifier = Modifier,
+    sidePadding: Dp = if (colors.ink) 12.dp else 5.dp,
+) {
+    CameraSplitRow(
+        leadingCount = 1,
+        cameraGap = cameraGap,
+        modifier = modifier.heightIn(min = height).padding(horizontal = sidePadding),
+    ) {
         UprightContent {
-            Icon(
-                icon = viewModel.icons.first().icon,
-                modifier = Modifier.size(16.dp),
-                tint = contentTint,
+            IslandBadge(
+                activity = activity,
+                colors = colors,
+                size = if (colors.ink) height * 0.53f else height - 10.dp,
             )
         }
-    }
-    val startLabel: @Composable () -> Unit = {
-        if (startText != null) {
-            UprightContent {
-                Text(
-                    text = startText,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = contentTint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        val isPlaying = activity.isPlaying
+        if (isPlaying != null) {
+            UprightContent(modifier = Modifier.padding(end = if (colors.ink) 0.dp else 6.dp)) {
+                AudioReactiveBars(
+                    isPlaying = isPlaying,
+                    color = colors.accent,
+                    barWidth = 3.5.dp,
+                    maxBarHeight = 16.dp,
+                    spacing = 3.dp,
                 )
             }
-        }
-    }
-    val pageDots: @Composable () -> Unit = {
-        if (pageCount > 1) {
-            UprightContent {
-                PageDots(
-                    count = pageCount,
-                    index = pageIndex,
-                    color = chipContentColor,
-                    onClick = onNextPage,
-                )
-            }
-        }
-    }
-
-    val chipModifier =
-        modifier
-            .graphicsLayer { scaleX = collapseState.scale }
-            .defaultMinSize(minHeight = 32.dp * heightScale)
-            .width(islandWidth)
-            .clip(RoundedCornerShape(50))
-            .background(chipBackgroundColor)
-            .border(width = 1.dp, color = chipOutline, shape = RoundedCornerShape(50))
-            .clickable(onClick = onTap)
-            .graphicsLayer { alpha = collapseState.contentAlpha }
-            .then(if (splitAroundCamera) Modifier.padding(horizontal = 10.dp) else Modifier)
-    if (splitAroundCamera) {
-        CameraSplitRow(
-            leadingCount = if (startText != null) 2 else 1,
-            cameraGap = cutoutSpec.embeddedGapWidth,
-            modifier = chipModifier,
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            icon()
-            startLabel()
-            UprightContent {
+        } else {
+            UprightContent(modifier = Modifier.padding(end = if (colors.ink) 0.dp else 6.dp)) {
                 Text(
-                    text = utilityText,
-                    style =
-                        MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    color = contentTint,
+                    text = activity.value,
+                    color = colors.onPill,
+                    style = islandValueStyle(colors.ink, height),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            pageDots()
-        }
-    } else {
-        // CameraSplitRow's content is not a Row, so the leftover width has to be taken here.
-        Row(
-            modifier = chipModifier,
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(modifier = Modifier.width(10.dp))
-            icon()
-            if (startText != null) {
-                Spacer(modifier = Modifier.width(6.dp))
-                startLabel()
-            }
-            Spacer(modifier = Modifier.width(cutoutSpec.embeddedGapWidth))
-            UprightContent(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .padding(
-                                start = 6.dp,
-                                top = 7.dp * heightScale,
-                                bottom = 7.dp * heightScale,
-                                end = 6.dp,
-                            ),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = utilityText,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = contentTint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    pageDots()
-                }
-            }
-            Spacer(modifier = Modifier.width(10.dp))
         }
     }
 }
 
-/**
- * The time left until the alarm as short text such as `in 7h 5m`, kept current once a minute. Null
- * when there is no upcoming alarm to count down to, e.g. while one is ringing.
- */
+/** 16 sp, but never too tall for the pill when the font size is turned up. */
 @Composable
-private fun rememberAlarmCountdownText(triggerTimeMs: Long): String? {
-    val context = LocalContext.current
-    val now by
-        produceState(System.currentTimeMillis(), triggerTimeMs) {
-            while (triggerTimeMs > 0L) {
-                delay(AlarmCountdownTickMs)
-                value = System.currentTimeMillis()
-            }
-        }
-    if (triggerTimeMs <= 0L) return null
-    val minutes = ((triggerTimeMs - now + 59_999L) / 60_000L).toInt()
-    if (minutes <= 0) return null
-    val hours = minutes / 60
-    return when {
-        minutes < 60 -> context.getString(R.string.dynamic_island_alarm_in_minutes, minutes)
-        minutes < 24 * 60 && minutes % 60 == 0 ->
-            context.getString(R.string.dynamic_island_alarm_in_hours, hours)
-        minutes < 24 * 60 ->
-            context.getString(R.string.dynamic_island_alarm_in_hours_minutes, hours, minutes % 60)
-        else -> context.getString(R.string.dynamic_island_alarm_in_days, minutes / (24 * 60))
+private fun islandValueStyle(ink: Boolean, height: Dp): TextStyle =
+    with(LocalDensity.current) {
+        val fontSize = minOf(16.sp.toPx(), (height * 0.45f).toPx()).toSp()
+        TextStyle(
+            fontSize = fontSize,
+            lineHeight = fontSize * 1.2f,
+            fontWeight = if (ink) FontWeight.Medium else FontWeight.Bold,
+            fontFeatureSettings = "tnum",
+        )
     }
+
+/** Ink draws the progress along the edge of the pill. Tonal keeps it for the bubble and the card. */
+private fun Modifier.islandPillProgress(
+    activity: IslandActivity,
+    colors: IslandLookColors,
+): Modifier {
+    val progress = activity.progress ?: return this
+    if (!colors.ink) return this
+    return islandRim(progress, colors.accent, colors.track, stroke = 2.5.dp, radius = 100.dp)
 }
 
+/** A second activity, small and round beside the pill. A tap swaps the two. */
 @Composable
-private fun StatusContent(
-    text: String,
-    color: Color,
-    pageCount: Int,
-    pageIndex: Int,
-    onNextPage: () -> Unit,
+internal fun StatusBarDynamicIslandBubble(
+    activity: IslandActivity,
+    height: Dp,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    UprightContent {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = color,
-                maxLines = 1,
-            )
-            if (pageCount > 1) {
-                PageDots(count = pageCount, index = pageIndex, color = color, onClick = onNextPage)
-            }
-        }
-    }
-}
-
-/** Width of [PageDots] for [count] pages, including the padding that makes it tappable. */
-private fun pageDotsWidth(count: Int): Dp {
-    if (count <= 1) return 0.dp
-    val visible = minOf(count, MaxPageDots)
-    return PageDotActiveWidth + (PageDotSize + PageDotSpacing) * (visible - 1) + PageDotsTapPadding * 2
-}
-
-/**
- * One dot per stacked chip with the current one stretched, so it shows how many chips are stacked
- * and where this one is among them. A tap goes to the next chip. With more than [MaxPageDots]
- * chips, the dots follow the current one.
- */
-@Composable
-private fun PageDots(count: Int, index: Int, color: Color, onClick: () -> Unit) {
-    val visible = minOf(count, MaxPageDots)
-    val first = (index - visible / 2).coerceIn(0, count - visible)
-    Row(
+    val view = LocalView.current
+    val colors = islandLookColors(activity.tone, warm = activity.isWarm)
+    val progress = activity.progress
+    val picture = activity.picture
+    val description = activity.app.ifEmpty { activity.title }
+    Box(
         modifier =
-            Modifier.clickable(onClick = onClick)
-                .padding(horizontal = PageDotsTapPadding, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(PageDotSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        repeat(visible) { slot ->
-            val isCurrent = first + slot == index
-            val width by
-                animateDpAsState(
-                    targetValue = if (isCurrent) PageDotActiveWidth else PageDotSize,
-                    label = "pageDotWidth",
+            modifier
+                .size(height)
+                .clip(CircleShape)
+                .background(colors.bubble)
+                .border(width = 1.dp, color = colors.pillBorder, shape = CircleShape)
+                .combinedClickable(
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onTap()
+                    }
                 )
+                .semantics(mergeDescendants = true) { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (progress != null) {
+            // Inside the edge in Tonal, on the edge in Ink.
             Box(
+                Modifier.size(if (colors.ink) height else height - 3.dp)
+                    .islandRim(
+                        progress = progress,
+                        color = colors.onBubble,
+                        track = if (colors.ink) colors.track else colors.onBubble.copy(alpha = 0.22f),
+                        stroke = if (colors.ink) 2.5.dp else 3.dp,
+                        radius = height,
+                    )
+            )
+        }
+        if (picture != null) {
+            Image(
+                bitmap = picture.toScaledBitmap(height * 0.6f),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier =
-                    Modifier.size(width = width, height = PageDotSize)
-                        .background(
-                            color = color.copy(alpha = if (isCurrent) 0.9f else 0.45f),
-                            shape = CircleShape,
-                        )
+                    Modifier.size(height * 0.6f)
+                        .clip(if (colors.ink) CircleShape else LobedShape(activity.lobes)),
+            )
+        } else {
+            Icon(
+                activity.symbol,
+                contentDescription = null,
+                tint = colors.onBubble,
+                modifier = Modifier.size(height * 0.45f),
             )
         }
     }
 }
 
 /**
- * A [Row] that, given a [cameraGap], keeps the first [leadingCount] children before a centred gap
- * and the rest after it. Both sides take the same width so the gap stays over the camera.
+ * Keeps the first [leadingCount] children before a centred gap and the rest after it. Both sides
+ * take the same width so the gap stays over the camera.
  */
 @Composable
 private fun CameraSplitRow(
     leadingCount: Int,
-    cameraGap: Dp?,
+    cameraGap: Dp,
     modifier: Modifier,
-    horizontalArrangement: Arrangement.Horizontal,
-    verticalAlignment: Alignment.Vertical,
     content: @Composable () -> Unit,
 ) {
-    if (cameraGap == null) {
-        Row(
-            modifier = modifier,
-            horizontalArrangement = horizontalArrangement,
-            verticalAlignment = verticalAlignment,
-        ) {
-            content()
-        }
-        return
-    }
     Layout(content = content, modifier = modifier) { measurables, constraints ->
         val gapPx = cameraGap.roundToPx()
         val spacingPx = CameraSplitSpacing.roundToPx()
@@ -672,19 +329,15 @@ private fun CameraSplitRow(
 }
 
 private val CameraSplitSpacing = 6.dp
-private val CompactUtilityStartTextWidth = 28.dp
-private const val AlarmCountdownTickMs = 30_000L
-private const val MaxPageDots = 5
-private val PageDotSize = 4.dp
-private val PageDotActiveWidth = 10.dp
-private val PageDotSpacing = 3.dp
-private val PageDotsTapPadding = 4.dp
+private val NoCameraGap = 10.dp
+private val PillVerticalMargin = 3.dp
+private val MinPillHeight = 32.dp
+private val MaxPillHeight = 40.dp
+private const val INK_HEIGHT = 0.95f
 internal val CallExtraHeight = 2.dp
 internal val CallMinWidth = 146.dp
 private val MinDynamicIslandWidth = 72.dp
 private val MaxDynamicIslandWidth = 196.dp
-private val UtilitySideChromeWidth = 30.dp
-private val UtilityTextMinWidth = 44.dp
 private val DynamicIslandEmbeddedGapFallbackWidth = 34.dp
 private val DynamicIslandEmbeddedGapMinWidth = 28.dp
 private val DynamicIslandEmbeddedGapMaxWidth = 76.dp
@@ -695,6 +348,7 @@ data class DynamicIslandCutoutSpec(
     val horizontalOffset: Dp,
     /** The camera's centre in window pixels, or null with no top cutout. */
     val cutoutCenterX: Float? = null,
+    val cutoutCenterY: Float? = null,
     val verticalOffset: Dp,
 )
 
@@ -755,6 +409,7 @@ fun rememberDynamicIslandCutoutSpec(): DynamicIslandCutoutSpec {
                 embeddedGapWidth = embeddedGapWidthDp,
                 horizontalOffset = horizontalOffsetDp,
                 cutoutCenterX = topCutout.exactCenterX(),
+                cutoutCenterY = topCutout.exactCenterY(),
                 verticalOffset = verticalOffsetDp,
             )
         }
@@ -832,58 +487,11 @@ private fun DisplayCutout.topBoundingRectOrNull(): Rect? {
     )
 }
 
-private fun PopupContentModel.isUtilityStatusContent(): Boolean {
-    return this is PopupContentModel.ScreenRecord ||
-        this is PopupContentModel.Stopwatch ||
-        this is PopupContentModel.Alarm ||
-        this is PopupContentModel.Flashlight
-}
-
-/**
- * Content-aware width for the centered status bar Dynamic Island pill so compact media pills stay
- * sleek around the punch hole and leave room for status bar and notification icons on both sides.
- */
-private fun islandWidthFor(
-    popupContent: PopupContentModel,
-    chipText: String?,
-    configuredWidth: Dp,
-    cutoutSpec: DynamicIslandCutoutSpec,
-    pageCount: Int,
-): Dp {
-    val compactFloor = cutoutSpec.embeddedGapWidth + 52.dp
-    return when {
-        popupContent is PopupContentModel.Media -> maxOf(configuredWidth, compactFloor)
-        popupContent is PopupContentModel.OngoingCall -> {
-            // CameraSplitRow keeps both sides symmetric around the punch hole, so size each side
-            // generously enough for MM:SS / H:MM:SS tabular call timers (+ optional page dots)
-            // without ever ellipsizing to "34:...".
-            val timerTextMinSide = if ((chipText?.length ?: 0) > 5) 54.dp else 44.dp
-            val dotsAllowance =
-                if (pageCount > 1) pageDotsWidth(pageCount) + CameraSplitSpacing else 0.dp
-            val callSideNeeded = timerTextMinSide + dotsAllowance
-            val callFloor =
-                ((callSideNeeded * 2) + cutoutSpec.embeddedGapWidth + 22.dp)
-                    .coerceIn(CallMinWidth, MaxDynamicIslandWidth)
-            maxOf(configuredWidth, callFloor)
-        }
-        popupContent.isUtilityStatusContent() -> {
-            val utilityFloor =
-                UtilitySideChromeWidth +
-                    cutoutSpec.embeddedGapWidth +
-                    UtilityTextMinWidth +
-                    CompactUtilityStartTextWidth +
-                    pageDotsWidth(pageCount)
-            maxOf(configuredWidth, utilityFloor)
-        }
-        else -> maxOf(configuredWidth, compactFloor)
-    }
-}
-
 @Composable
 private fun rememberDynamicIslandWidth(): Dp {
     val context = LocalContext.current
     val widthDp by
-        remember { observeDynamicIslandWidth(context) }.collectAsState(initial = 96)
+        remember { observeDynamicIslandWidth(context) }.collectAsState(initial = DynamicIslandFeatureSettings.WIDTH_DEFAULT)
     return widthDp.dp.coerceIn(MinDynamicIslandWidth, MaxDynamicIslandWidth)
 }
 
@@ -903,44 +511,4 @@ private fun rememberDynamicIslandVerticalOffsetPercent(): Int {
         remember { observeDynamicIslandVerticalOffset(context) }
             .collectAsState(initial = 0)
     return verticalOffsetPercent
-}
-
-private data class DynamicIslandCollapseState(val scale: Float, val contentAlpha: Float)
-
-@Composable
-private fun rememberDynamicIslandCollapseState(isOpen: Boolean): DynamicIslandCollapseState {
-    val scaleX = remember { Animatable(1f, visibilityThreshold = 0.0005f) }
-    val currentIsOpen by rememberUpdatedState(isOpen)
-
-    LaunchedEffect(Unit) {
-        snapshotFlow { currentIsOpen }
-            .drop(1)
-            .collectLatest { open ->
-                if (open) {
-                    scaleX.animateTo(
-                        targetValue = 0f,
-                        animationSpec =
-                            spring(
-                                dampingRatio = 0.9f,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                    )
-                } else {
-                    scaleX.animateTo(
-                        targetValue = 1f,
-                        animationSpec =
-                            keyframes {
-                                durationMillis = 380
-                                0f at 0
-                                1.08f at 240 using FastOutSlowInEasing
-                                0.96f at 320
-                                1f at 380
-                            },
-                    )
-                }
-            }
-    }
-    val fadeThreshold = 0.7f
-    val alpha = (scaleX.value / fadeThreshold).coerceIn(0f, 1f)
-    return DynamicIslandCollapseState(scale = scaleX.value, contentAlpha = alpha)
 }

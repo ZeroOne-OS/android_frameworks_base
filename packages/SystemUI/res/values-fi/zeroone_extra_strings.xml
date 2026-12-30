@@ -71,4 +71,22 @@
     <string name="status_bar_ims_icon_design_lines">Kaksi riviä</string>
     <string name="status_bar_ims_icon_design_handset">Puhelinluuri</string>
     <string name="quick_settings_adaptive_tone_label">Mukautuva sävy</string>
+    <string name="zeroone_island_voice_call">Äänipuhelu</string>
+    <string name="zeroone_island_video_call">Videopuhelu</string>
+    <string name="zeroone_island_group_call">Ryhmäpuhelu</string>
+    <string name="zeroone_island_not_in_contacts">Ei yhteystiedoissasi</string>
+    <string name="zeroone_island_calling">Soitetaan…</string>
+    <string name="zeroone_island_join">Liity</string>
+    <string name="zeroone_island_return">Takaisin</string>
+    <string name="zeroone_island_copy_code">Kopioi koodi</string>
+    <string name="zeroone_island_code_from">Koodi lähettäjältä %1$s</string>
+    <string name="zeroone_island_earbuds_case">Kotelo</string>
+    <string name="zeroone_island_protect_battery">Suojaa akkua</string>
+    <string name="zeroone_island_battery_low">Akku vähissä</string>
+    <string name="zeroone_island_slide_to_dim">Himmennä liu\'uttamalla</string>
+    <string name="dynamic_island_alarm_title">Seuraava hälytys</string>
+    <string name="dynamic_island_alarm_in_minutes">%1$d min päästä</string>
+    <string name="dynamic_island_alarm_in_hours">%1$d t päästä</string>
+    <string name="dynamic_island_alarm_in_hours_minutes">%1$d t %2$d min päästä</string>
+    <string name="dynamic_island_alarm_in_days">%1$d pv päästä</string>
 </resources>
