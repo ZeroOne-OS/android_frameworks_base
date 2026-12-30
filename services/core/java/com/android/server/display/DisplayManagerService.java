@@ -580,8 +580,8 @@ public final class DisplayManagerService extends SystemService {
     // Persistent data store for all internal settings maintained by the display manager service.
     private final PersistentDataStoreDelegate mPersistentDataStore;
 
-    // ZeroOne Hub, and how the descriptions of the brightness curves it sets begin
-    private static final String ZEROONE_HUB_PACKAGE = "org.zeroone.hub";
+    // The app ZeroOne Hub is part of, and how the descriptions of the brightness curves it sets begin
+    private static final String ZEROONE_HUB_PACKAGE = "com.android.settings";
     private static final String ZEROONE_CURVE_PREFIX = "zeroone_";
 
     // Temporary callback list, used when sending display events to applications.
