@@ -42,9 +42,10 @@ public class AdaptiveToneTile extends QSTileImpl<BooleanState> {
 
     public static final String TILE_SPEC = "adaptive_tone";
 
+    // ZeroOne Hub is part of the Settings app
     private static final Intent ADAPTIVE_TONE_SETTINGS =
-            new Intent("org.zeroone.hub.OPEN").setPackage("org.zeroone.hub")
-                    .putExtra("org.zeroone.hub.extra.PAGE", "display_color");
+            new Intent("org.zeroone.hub.OPEN").setPackage("com.android.settings")
+                    .putExtra("org.zeroone.hub.extra.PAGE", "adaptive_tone");
 
     private final UserSettingObserver mSetting;
 
