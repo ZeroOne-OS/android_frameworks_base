@@ -182,4 +182,5 @@
     <string name="status_bar_ims_icon_design_title">Style des icônes</string>
     <string name="status_bar_ims_icon_design_lines">Deux lignes</string>
     <string name="status_bar_ims_icon_design_handset">Combiné</string>
+    <string name="quick_settings_adaptive_tone_label">Teinte adaptative</string>
 </resources>

@@ -167,4 +167,5 @@
     <string name="status_bar_ims_icon_design_title">Pictogramontwerp</string>
     <string name="status_bar_ims_icon_design_lines">Twee regels</string>
     <string name="status_bar_ims_icon_design_handset">Telefoonhoorn</string>
+    <string name="quick_settings_adaptive_tone_label">Adaptieve tint</string>
 </resources>

@@ -352,6 +352,9 @@ public class SystemSettingsValidators {
         VALIDATORS.put(System.ZEROONE_COLOR_RGB, ANY_STRING_VALIDATOR);
         VALIDATORS.put(System.ZEROONE_COLOR_SATURATION,
                 new InclusiveIntegerRangeValidator(0, 150));
+        VALIDATORS.put(System.ZEROONE_ADAPTIVE_TONE, BOOLEAN_VALIDATOR);
+        VALIDATORS.put(System.ZEROONE_ADAPTIVE_TONE_CCT,
+                new InclusiveIntegerRangeValidator(2600, 5000));
         VALIDATORS.put(System.ZEROONE_APP_READING_MODES, ANY_STRING_VALIDATOR);
         VALIDATORS.put(System.ZEROONE_GAME_VISUAL_FILTER, ANY_STRING_VALIDATOR);
         VALIDATORS.put(System.ZEROONE_APP_AUTO_ROTATE, ANY_STRING_VALIDATOR);

@@ -80,4 +80,5 @@
     <string name="status_bar_ims_icon_design_title">Дызайн значкоў</string>
     <string name="status_bar_ims_icon_design_lines">Два радкі</string>
     <string name="status_bar_ims_icon_design_handset">Тэлефонная трубка</string>
+    <string name="quick_settings_adaptive_tone_label">Адаптыўны тон</string>
 </resources>

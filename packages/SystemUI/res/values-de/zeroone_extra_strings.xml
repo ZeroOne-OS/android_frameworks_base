@@ -297,4 +297,5 @@
     <string name="status_bar_ims_icon_design_title">Symboldesign</string>
     <string name="status_bar_ims_icon_design_lines">Zwei Zeilen</string>
     <string name="status_bar_ims_icon_design_handset">Telefonhörer</string>
+    <string name="quick_settings_adaptive_tone_label">Adaptiver Farbton</string>
 </resources>

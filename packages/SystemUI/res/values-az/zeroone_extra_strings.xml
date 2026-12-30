@@ -51,4 +51,5 @@
     <string name="status_bar_ims_icon_design_title">İkon dizaynı</string>
     <string name="status_bar_ims_icon_design_lines">İki sətir</string>
     <string name="status_bar_ims_icon_design_handset">Telefon dəstəyi</string>
+    <string name="quick_settings_adaptive_tone_label">Uyğunlaşan ton</string>
 </resources>

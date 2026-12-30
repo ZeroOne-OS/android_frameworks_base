@@ -7542,6 +7542,22 @@ public final class Settings {
                 "zeroone_color_saturation";
 
         /**
+         * Whether the screen gets warmer the darker it is around the phone (0/1).
+         */
+        @Hide
+        @Readable
+        public static final String ZEROONE_ADAPTIVE_TONE =
+                "zeroone_adaptive_tone";
+
+        /**
+         * Color temperature of Adaptive tone in the dark, in K (2600..5000, default 4100).
+         */
+        @Hide
+        @Readable
+        public static final String ZEROONE_ADAPTIVE_TONE_CCT =
+                "zeroone_adaptive_tone_cct";
+
+        /**
          * Per-app reading mode pairs "pkg=mode" (1 = Grayscale E-Ink, 2 = Warm Paper Sepia).
          */
         @Hide

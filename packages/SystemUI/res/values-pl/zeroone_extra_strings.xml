@@ -187,4 +187,5 @@
     <string name="status_bar_ims_icon_design_title">Wygląd ikon</string>
     <string name="status_bar_ims_icon_design_lines">Dwa wiersze</string>
     <string name="status_bar_ims_icon_design_handset">Słuchawka</string>
+    <string name="quick_settings_adaptive_tone_label">Adaptacyjny odcień</string>
 </resources>

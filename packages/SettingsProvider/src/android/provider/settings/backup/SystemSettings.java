@@ -170,6 +170,8 @@ public class SystemSettings {
                 Settings.System.ZEROONE_RECENTS_CORNER_RADIUS,
                 Settings.System.ZEROONE_COLOR_RGB,
                 Settings.System.ZEROONE_COLOR_SATURATION,
+                Settings.System.ZEROONE_ADAPTIVE_TONE,
+                Settings.System.ZEROONE_ADAPTIVE_TONE_CCT,
                 Settings.System.ZEROONE_APP_READING_MODES,
                 Settings.System.ZEROONE_APP_AUTO_ROTATE,
                 Settings.System.ZEROONE_APP_KEEP_SCREEN_ON,

@@ -191,6 +191,7 @@ public final class ColorDisplayService extends SystemService {
     private ContentObserver mUserSetupObserver;
     private boolean mBootCompleted;
     private ZeroOneDisplayBehaviorController mZeroOneBehaviorController;
+    private AdaptiveToneController mAdaptiveToneController;
 
     private ContentObserver mContentObserver;
     private boolean mColorInversionObserverRegistered;
@@ -243,6 +244,10 @@ public final class ColorDisplayService extends SystemService {
                 mZeroOneBehaviorController = new ZeroOneDisplayBehaviorController(
                         getContext(), mHandler);
                 mZeroOneBehaviorController.start();
+            }
+            if (mAdaptiveToneController == null) {
+                mAdaptiveToneController = new AdaptiveToneController(getContext(), mHandler);
+                mAdaptiveToneController.start();
             }
 
             // Register listeners now that boot is complete.
@@ -1403,6 +1408,10 @@ public final class ColorDisplayService extends SystemService {
             mReduceBrightColorsTintController.dump(pw);
         } else {
             pw.println("    Not available");
+        }
+
+        if (mAdaptiveToneController != null) {
+            mAdaptiveToneController.dump(pw);
         }
 
         pw.println("Color mode: " + getColorModeInternal());

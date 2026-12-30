@@ -74,4 +74,5 @@
     <string name="status_bar_ims_icon_design_title">Σχέδιο εικονιδίων</string>
     <string name="status_bar_ims_icon_design_lines">Δύο γραμμές</string>
     <string name="status_bar_ims_icon_design_handset">Ακουστικό</string>
+    <string name="quick_settings_adaptive_tone_label">Προσαρμοστικός τόνος</string>
 </resources>

@@ -177,4 +177,5 @@
     <string name="status_bar_ims_icon_design_title">Design dos ícones</string>
     <string name="status_bar_ims_icon_design_lines">Duas linhas</string>
     <string name="status_bar_ims_icon_design_handset">Auscultador</string>
+    <string name="quick_settings_adaptive_tone_label">Tom adaptável</string>
 </resources>

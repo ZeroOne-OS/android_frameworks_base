@@ -83,4 +83,5 @@
     <string name="status_bar_ims_icon_design_title">Design delle icone</string>
     <string name="status_bar_ims_icon_design_lines">Due righe</string>
     <string name="status_bar_ims_icon_design_handset">Cornetta</string>
+    <string name="quick_settings_adaptive_tone_label">Tonalità adattiva</string>
 </resources>

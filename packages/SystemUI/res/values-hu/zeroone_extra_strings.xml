@@ -184,4 +184,5 @@
     <string name="status_bar_ims_icon_design_title">Ikonok kinézete</string>
     <string name="status_bar_ims_icon_design_lines">Két sor</string>
     <string name="status_bar_ims_icon_design_handset">Telefonkagyló</string>
+    <string name="quick_settings_adaptive_tone_label">Adaptív színárnyalat</string>
 </resources>

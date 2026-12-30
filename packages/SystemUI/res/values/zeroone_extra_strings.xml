@@ -422,4 +422,5 @@
     <string name="zeroone_turbo_charging">Turbo charging</string>
     <string name="quick_settings_nr_sa_label" translatable="false">5G SA</string>
     <string name="zeroone_nr_sa_failed">Couldn\'t change 5G SA</string>
+    <string name="quick_settings_adaptive_tone_label">Adaptive tone</string>
 </resources>

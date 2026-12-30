@@ -22,6 +22,7 @@ import com.android.systemui.qs.QsEventLogger
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.shared.model.TileCategory
 import com.android.systemui.qs.tileimpl.QSTileImpl
+import com.android.systemui.qs.tiles.AdaptiveToneTile
 import com.android.systemui.qs.tiles.AmbientDisplayTile
 import com.android.systemui.qs.tiles.AODTile
 import com.android.systemui.qs.tiles.CPUInfoTile
@@ -82,6 +83,12 @@ interface LineageModule {
     @IntoMap
     @StringKey(CPUInfoTile.TILE_SPEC)
     fun CPUInfoTile(cpuInfoTile: CPUInfoTile): QSTileImpl<*>
+
+    /** Inject AdaptiveToneTile into tileMap in QSModule */
+    @Binds
+    @IntoMap
+    @StringKey(AdaptiveToneTile.TILE_SPEC)
+    fun bindAdaptiveToneTile(adaptiveToneTile: AdaptiveToneTile): QSTileImpl<*>
 
     /** Inject AutoBrightnessTile into tileMap in QSModule */
     @Binds
@@ -210,6 +217,7 @@ interface LineageModule {
     fun bindVpnTile(vpnTile: VpnTile): QSTileImpl<*>
 
     companion object {
+        const val ADAPTIVE_TONE_TILE_SPEC = "adaptive_tone"
         const val AMBIENT_DISPLAY_TILE_SPEC = "ambient_display"
         const val AOD_TILE_SPEC = "aod"
         const val AUTO_BRIGHTNESS_TILE_SPEC = "auto_brightness"
@@ -233,6 +241,21 @@ interface LineageModule {
         const val VPN_TETHERING_TILE_SPEC = "vpn_tethering"
         const val VPN_TILE_SPEC = "vpn"
         const val WIFI_TILE_SPEC = "wifilegacy"
+
+        @Provides
+        @IntoMap
+        @StringKey(ADAPTIVE_TONE_TILE_SPEC)
+        fun provideAdaptiveToneTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(ADAPTIVE_TONE_TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = R.drawable.ic_qs_adaptive_tone_on,
+                        labelRes = R.string.quick_settings_adaptive_tone_label
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.DISPLAY,
+            )
 
         @Provides
         @IntoMap

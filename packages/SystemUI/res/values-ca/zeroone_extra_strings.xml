@@ -65,4 +65,5 @@
     <string name="status_bar_ims_icon_design_title">Disseny de les icones</string>
     <string name="status_bar_ims_icon_design_lines">Dues línies</string>
     <string name="status_bar_ims_icon_design_handset">Auricular</string>
+    <string name="quick_settings_adaptive_tone_label">To adaptatiu</string>
 </resources>

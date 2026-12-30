@@ -40,4 +40,5 @@
     <string name="status_bar_ims_icon_design_title">ᱟᱭᱠᱚᱱ ᱰᱤᱡᱟᱭᱤᱱ</string>
     <string name="status_bar_ims_icon_design_lines">ᱵᱟᱨ ᱞᱟᱭᱤᱱ</string>
     <string name="status_bar_ims_icon_design_handset">ᱯᱷᱚᱱ</string>
+    <string name="quick_settings_adaptive_tone_label">Adaptive tone</string>
 </resources>

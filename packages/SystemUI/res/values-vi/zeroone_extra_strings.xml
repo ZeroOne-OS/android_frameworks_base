@@ -186,4 +186,5 @@
     <string name="status_bar_ims_icon_design_title">Kiểu biểu tượng</string>
     <string name="status_bar_ims_icon_design_lines">Hai dòng</string>
     <string name="status_bar_ims_icon_design_handset">Ống nghe</string>
+    <string name="quick_settings_adaptive_tone_label">Tông màu thích ứng</string>
 </resources>

@@ -101,4 +101,5 @@
     <string name="status_bar_ims_icon_design_title">Vzhled ikon</string>
     <string name="status_bar_ims_icon_design_lines">Dva řádky</string>
     <string name="status_bar_ims_icon_design_handset">Sluchátko</string>
+    <string name="quick_settings_adaptive_tone_label">Adaptivní tón</string>
 </resources>

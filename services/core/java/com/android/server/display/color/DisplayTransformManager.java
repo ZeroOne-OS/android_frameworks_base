@@ -52,6 +52,10 @@ public class DisplayTransformManager {
      */
     public static final int LEVEL_COLOR_MATRIX_DISPLAY_WHITE_BALANCE = 125;
     /**
+     * Color transform level used by Adaptive tone (warmer in the dark and in the evening).
+     */
+    public static final int LEVEL_COLOR_MATRIX_ADAPTIVE_TONE = 130;
+    /**
      * Color transform level used by ZeroOne user RGB white balance & saturation calibration.
      */
     public static final int LEVEL_COLOR_MATRIX_ZEROONE_COLOR = 135;

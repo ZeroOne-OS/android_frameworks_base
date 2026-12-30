@@ -327,4 +327,5 @@
     <string name="status_bar_ims_icon_design_title">圖示設計</string>
     <string name="status_bar_ims_icon_design_lines">雙行</string>
     <string name="status_bar_ims_icon_design_handset">話筒</string>
+    <string name="quick_settings_adaptive_tone_label">自動調整色調</string>
 </resources>
