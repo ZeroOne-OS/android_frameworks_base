@@ -6676,7 +6676,7 @@ public final class ActivityRecord extends WindowToken {
         mTaskSupervisor.updateHomeProcessIfNeeded(this);
         try {
             if (isActivityTypeHome()) {
-                mTaskSupervisor.new PreferredAppsTask().execute();
+                mTaskSupervisor.startPreferredApps();
             }
         } catch (Exception e) {
             Slog.v (TAG, "Exception: " + e);

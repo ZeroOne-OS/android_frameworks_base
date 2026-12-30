@@ -1535,7 +1535,7 @@ public class AutomaticBrightnessController {
             }
         }
 
-        private boolean maybeReset(float currentLux) {
+        boolean maybeReset(float currentLux) {
             // If the short term model was invalidated and the change is drastic enough, reset it.
             // Otherwise, we revalidate it.
             if (!mIsValid && mAnchor != INVALID_LUX) {
