@@ -748,6 +748,15 @@ public class AutomaticBrightnessController {
         return mCurrentBrightnessMapper.getPreset();
     }
 
+    /**
+     * True for a moment after the light sensor was turned on, when a much brighter target is
+     * reached fast: the screen was just turned on and must be readable.
+     */
+    boolean isLightSensorJustEnabled() {
+        return mLightSensorEnabled
+                && mClock.uptimeMillis() <= mLightSensorEnableTime + MIUI_ALLOW_FAST_RATE_TIME_MS;
+    }
+
     public boolean isInIdleMode() {
         return mCurrentBrightnessMapper.getMode() == AUTO_BRIGHTNESS_MODE_IDLE;
     }

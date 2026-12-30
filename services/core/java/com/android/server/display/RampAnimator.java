@@ -51,6 +51,10 @@ class RampAnimator<T> {
     // target in linear space
     private float mTargetLinearValue;
     private float mRate;
+    // Sets the speed on the way instead of mRate, null for a ramp at the constant mRate
+    @Nullable
+    private RampCurve mCurve;
+    private float mCurveStartLinearValue;
     private float mAnimationIncreaseMaxTimeSecs;
     private float mAnimationDecreaseMaxTimeSecs;
 
@@ -122,6 +126,16 @@ class RampAnimator<T> {
      */
     boolean setAnimationTarget(float targetLinear, float rate, boolean ignoreAnimationLimits,
             float luxDelta) {
+        return setAnimationTarget(targetLinear, rate, ignoreAnimationLimits, luxDelta,
+                /* curve= */ null);
+    }
+
+    /**
+     * As above, with a speed that {@code curve} sets anew for each frame. A ramp that is already
+     * on its way to the same target keeps the speed it was started with.
+     */
+    boolean setAnimationTarget(float targetLinear, float rate, boolean ignoreAnimationLimits,
+            float luxDelta, @Nullable RampCurve curve) {
         float maxIncreaseTimeSecs = 0;
         float maxDecreaseTimeSecs = 0;
         if (!ignoreAnimationLimits) {
@@ -136,11 +150,12 @@ class RampAnimator<T> {
                 maxDecreaseTimeSecs = mAnimationDecreaseMaxTimeSecs;
             }
         }
-        return setAnimationTarget(targetLinear, rate, maxIncreaseTimeSecs, maxDecreaseTimeSecs);
+        return setAnimationTarget(targetLinear, rate, maxIncreaseTimeSecs, maxDecreaseTimeSecs,
+                curve);
     }
 
     private boolean setAnimationTarget(float targetLinear, float rate,
-            float maxIncreaseTimeSecs, float maxDecreaseTimeSecs) {
+            float maxIncreaseTimeSecs, float maxDecreaseTimeSecs, @Nullable RampCurve curve) {
         updateCurrentRampGamma(targetLinear);
         // Convert the target from the linear into the HLG space.
         final float target = convertLinearToGammaSpace(targetLinear, mCurrentRampGamma);
@@ -150,6 +165,7 @@ class RampAnimator<T> {
             if (mFirstTime || target != mCurrentValue) {
                 mFirstTime = false;
                 mRate = 0;
+                mCurve = null;
                 mTargetHlgValue = target;
                 mTargetLinearValue = targetLinear;
                 mCurrentValue = target;
@@ -176,11 +192,20 @@ class RampAnimator<T> {
         // value is somewhere in between the new and the old target meaning that
         // we will be ramping in a different direction to get there.
         // Otherwise, continue at the previous rate.
-        if (!mAnimating
+        if (curve != null) {
+            if (!mAnimating || mTargetHlgValue != target) {
+                mRate = rate;
+                mCurve = curve;
+                mCurveStartLinearValue = convertGammaToLinearSpace(mCurrentValue,
+                        mCurrentRampGamma);
+            }
+        } else if (!mAnimating
+                || mCurve != null
                 || rate > mRate
                 || (target <= mCurrentValue && mCurrentValue <= mTargetHlgValue)
                 || (mTargetHlgValue <= mCurrentValue && mCurrentValue <= target)) {
             mRate = rate;
+            mCurve = null;
         }
 
         final boolean changed = (mTargetHlgValue != target);
@@ -263,6 +288,8 @@ class RampAnimator<T> {
         if (scale == 0) {
             // Animation off.
             mAnimatedValue = mTargetHlgValue;
+        } else if (mCurve != null) {
+            mAnimatedValue = getNextValueOnCurve(timeDelta / scale);
         } else {
             final float amount = timeDelta * mRate / scale;
             if (mTargetHlgValue > mCurrentValue) {
@@ -279,6 +306,22 @@ class RampAnimator<T> {
         if (mTargetHlgValue == mCurrentValue) {
             mAnimating = false;
         }
+    }
+
+    private float getNextValueOnCurve(float timeDeltaSecs) {
+        final float current = convertGammaToLinearSpace(mAnimatedValue, mCurrentRampGamma);
+        final float rate = mCurve.getRate(mCurveStartLinearValue, current, mTargetLinearValue);
+        if (!(rate > 0f)) {
+            // No speed for this part of the way, do not get stuck on it
+            return mTargetHlgValue;
+        }
+        final boolean increasing = mTargetHlgValue > mAnimatedValue;
+        final float next = increasing ? current + rate * timeDeltaSecs
+                : current - rate * timeDeltaSecs;
+        if (increasing ? next >= mTargetLinearValue : next <= mTargetLinearValue) {
+            return mTargetHlgValue;
+        }
+        return convertLinearToGammaSpace(next, mCurrentRampGamma);
     }
 
     /**
@@ -310,6 +353,15 @@ class RampAnimator<T> {
 
     public interface Listener {
         void onAnimationEnd();
+    }
+
+    /** The speed of a ramp that is not the same all the way. */
+    interface RampCurve {
+        /**
+         * Returns the speed at {@code current}, in linear brightness units per second. All values
+         * are in linear space; {@code start} is where the ramp to {@code target} began.
+         */
+        float getRate(float start, float current, float target);
     }
 
     interface Clock {
@@ -380,10 +432,19 @@ class RampAnimator<T> {
          */
         public boolean animateTo(float linearFirstTarget, float linearSecondTarget, float rate,
                 boolean ignoreAnimationLimits, float luxDelta) {
+            return animateTo(linearFirstTarget, linearSecondTarget, rate, ignoreAnimationLimits,
+                    luxDelta, /* curve= */ null);
+        }
+
+        /**
+         * As above, with a speed that {@code curve} sets anew for each frame.
+         */
+        public boolean animateTo(float linearFirstTarget, float linearSecondTarget, float rate,
+                boolean ignoreAnimationLimits, float luxDelta, @Nullable RampCurve curve) {
             boolean animationTargetChanged = mFirst.setAnimationTarget(linearFirstTarget, rate,
-                    ignoreAnimationLimits, luxDelta);
+                    ignoreAnimationLimits, luxDelta, curve);
             animationTargetChanged |= mSecond.setAnimationTarget(linearSecondTarget, rate,
-                    ignoreAnimationLimits, luxDelta);
+                    ignoreAnimationLimits, luxDelta, curve);
             boolean shouldBeAnimating = isAnimating();
 
             if (shouldBeAnimating != mAwaitingCallback) {

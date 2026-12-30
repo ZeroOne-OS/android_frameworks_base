@@ -1756,19 +1756,15 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                     } else if (!isIncreasing && slowChange) {
                         rampSpeed = idle ? mBrightnessAnimationConfigData.rates().slowDecreaseIdle()
                                 : mBrightnessAnimationConfigData.rates().slowDecrease();
-                        if (mSmoothDarkeningEnabled
-                                && mBrightnessReasonTemp.getReason()
-                                == BrightnessReason.REASON_AUTOMATIC) {
-                            final float miuiRate =
-                                    getMiuiDarkeningRate(currentBrightness, animateValue);
-                            if (miuiRate > 0f) {
-                                rampSpeed = Math.min(rampSpeed, miuiRate);
-                            }
-                        }
                     } else {
                         rampSpeed = mBrightnessAnimationConfigData.rates().fastDecrease();
                     }
-                    animateScreenBrightness(animateValue, sdrAnimateValue, rampSpeed);
+                    if (slowChange && shouldUseSmoothAutoRamp(currentBrightness, animateValue)) {
+                        animateScreenBrightness(animateValue, sdrAnimateValue, rampSpeed,
+                                /* ignoreAnimationLimits = */ false, mSmoothAutoRampCurve);
+                    } else {
+                        animateScreenBrightness(animateValue, sdrAnimateValue, rampSpeed);
+                    }
                 }
             }
 
@@ -2362,72 +2358,134 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     }
 
     // Opt-in per device via IS_DEVICE_SUPPORT_SMOOTH_DARKENING -> ro.zeroone.display.smooth_darkening.
-    // Darkens automatic brightness slowly along an exponential curve in nits
-    // (RampRateController#getDarkeningRate, miui-services.jar): a short dip of
-    // the light sensor barely shows before the light comes back. Each segment of the curve is
-    // nits = A * B^(24 * t), t in seconds; below 40 nits it switches to a fast rate.
+    // Moves automatic brightness as HyperOS does (RampRateController#getBrighteningRate and
+    // #getDarkeningRate, miui-services.jar of onyx), with a speed that follows the brightness on
+    // the way. Brightening takes 4 s, of which it only spends a part on the range up to 35 nits,
+    // where a change is seen most. Darkening is slow enough that a short dip of the light sensor
+    // barely shows before the light comes back.
     private static final String PROP_SMOOTH_DARKENING = "ro.zeroone.display.smooth_darkening";
-    private final boolean mSmoothDarkeningEnabled =
+    private final boolean mSmoothAutoRampEnabled =
             SystemProperties.getBoolean(PROP_SMOOTH_DARKENING, false);
+    private static final float MIUI_BRIGHTEN_SECONDS = 4f;
+    private static final float MIUI_BRIGHTEN_DARK_NITS = 35f;
+    private static final float MIUI_BRIGHTEN_INDOOR_NITS = 87.45f;
+    private static final float MIUI_BRIGHTEN_OUTDOOR_NITS = 265f;
+    // Until when the 35 nits are reached on the way to an outdoor target, and until when they are
+    // on the way to an indoor one. The latter is also when an outdoor target passes 87.45 nits
+    private static final float MIUI_BRIGHTEN_FIRST_SECONDS = 0.8f;
+    private static final float MIUI_BRIGHTEN_SECOND_SECONDS = 1.8f;
+    // Below each of these it darkens by the factor B per 1/24 s
     private static final float[] MIUI_DARKEN_NITS =
             {800f, 251f, 150f, 100f, 70f, 50f, 40f, 30f, 28.5f};
-    private static final float[] MIUI_DARKEN_A =
-            {800f, 569.48f, 344.89f, 237.75f, 179.71f, 135.19f, 113.59f, 62.84f, 676.87f};
     private static final float[] MIUI_DARKEN_B =
             {0.9887f, 0.992f, 0.995f, 0.9965f, 0.9973f, 0.9979f, 0.9982f, 0.999f, 0.996f};
     private static final float MIUI_DARKEN_TIME_SCALE = 24f;
-    private static final float MIUI_FAST_DARKEN_NITS = 40f;
+    // One step of the 14 bit backlight per second
+    private static final float MIUI_MINIMUM_RAMP_RATE = 1f / 16383f;
+    // config_allow_fast_rate_ratio and config_allow_fast_rate_value
+    private static final float MIUI_FAST_BRIGHTEN_RATIO = 0.6f;
+    private static final float MIUI_FAST_BRIGHTEN_NITS = 55.5f;
 
-    private static int getMiuiDarkenIndex(float nits) {
-        int index = 1;
-        while (index < MIUI_DARKEN_NITS.length && nits < MIUI_DARKEN_NITS[index]) {
-            index++;
+    private final RampAnimator.RampCurve mSmoothAutoRampCurve = this::getSmoothAutoRampRate;
+
+    /** Whether an automatic brightness change from current to target follows the curves below. */
+    private boolean shouldUseSmoothAutoRamp(float current, float target) {
+        if (!mSmoothAutoRampEnabled || mAutomaticBrightnessController == null
+                || mBrightnessReasonTemp.getReason() != BrightnessReason.REASON_AUTOMATIC) {
+            return false;
         }
-        return index - 1;
+        final float currentNits = mDisplayBrightnessController.convertToNits(current);
+        final float targetNits = mDisplayBrightnessController.convertToNits(target);
+        if (!(currentNits > 0f) || !(targetNits > 0f)) {
+            return false;
+        }
+        // Right after the screen turned on, a big step up is not slowed down
+        return !(mAutomaticBrightnessController.isLightSensorJustEnabled()
+                && targetNits >= currentNits * (1f + MIUI_FAST_BRIGHTEN_RATIO)
+                && targetNits >= currentNits + MIUI_FAST_BRIGHTEN_NITS);
     }
 
-    // RampRateController#getTime: where on the curve a brightness of this many nits is
-    private static float getMiuiDarkenTime(float nits) {
-        final int index = getMiuiDarkenIndex(nits);
-        return (float) (Math.log(nits / MIUI_DARKEN_A[index])
-                / Math.log(MIUI_DARKEN_B[index]) / MIUI_DARKEN_TIME_SCALE);
+    /** The speed of an automatic brightness change, see {@link RampAnimator.RampCurve}. */
+    private float getSmoothAutoRampRate(float start, float current, float target) {
+        final float rate = target > current ? getMiuiBrighteningRate(start, current, target)
+                : getMiuiDarkeningRate(current, target);
+        // Also for a rate that is not a number
+        return rate > MIUI_MINIMUM_RAMP_RATE ? rate : MIUI_MINIMUM_RAMP_RATE;
     }
 
-    /**
-     * The rate, in the ramp animator's HLG units per second, that takes as long to darken from
-     * {@code current} to {@code target} as HyperOS does; -1 if there is no such curve time.
-     */
+    private float getMiuiBrighteningRate(float start, float current, float target) {
+        final float startNits = mDisplayBrightnessController.convertToNits(start);
+        final float currentNits = mDisplayBrightnessController.convertToNits(current);
+        final float targetNits = mDisplayBrightnessController.convertToNits(target);
+        final boolean outdoor = targetNits >= MIUI_BRIGHTEN_OUTDOOR_NITS;
+        if (startNits < MIUI_BRIGHTEN_DARK_NITS) {
+            if (targetNits < MIUI_BRIGHTEN_DARK_NITS) {
+                return (target - start) / MIUI_BRIGHTEN_SECONDS;
+            }
+            final float darkEnd =
+                    mDisplayBrightnessController.getBrightnessFromNits(MIUI_BRIGHTEN_DARK_NITS);
+            final float darkSeconds =
+                    outdoor ? MIUI_BRIGHTEN_FIRST_SECONDS : MIUI_BRIGHTEN_SECOND_SECONDS;
+            if (currentNits < MIUI_BRIGHTEN_DARK_NITS) {
+                return (darkEnd - start) / darkSeconds;
+            }
+            if (!outdoor) {
+                return getExponentialRate(darkEnd, target, current,
+                        MIUI_BRIGHTEN_SECONDS - darkSeconds);
+            }
+            if (currentNits < MIUI_BRIGHTEN_INDOOR_NITS) {
+                return getExponentialRate(darkEnd, mDisplayBrightnessController
+                        .getBrightnessFromNits(MIUI_BRIGHTEN_INDOOR_NITS), current,
+                        MIUI_BRIGHTEN_SECOND_SECONDS - darkSeconds);
+            }
+        } else if (!outdoor || startNits >= MIUI_BRIGHTEN_OUTDOOR_NITS) {
+            return getExponentialRate(start, target, current, MIUI_BRIGHTEN_SECONDS);
+        } else if (currentNits < MIUI_BRIGHTEN_INDOOR_NITS) {
+            return getExponentialRate(start, mDisplayBrightnessController
+                    .getBrightnessFromNits(MIUI_BRIGHTEN_INDOOR_NITS), current,
+                    MIUI_BRIGHTEN_SECOND_SECONDS);
+        }
+        return getExponentialRate(mDisplayBrightnessController
+                .getBrightnessFromNits(MIUI_BRIGHTEN_INDOOR_NITS), target, current,
+                MIUI_BRIGHTEN_SECONDS - MIUI_BRIGHTEN_SECOND_SECONDS);
+    }
+
+    /** The speed at current of a ramp that grows by the same factor in each moment. */
+    private static float getExponentialRate(float from, float to, float current, float seconds) {
+        return (float) (Math.log(to / from) / seconds * current);
+    }
+
     private float getMiuiDarkeningRate(float current, float target) {
         final float currentNits = mDisplayBrightnessController.convertToNits(current);
         final float targetNits = mDisplayBrightnessController.convertToNits(target);
-        if (!(currentNits > 0f) || !(targetNits > 0f) || targetNits >= currentNits) {
-            return -1f;
+        int index = 0;
+        while (index < MIUI_DARKEN_NITS.length - 1 && currentNits < MIUI_DARKEN_NITS[index + 1]) {
+            index++;
         }
-        // The stretch below 40 nits runs at HyperOS's fast rate, so only the curve above it counts
-        final float curveEndNits = Math.max(targetNits, MIUI_FAST_DARKEN_NITS);
-        if (currentNits <= curveEndNits) {
-            return -1f;
-        }
-        final float seconds = getMiuiDarkenTime(curveEndNits) - getMiuiDarkenTime(currentNits);
-        if (!(seconds > 0f)) {
-            return -1f;
-        }
-        // The ramp animator moves in HLG space (com.android.internal.display.BrightnessUtils)
-        return (com.android.internal.display.BrightnessUtils.convertLinearToGamma(current)
-                - com.android.internal.display.BrightnessUtils.convertLinearToGamma(target))
-                / seconds;
+        final double nitsPerSecond =
+                -Math.log(MIUI_DARKEN_B[index]) * MIUI_DARKEN_TIME_SCALE * currentNits;
+        return (float) (nitsPerSecond * (current - target) / (currentNits - targetNits));
     }
 
     private void animateScreenBrightness(float target, float sdrTarget, float rate,
             boolean ignoreAnimationLimits) {
+        animateScreenBrightness(target, sdrTarget, rate, ignoreAnimationLimits, /* curve= */ null);
+    }
+
+    private void animateScreenBrightness(float target, float sdrTarget, float rate,
+            boolean ignoreAnimationLimits, @Nullable RampAnimator.RampCurve curve) {
         if (DEBUG) {
             Slog.d(mTag, "Animating brightness: target=" + target + ", sdrTarget=" + sdrTarget
-                    + ", rate=" + rate);
+                    + ", rate=" + rate + ", curve=" + (curve != null));
         }
         float luxDelta = mAutomaticBrightnessController == null ? INVALID_LUX
                 : mAutomaticBrightnessController.getLuxDelta();
-        if (mScreenBrightnessRampAnimator.animateTo(target, sdrTarget, rate,
-                ignoreAnimationLimits, luxDelta)) {
+        final boolean targetChanged = curve == null
+                ? mScreenBrightnessRampAnimator.animateTo(target, sdrTarget, rate,
+                        ignoreAnimationLimits, luxDelta)
+                : mScreenBrightnessRampAnimator.animateTo(target, sdrTarget, rate,
+                        ignoreAnimationLimits, luxDelta, curve);
+        if (targetChanged) {
             Trace.traceCounter(Trace.TRACE_TAG_POWER, "TargetScreenBrightness", (int) target);
 
             String propertyKey = "debug.tracing.screen_brightness";
