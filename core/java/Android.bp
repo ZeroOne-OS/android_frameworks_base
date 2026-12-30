@@ -38,6 +38,7 @@ filegroup {
         ":uprobestats_mock_initializer",
         ":webapp_mock_initializer",
         ":systemfeatures-gen-srcs",
+        ":zeroone-sdk-framework-sources",
     ],
     // Exactly one MessageQueue.java will be added to srcs by messagequeue-gen
     exclude_srcs: [

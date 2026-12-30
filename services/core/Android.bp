@@ -259,6 +259,7 @@ java_library_static {
         ":services.core-sources",
         ":ax_sandbox_server_sources",
         ":ax_dualapps_server_sources",
+        ":zeroone-sdk-services-sources",
         ":services.core-changelogging",
         ":platform-compat-config",
         ":platform-compat-overrides",

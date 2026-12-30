@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="icon_color">#ff23191a</color>
-    <color name="pui_theme_monet_color">@android:color/system_accent1_700</color>
-    <color name="pui_monet">@*android:color/dim_foreground_dark_inverse</color>
-    <color name="pui_color">@android:color/system_neutral1_700</color>
-</resources>

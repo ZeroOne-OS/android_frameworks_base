@@ -120,6 +120,7 @@ filegroup {
         ":services.core-sources",
         ":services.core.protolog-inputs",
         ":services.core.psc-sources",
+        ":zeroone-sdk-services-sources",
         "core/java/com/android/server/am/package-info.java",
         ":services.accessibility-sources",
         ":services.appprediction-sources",

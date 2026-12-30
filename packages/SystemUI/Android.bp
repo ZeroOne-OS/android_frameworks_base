@@ -508,6 +508,7 @@ android_library {
         "src/**/I*.aidl",
         "compose/features/src/**/*.kt",
         "compose/facade/enabled/src/**/*.kt",
+        ":zeroone-sdk-systemui-sources",
     ] + select(product_variable("debuggable"), {
         true: [":DebugJavaFiles"],
         false: [":ReleaseJavaFiles"],
