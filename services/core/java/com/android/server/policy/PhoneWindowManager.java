@@ -203,7 +203,6 @@ import android.os.UEventObserver;
 import android.os.UserHandle;
 import android.os.VibrationAttributes;
 import android.os.Vibrator;
-import android.pocket.IPocketCallback;
 import android.pocket.PocketManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -443,7 +442,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
      * Keyguard stuff
      */
     @GuardedBy("mLock")
-    private boolean mKeyguardDrawnOnce;
+    boolean mKeyguardDrawnOnce;
 
     /** Amount of time (in milliseconds) to wait for windows drawn before powering on. */
     static final int WAITING_FOR_DRAWN_TIMEOUT = 1000;
@@ -490,6 +489,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     WindowManagerFuncs mWindowManagerFuncs;
     WindowManagerInternal mWindowManagerInternal;
     PowerManager mPowerManager;
+    private final ZeroOnePocketMode mPocketMode = new ZeroOnePocketMode(this);
     ActivityManagerInternal mActivityManagerInternal;
     IActivityManager mActivityManagerService;
     ActivityTaskManagerInternal mActivityTaskManagerInternal;
@@ -813,30 +813,6 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     private final List<DeviceKeyHandler> mDeviceKeyHandlers = new ArrayList<>();
 
     private LineageButtons mLineageButtons;
-
-    private PocketManager mPocketManager;
-    private PocketLock mPocketLock;
-    private boolean mPocketLockShowing;
-    private boolean mIsDeviceInPocket;
-    private final IPocketCallback mPocketCallback = new IPocketCallback.Stub() {
-
-        @Override
-        public void onStateChanged(boolean isDeviceInPocket, int reason) {
-            boolean wasDeviceInPocket = mIsDeviceInPocket;
-            if (reason == PocketManager.REASON_SENSOR) {
-                mIsDeviceInPocket = isDeviceInPocket;
-            } else {
-                mIsDeviceInPocket = false;
-            }
-            if (wasDeviceInPocket != mIsDeviceInPocket) {
-                handleDevicePocketStateChanged();
-                //if (mKeyHandler != null) {
-                    //mKeyHandler.setIsInPocket(mIsDeviceInPocket);
-                //}
-            }
-        }
-
-    };
 
     private final boolean mVisibleBackgroundUsersEnabled = isVisibleBackgroundFullUsersEnabled();
 
@@ -1757,8 +1733,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             case LONG_PRESS_POWER_HIDE_POCKET_LOCK:
                 mPowerKeyHandled = true;
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, "Power - Long-Press - Hide Pocket Lock");
-                hidePocketLock(true);
-                mPocketManager.setListeningExternal(false);
+                mPocketMode.hidePocketLock(true);
+                mPocketMode.mPocketManager.setListeningExternal(false);
                 break;
         }
     }
@@ -1904,7 +1880,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             return LONG_PRESS_POWER_TORCH;
         }
 
-        if (mPocketLockShowing) {
+        if (mPocketMode.mPocketLockShowing) {
             return LONG_PRESS_POWER_HIDE_POCKET_LOCK;
         }
 
@@ -2388,13 +2364,13 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 triggerVirtualKeypress(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
                 break;
             case SCREENSHOT:
-                if (!mPocketLockShowing) {
+                if (!mPocketMode.mPocketLockShowing) {
                     takeScreenshot(TAKE_SCREENSHOT_FULLSCREEN, SCREENSHOT_KEY_OTHER);
                     notifyKeyGestureCompleted(event, KeyGestureEvent.KEY_GESTURE_TYPE_TAKE_SCREENSHOT);
                 }
                 break;
             case PARTIAL_SCREENSHOT:
-                if (!mPocketLockShowing) {
+                if (!mPocketMode.mPocketLockShowing) {
                     takeScreenshot(TAKE_SCREENSHOT_SELECTED_REGION, SCREENSHOT_KEY_OTHER);
                     notifyKeyGestureCompleted(event, KeyGestureEvent.KEY_GESTURE_TYPE_TAKE_SCREENSHOT);
                 }
@@ -2704,7 +2680,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         mHandler = new PolicyHandler(injector.getLooper());
         mScreenshotHelper = new ScreenshotHelper(mContext);
         mSwipeToScreenshot = new SwipeToScreenshotListener(mContext, () -> {
-                if (!mPocketLockShowing) {
+                if (!mPocketMode.mPocketLockShowing) {
                     takeScreenshot(TAKE_SCREENSHOT_FULLSCREEN, SCREENSHOT_KEY_OTHER);
                 }
             });
@@ -5232,7 +5208,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 (policyFlags & WindowManagerPolicyConstants.FLAG_INTERACTIVE) != 0;
 
         // Pre-basic policy based on interactive and pocket lock state.
-        if (mIsDeviceInPocket && (!interactive || mPocketLockShowing)) {
+        if (mPocketMode.mIsDeviceInPocket && (!interactive || mPocketMode.mPocketLockShowing)) {
             if (keyCode != KeyEvent.KEYCODE_POWER &&
                 keyCode != KeyEvent.KEYCODE_VOLUME_UP &&
                 keyCode != KeyEvent.KEYCODE_VOLUME_DOWN &&
@@ -6380,8 +6356,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         setPendingSleepingGroup(displayGroupId);
 
         mKeyguardDelegate.onStartedGoingToSleep(pmSleepReason);
-        if (mPocketManager != null) {
-            mPocketManager.onInteractiveChanged(false);
+        if (mPocketMode.mPocketManager != null) {
+            mPocketMode.mPocketManager.onInteractiveChanged(false);
         }
     }
 
@@ -6465,8 +6441,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
 
         mPowerButtonLaunchGestureTriggered = false;
 
-        if (mPocketManager != null) {
-            mPocketManager.onInteractiveChanged(true);
+        if (mPocketMode.mPocketManager != null) {
+            mPocketMode.mPocketManager.onInteractiveChanged(true);
         }
     }
 
@@ -6766,72 +6742,6 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         }
     }
 
-    /**
-     * Perform operations if needed on pocket mode state changed.
-     * @see com.android.server.pocket.PocketService
-     * @see PocketLock
-     * @see this.mPocketCallback;
-     * @author Carlo Savignano
-     */
-    private void handleDevicePocketStateChanged() {
-        final boolean interactive = mPowerManager.isInteractive();
-        if (mIsDeviceInPocket) {
-            showPocketLock(interactive);
-        } else {
-            hidePocketLock(interactive);
-        }
-    }
-
-    /**
-     * Check if we can show pocket lock once requested.
-     * @see com.android.server.pocket.PocketService
-     * @see PocketLock
-     * @see this.mPocketCallback;
-     * @author Carlo Savignano
-     */
-    private void showPocketLock(boolean animate) {
-        if (!mSystemReady || !mSystemBooted || !mKeyguardDrawnOnce
-                || mPocketLock == null || mPocketLockShowing) {
-            return;
-        }
-
-        if (mPowerManager.isInteractive() && !isKeyguardShowingAndNotOccluded()){
-            return;
-        }
-
-        if (DEBUG) {
-            Log.d(TAG, "showPocketLock, animate=" + animate);
-        }
-
-        mPocketLock.show(animate);
-        mPocketLockShowing = true;
-
-        mPocketManager.setPocketLockVisible(true);
-    }
-
-    /**
-     * Check if we can hide pocket lock once requested.
-     * @see com.android.server.pocket.PocketService
-     * @see PocketLock
-     * @see this.mPocketCallback;
-     * @author Carlo Savignano
-     */
-    private void hidePocketLock(boolean animate) {
-        if (!mSystemReady || !mSystemBooted || !mKeyguardDrawnOnce
-                || mPocketLock == null || !mPocketLockShowing) {
-            return;
-        }
-
-        if (DEBUG) {
-            Log.d(TAG, "hidePocketLock, animate=" + animate);
-        }
-
-        mPocketLock.hide(animate);
-        mPocketLockShowing = false;
-
-        mPocketManager.setPocketLockVisible(false);
-    }
-
     private void handleHideBootMessage() {
         synchronized (mLock) {
             if (!mKeyguardDrawnOnce) {
@@ -6982,9 +6892,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         mKeyguardDelegate.onSystemReady();
 
         if (mContext.getResources().getBoolean(com.android.internal.R.bool.config_pocketModeSupported)) {
-            mPocketManager = (PocketManager) mContext.getSystemService(Context.POCKET_SERVICE);
-            mPocketManager.addCallback(mPocketCallback);
-            mPocketLock = new PocketLock(mContext);
+            mPocketMode.mPocketManager = (PocketManager) mContext.getSystemService(Context.POCKET_SERVICE);
+            mPocketMode.mPocketManager.addCallback(mPocketMode.mPocketCallback);
+            mPocketMode.mPocketLock = new PocketLock(mContext);
         }
 
         mVrManagerInternal = LocalServices.getService(VrManagerInternal.class);

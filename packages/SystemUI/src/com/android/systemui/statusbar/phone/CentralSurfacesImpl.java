@@ -26,10 +26,6 @@ import static android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS;
 
 import static androidx.lifecycle.Lifecycle.State.RESUMED;
 
-import static com.android.settingslib.display.BrightnessUtils.GAMMA_SPACE_MAX;
-import static com.android.settingslib.display.BrightnessUtils.convertGammaToLinearFloat;
-import static com.android.settingslib.display.BrightnessUtils.convertLinearToGammaFloat;
-
 import static com.android.systemui.Dependency.TIME_TICK_HANDLER_NAME;
 import static com.android.systemui.statusbar.StatusBarState.SHADE;
 
@@ -54,7 +50,6 @@ import android.hardware.devicestate.DeviceStateManager;
 import android.hardware.display.DisplayManager;
 import android.metrics.LogMaker;
 import android.net.Uri;
-import android.os.AsyncTask;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.PowerManager;
@@ -74,21 +69,16 @@ import android.util.EventLog;
 import android.util.IndentingPrintWriter;
 import android.util.Log;
 import android.view.Display;
-import android.view.HapticFeedbackConstants;
 import android.view.IRemoteAnimationRunner;
 import android.view.IWindowManager;
 import android.view.MotionEvent;
 import android.view.SurfaceControl;
 import android.view.ThreadedRenderer;
 import android.view.View;
-import android.view.ViewConfiguration;
-import android.view.ViewGroup;
-import android.view.ViewParent;
 import android.view.WindowManager;
 import android.view.WindowManagerGlobal;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.DateTimeView;
-import android.widget.FrameLayout;
 import android.window.IRemoteTransition;
 
 import androidx.annotation.NonNull;
@@ -97,8 +87,6 @@ import androidx.lifecycle.LifecycleRegistry;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.colorextraction.ColorExtractor;
-import com.android.internal.policy.SystemBarUtils;
-import com.android.internal.display.BrightnessSynchronizer;
 import com.android.internal.logging.MetricsLogger;
 import com.android.internal.logging.UiEventLogger;
 import com.android.internal.logging.UiEventLoggerImpl;
@@ -271,15 +259,11 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
             Settings.Secure.PULSE_ON_NEW_TRACKS;
 
     private static final int MSG_LAUNCH_TRANSITION_TIMEOUT = 1003;
-    private static final int MSG_LONG_PRESS_BRIGHTNESS_CHANGE = 1004;
     // 1020-1040 reserved for BaseStatusBar
 
     private static final UiEventLogger sUiEventLogger = new UiEventLoggerImpl();
 
-    private static final int BRIGHTNESS_CONTROL_LONG_PRESS_TIMEOUT = 750; // ms
-    private static final int BRIGHTNESS_CONTROL_LINGER_THRESHOLD = 20;
-
-    private final Context mContext;
+    final Context mContext;
     private final LockscreenShadeTransitionController mLockscreenShadeTransitionController;
     private final DeviceStateManager mDeviceStateManager;
     private final Lazy<CentralSurfacesCommandQueueCallbacks> mCommandQueueCallbacksLazy;
@@ -372,7 +356,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     private final Point mCurrentDisplaySize = new Point();
 
     @WindowVisibleState private int mStatusBarWindowState = WINDOW_STATE_SHOWING;
-    private final NotificationShadeWindowController mNotificationShadeWindowController;
+    final NotificationShadeWindowController mNotificationShadeWindowController;
     private final TopUiController mTopUiController;
     private final KeyguardUpdateMonitor mKeyguardUpdateMonitor;
     @VisibleForTesting
@@ -392,7 +376,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     private final PulseExpansionHandler mPulseExpansionHandler;
     private final NotificationWakeUpCoordinator mWakeUpCoordinator;
     private final KeyguardBypassController mKeyguardBypassController;
-    private final KeyguardStateController mKeyguardStateController;
+    final KeyguardStateController mKeyguardStateController;
     private final HeadsUpManager mHeadsUpManager;
     private final ShadeTouchableRegionManager mShadeTouchableRegionManager;
     private final FalsingCollector mFalsingCollector;
@@ -404,7 +388,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     private final DozeParameters mDozeParameters;
     private final Lazy<BiometricUnlockController> mBiometricUnlockControllerLazy;
     private final PluginManager mPluginManager;
-    private final ShadeController mShadeController;
+    final ShadeController mShadeController;
     private final WindowRootViewVisibilityInteractor mWindowRootViewVisibilityInteractor;
     private final Lazy<CameraLauncher> mCameraLauncherLazy;
     private final AlternateBouncerInteractor mAlternateBouncerInteractor;
@@ -433,16 +417,14 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     private final ScreenOffAnimationController mScreenOffAnimationController;
     private final WallpaperController mWallpaperController;
     private final KeyguardUnlockAnimationController mKeyguardUnlockAnimationController;
-    private final MessageRouter mMessageRouter;
+    final MessageRouter mMessageRouter;
     private final WallpaperManager mWallpaperManager;
     private final UserTracker mUserTracker;
     private final TunerService mTunerService;
     private final ActivityStarter mActivityStarter;
-    private final MediaViewController mMediaViewController;
-    private final PulseViewController mPulseViewController;
-    private final EdgeLightViewController mEdgeLightViewController;
-    private boolean mCustomOverlayHierarchyListenerInstalled;
-
+    final MediaViewController mMediaViewController;
+    final PulseViewController mPulseViewController;
+    final EdgeLightViewController mEdgeLightViewController;
 
     private final DisplayMetrics mDisplayMetrics;
 
@@ -549,25 +531,9 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     private final QuickAccessWalletController mWalletController;
 
     private final BurnInProtectionController mBurnInProtectionController;
-
-    private DisplayManager mDisplayManager;
-
-    private float mMinimumBacklight;
-    private float mMaximumBacklight;
-    private int mInitialTouchX;
-    private int mInitialTouchY;
-    private int mLinger;
-    private int mQuickQsOffsetHeight;
-    private boolean mBrightnessChanged;
-    private float mCurrentBrightness;
-    private float mBrightnessAtTouchStart = -1f;
-    private boolean mBrightnessControl;
-    private boolean mBrightnessControlLockscreen;
-    private boolean mBrightnessStealing;
-    private boolean mBrightnessRejectedThisGesture;
-    private boolean mBrightnessGestureTracking;
-    private float mBrightnessDownRawX;
-    private float mBrightnessDownRawY;
+    private final ZeroOneOverlays mZeroOneOverlays = new ZeroOneOverlays(this);
+    private final ZeroOneStatusBarBrightness mStatusBarBrightness =
+            new ZeroOneStatusBarBrightness(this);
 
     /**
      * Public constructor for CentralSurfaces.
@@ -789,7 +755,6 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         mActivityIntentHelper = new ActivityIntentHelper(mContext);
         mActivityTransitionAnimator = activityTransitionAnimator;
 
-
         // TODO(b/190746471): Find a better home for this.
         DateTimeView.setReceiverHandler(timeTickHandler);
 
@@ -797,8 +762,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
                 data -> mCommandQueueCallbacks.animateExpandSettingsPanel(data.mSubpanel));
         mMessageRouter.subscribeTo(MSG_LAUNCH_TRANSITION_TIMEOUT,
                 id -> onLaunchTransitionTimeout());
-        mMessageRouter.subscribeTo(MSG_LONG_PRESS_BRIGHTNESS_CHANGE,
-                id -> onLongPressBrightnessChange());
+        mMessageRouter.subscribeTo(ZeroOneStatusBarBrightness.MSG_LONG_PRESS_BRIGHTNESS_CHANGE,
+                id -> mStatusBarBrightness.onLongPressBrightnessChange());
 
         mDeviceStateManager = deviceStateManager;
         // WiredChargingRippleController gets no callbacks: ZeroOneChargingController is in charge
@@ -869,10 +834,10 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         ContentObserver brightnessControlObserver = new ContentObserver(null) {
             @Override
             public void onChange(boolean selfChange) {
-                mBrightnessControl = Settings.System.getIntForUser(mContext.getContentResolver(),
+                mStatusBarBrightness.mBrightnessControl = Settings.System.getIntForUser(mContext.getContentResolver(),
                         Settings.System.STATUS_BAR_BRIGHTNESS_CONTROL,
                         0, UserHandle.USER_CURRENT) != 0;
-                mBrightnessControlLockscreen = Settings.System.getIntForUser(
+                mStatusBarBrightness.mBrightnessControlLockscreen = Settings.System.getIntForUser(
                         mContext.getContentResolver(),
                         Settings.System.STATUS_BAR_BRIGHTNESS_CONTROL_LOCKSCREEN,
                         0, UserHandle.USER_CURRENT) != 0;
@@ -887,7 +852,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
                 false, brightnessControlObserver, UserHandle.USER_ALL);
         brightnessControlObserver.onChange(true);
 
-        mDisplayManager = mContext.getSystemService(DisplayManager.class);
+        mStatusBarBrightness.mDisplayManager = mContext.getSystemService(DisplayManager.class);
 
         mDisplay = mContext.getDisplay();
         mDisplayId = mDisplay.getDisplayId();
@@ -1008,173 +973,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
                 (requestTopUi, componentTag) -> mMainExecutor.execute(
                         () -> mTopUiController.setRequestTopUi(requestTopUi, componentTag)
                 )));
-        attachCustomOverlays();
-    }
-
-    private ViewGroup getOverlayRoot() {
-        if (SceneContainerFlag.isEnabled()) {
-            ViewGroup windowRoot = mNotificationShadeWindowController.getWindowRootView();
-            if (windowRoot != null) {
-                return windowRoot;
-            }
-        }
-        return getNotificationShadeWindowView();
-    }
-
-    private FrameLayout ensureOverlayContainer(ViewGroup root, int id, boolean foreground) {
-        FrameLayout container = root.findViewById(id);
-        if (container != null && container.getParent() != root) {
-            // Scene container hides the legacy shade; never keep overlays parented there.
-            detachFromParent(container);
-            container = null;
-        }
-        if (container == null) {
-            container = new FrameLayout(mContext);
-            container.setId(id);
-            container.setLayoutParams(new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-            container.setClickable(false);
-            container.setFocusable(false);
-            container.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            container.setClipChildren(false);
-            container.setClipToPadding(false);
-
-            if (foreground || !SceneContainerFlag.isEnabled()) {
-                root.addView(container);
-            } else {
-                View scene = root.findViewById(R.id.scene_container_root_composable);
-                int index = scene != null ? Math.max(root.indexOfChild(scene), 0) : 1;
-                root.addView(container, index);
-            }
-        }
-
-        if (foreground) {
-            container.bringToFront();
-        } else if (SceneContainerFlag.isEnabled()) {
-            View scene = root.findViewById(R.id.scene_container_root_composable);
-            if (scene != null) {
-                int sceneIndex = root.indexOfChild(scene);
-                int overlayIndex = root.indexOfChild(container);
-                if (overlayIndex > sceneIndex) {
-                    root.removeView(container);
-                    root.addView(container, sceneIndex);
-                }
-            }
-        }
-        return container;
-    }
-
-    private void installOverlayZOrderListener(ViewGroup root) {
-        if (mCustomOverlayHierarchyListenerInstalled) {
-            return;
-        }
-        mCustomOverlayHierarchyListenerInstalled = true;
-        root.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
-            @Override
-            public void onChildViewAdded(View parent, View child) {
-                int childId = child.getId();
-                if (childId == R.id.custom_overlay_container
-                        || childId == R.id.custom_overlay_foreground) {
-                    return;
-                }
-                if (root.findViewById(R.id.custom_overlay_foreground) == null
-                        || root.findViewById(R.id.custom_overlay_container) == null) {
-                    attachCustomOverlays();
-                    return;
-                }
-                View foreground = root.findViewById(R.id.custom_overlay_foreground);
-                if (foreground != null) {
-                    foreground.bringToFront();
-                }
-            }
-
-            @Override
-            public void onChildViewRemoved(View parent, View child) {}
-        });
-    }
-
-    private ViewGroup getScrimOverlayContainer() {
-        ViewGroup root = (ViewGroup) getNotificationShadeWindowView();
-
-        FrameLayout container = root.findViewById(R.id.custom_overlay_container);
-        if (container != null) {
-            return container;
-        }
-
-        container = new FrameLayout(mContext);
-        container.setId(R.id.custom_overlay_container);
-        container.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-
-        View scrimInFront = root.findViewById(R.id.scrim_in_front);
-        int scrimIndex = Math.max(root.indexOfChild(scrimInFront) - 3, 0);
-        root.addView(container, scrimIndex);
-
-        return container;
-    }
-
-    private void attachCustomOverlays() {
-        if (SceneContainerFlag.isEnabled()) {
-            ViewGroup root = getOverlayRoot();
-            if (root == null) {
-                return;
-            }
-
-            FrameLayout background = ensureOverlayContainer(
-                    root, R.id.custom_overlay_container, false /* foreground */);
-            FrameLayout foreground = ensureOverlayContainer(
-                    root, R.id.custom_overlay_foreground, true /* foreground */);
-            installOverlayZOrderListener(root);
-
-            detachFromParent(mMediaViewController.getMediaArtScrim());
-            detachFromParent(mPulseViewController.getPulseView());
-            detachFromParent(mEdgeLightViewController.getEdgeLightView());
-
-            // Media art and pulse sit behind the scene container so lockscreen clocks, shortcuts,
-            // and the UDFPS/lock icon stay on top. Edge light stays in front as a screen-edge glow.
-            background.addView(mMediaViewController.getMediaArtScrim(),
-                    new FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT));
-            background.addView(mPulseViewController.getPulseView(),
-                    new FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT));
-            foreground.addView(mEdgeLightViewController.getEdgeLightView(),
-                    new FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT));
-            return;
-        }
-
-        ViewGroup overlay = getScrimOverlayContainer();
-
-        detachFromParent(mMediaViewController.getMediaArtScrim());
-        detachFromParent(mPulseViewController.getPulseView());
-        detachFromParent(mEdgeLightViewController.getEdgeLightView());
-
-        overlay.addView(mMediaViewController.getMediaArtScrim(),
-                new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        overlay.addView(mPulseViewController.getPulseView(),
-                new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        overlay.addView(mEdgeLightViewController.getEdgeLightView(),
-                new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-    }
-
-    private static void detachFromParent(View v) {
-        if (v == null) return;
-        final ViewParent p = v.getParent();
-        if (p instanceof ViewGroup) {
-            ((ViewGroup) p).removeView(v);
-        }
+        mZeroOneOverlays.attachCustomOverlays();
     }
 
     @VisibleForTesting
@@ -1261,9 +1060,9 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         getNotificationShadeWindowView().setOnTouchListener(getStatusBarWindowTouchListener());
         mWallpaperController.setRootView(getNotificationShadeWindowView());
 
-        mMinimumBacklight = mPowerManager.getBrightnessConstraint(
+        mStatusBarBrightness.mMinimumBacklight = mPowerManager.getBrightnessConstraint(
                 PowerManager.BRIGHTNESS_CONSTRAINT_TYPE_MINIMUM);
-        mMaximumBacklight = mPowerManager.getBrightnessConstraint(
+        mStatusBarBrightness.mMaximumBacklight = mPowerManager.getBrightnessConstraint(
                 PowerManager.BRIGHTNESS_CONSTRAINT_TYPE_MAXIMUM);
 
         mDemoModeController.addCallback(mDemoModeCallback);
@@ -1684,220 +1483,6 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     @Override
     public void toggleSettingsPanel() {
         mCommandQueueCallbacks.toggleSettingsPanel();
-    }
-
-    private void adjustBrightness(int x) {
-        mBrightnessChanged = true;
-        if (mBrightnessAtTouchStart < 0f) {
-            mBrightnessAtTouchStart = mCurrentBrightness;
-            mInitialTouchX = x;
-            return;
-        }
-        float delta = ((float) (x - mInitialTouchX)) / getDisplayWidth();
-        float gamma = convertLinearToGammaFloat(mBrightnessAtTouchStart,
-                mMinimumBacklight, mMaximumBacklight) / (float) GAMMA_SPACE_MAX;
-        float value = Math.min(1f, Math.max(0f, gamma + delta));
-        final float val = convertGammaToLinearFloat(
-                Math.round(value * GAMMA_SPACE_MAX), mMinimumBacklight, mMaximumBacklight);
-        mCurrentBrightness = val;
-        mDisplayManager.setTemporaryBrightness(mDisplayId, val);
-        AsyncTask.execute(new Runnable() {
-            @Override
-            public void run() {
-                Settings.System.putIntForUser(mContext.getContentResolver(),
-                        Settings.System.SCREEN_BRIGHTNESS,
-                        BrightnessSynchronizer.brightnessFloatToInt(val),
-                        UserHandle.USER_CURRENT);
-            }
-        });
-    }
-
-    @Override
-    public void brightnessControl(MotionEvent event) {
-        final int action = event.getAction();
-        final int x = (int) event.getRawX();
-        final int y = (int) event.getRawY();
-        if (action == MotionEvent.ACTION_DOWN) {
-            startBrightnessTracking(x, y, false /* force */);
-        } else if (action == MotionEvent.ACTION_MOVE) {
-            // Cutout devices have a status bar taller than quick_qs_offset_height. Once a
-            // brightness swipe is in progress, keep tracking X even if the finger dips below
-            // the bar — otherwise left-swipes (decrease) die as the thumb naturally drifts down.
-            final boolean alreadyAdjusting =
-                    mLinger > BRIGHTNESS_CONTROL_LINGER_THRESHOLD
-                            || mBrightnessChanged
-                            || mBrightnessStealing;
-            if (alreadyAdjusting || y < getBrightnessTouchHeight()) {
-                if (alreadyAdjusting) {
-                    adjustBrightness(x);
-                } else {
-                    final int xDiff = Math.abs(x - mInitialTouchX);
-                    final int yDiff = Math.abs(y - mInitialTouchY);
-                    final int touchSlop = ViewConfiguration.get(mContext).getScaledTouchSlop();
-                    if (yDiff > xDiff && yDiff > touchSlop) {
-                        mMessageRouter.cancelMessages(MSG_LONG_PRESS_BRIGHTNESS_CHANGE);
-                        mLinger = 0;
-                    } else if (xDiff >= yDiff) {
-                        mLinger++;
-                    }
-                    if (xDiff > touchSlop || yDiff > touchSlop) {
-                        mMessageRouter.cancelMessages(MSG_LONG_PRESS_BRIGHTNESS_CHANGE);
-                    }
-                }
-            } else {
-                mLinger = 0;
-                mMessageRouter.cancelMessages(MSG_LONG_PRESS_BRIGHTNESS_CHANGE);
-            }
-        } else if (action == MotionEvent.ACTION_UP
-                || action == MotionEvent.ACTION_CANCEL) {
-            mMessageRouter.cancelMessages(MSG_LONG_PRESS_BRIGHTNESS_CHANGE);
-        }
-    }
-
-    private void startBrightnessTracking(int x, int y, boolean force) {
-        if (!force && y >= getBrightnessTouchHeight()) {
-            return;
-        }
-        mLinger = 0;
-        mInitialTouchX = x;
-        mInitialTouchY = y;
-        mCurrentBrightness = mDisplayManager.getBrightness(mDisplayId);
-        mBrightnessAtTouchStart = -1f;
-        mMessageRouter.cancelMessages(MSG_LONG_PRESS_BRIGHTNESS_CHANGE);
-        mMessageRouter.sendMessageDelayed(MSG_LONG_PRESS_BRIGHTNESS_CHANGE,
-                BRIGHTNESS_CONTROL_LONG_PRESS_TIMEOUT);
-    }
-
-    private int getBrightnessTouchHeight() {
-        mQuickQsOffsetHeight = mContext.getResources().getDimensionPixelSize(
-                com.android.internal.R.dimen.quick_qs_offset_height);
-        return Math.max(SystemBarUtils.getStatusBarHeight(mContext), mQuickQsOffsetHeight);
-    }
-
-    @Override
-    public void onBrightnessChanged(boolean upOrCancel) {
-        if (mBrightnessChanged && upOrCancel) {
-            mBrightnessChanged = false;
-            if (mShadeController.isExpandedVisible()) {
-                getNotificationShadeWindowViewController().fling(10, false, false);
-            }
-            mDisplayManager.setBrightness(mDisplayId, mCurrentBrightness);
-        }
-    }
-
-    @Override
-    public void cancelBrightnessControl() {
-        mMessageRouter.cancelMessages(MSG_LONG_PRESS_BRIGHTNESS_CHANGE);
-        mLinger = 0;
-        mBrightnessChanged = false;
-        mBrightnessAtTouchStart = -1f;
-        mBrightnessStealing = false;
-        mBrightnessGestureTracking = false;
-    }
-
-    @Override
-    public boolean isStatusBarBrightnessControlEnabled() {
-        if (!mBrightnessControl) {
-            return false;
-        }
-        if (isBrightnessControlOnLockscreen()) {
-            return mBrightnessControlLockscreen;
-        }
-        return true;
-    }
-
-    @Override
-    public boolean handleStatusBarBrightnessTouch(MotionEvent event) {
-        if (!mBrightnessControl) {
-            return false;
-        }
-
-        final int action = event.getActionMasked();
-        final float x = event.getRawX();
-        final float y = event.getRawY();
-        final int statusBarHeight = SystemBarUtils.getStatusBarHeight(mContext);
-        final int touchSlop = ViewConfiguration.get(mContext).getScaledTouchSlop();
-
-        switch (action) {
-            case MotionEvent.ACTION_DOWN: {
-                mBrightnessStealing = false;
-                mBrightnessGestureTracking = false;
-                mBrightnessRejectedThisGesture = isBrightnessControlOnLockscreen()
-                        && !mBrightnessControlLockscreen;
-                mBrightnessDownRawX = x;
-                mBrightnessDownRawY = y;
-                if (!mBrightnessRejectedThisGesture && y < statusBarHeight) {
-                    mBrightnessGestureTracking = true;
-                    brightnessControl(event);
-                } else {
-                    mBrightnessRejectedThisGesture = true;
-                }
-                return false;
-            }
-            case MotionEvent.ACTION_MOVE: {
-                if (mBrightnessRejectedThisGesture) {
-                    return false;
-                }
-                if (!mBrightnessGestureTracking) {
-                    if (y >= statusBarHeight) {
-                        mBrightnessRejectedThisGesture = true;
-                        return false;
-                    }
-                    mBrightnessGestureTracking = true;
-                    mBrightnessDownRawX = x;
-                    mBrightnessDownRawY = y;
-                    startBrightnessTracking((int) x, (int) y, true /* force */);
-                    brightnessControl(event);
-                    return false;
-                }
-                final float dx = Math.abs(x - mBrightnessDownRawX);
-                final float dy = Math.abs(y - mBrightnessDownRawY);
-                // Prefer brightness whenever the swipe is at least as horizontal as vertical.
-                // Shade expansion still wins for clearly downward swipes.
-                if (!mBrightnessStealing && dy > touchSlop && dy > dx) {
-                    mBrightnessRejectedThisGesture = true;
-                    cancelBrightnessControl();
-                    return false;
-                }
-                if (mBrightnessStealing) {
-                    if (mBrightnessAtTouchStart < 0f && mLinger == 0) {
-                        startBrightnessTracking((int) x, (int) y, true /* force */);
-                    }
-                    brightnessControl(event);
-                    return true;
-                }
-                brightnessControl(event);
-                if ((dx > touchSlop && dx >= dy) || mLinger > BRIGHTNESS_CONTROL_LINGER_THRESHOLD
-                        || mBrightnessChanged) {
-                    mBrightnessStealing = true;
-                    return true;
-                }
-                return false;
-            }
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL: {
-                final boolean steal = mBrightnessStealing || mBrightnessChanged;
-                if (mBrightnessGestureTracking) {
-                    brightnessControl(event);
-                    onBrightnessChanged(true);
-                }
-                cancelBrightnessControl();
-                mBrightnessRejectedThisGesture = false;
-                return steal;
-            }
-            default:
-                return false;
-        }
-    }
-
-    private boolean isBrightnessControlOnLockscreen() {
-        return mKeyguardStateController.isShowing() && !mKeyguardStateController.isOccluded();
-    }
-
-    void onLongPressBrightnessChange() {
-        mShadeController.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        adjustBrightness(mInitialTouchX);
-        mLinger = BRIGHTNESS_CONTROL_LINGER_THRESHOLD + 1;
     }
 
     private void onExpandedInvisible() {
@@ -2993,6 +2578,31 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     }
 
     @Override
+    public void brightnessControl(MotionEvent event) {
+        mStatusBarBrightness.brightnessControl(event);
+    }
+
+    @Override
+    public void onBrightnessChanged(boolean upOrCancel) {
+        mStatusBarBrightness.onBrightnessChanged(upOrCancel);
+    }
+
+    @Override
+    public void cancelBrightnessControl() {
+        mStatusBarBrightness.cancelBrightnessControl();
+    }
+
+    @Override
+    public boolean isStatusBarBrightnessControlEnabled() {
+        return mStatusBarBrightness.isStatusBarBrightnessControlEnabled();
+    }
+
+    @Override
+    public boolean handleStatusBarBrightnessTouch(MotionEvent event) {
+        return mStatusBarBrightness.handleStatusBarBrightnessTouch(event);
+    }
+
+    @Override
     public void onTuningChanged(String key, String newValue) {
         switch (key) {
             case PULSE_ON_NEW_TRACKS:
@@ -3037,7 +2647,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
     private final SessionTracker mSessionTracker;
 
     protected Display mDisplay;
-    private int mDisplayId;
+    int mDisplayId;
 
     private final Lazy<AssistManager> mAssistManagerLazy;
 

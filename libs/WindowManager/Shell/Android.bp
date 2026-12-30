@@ -101,6 +101,7 @@ android_library {
     defaults: ["WindowManager-Shell-defaults"],
     srcs: [
         ":wm_shell_protolog_src",
+        ":zeroone-sdk-wmshell-sources",
         "src/com/android/wm/shell/EventLogTags.logtags",
         // Workaround for Soong to actually run the annotation processor on the Kotlin sources in
         // the srcjar. If there are no Kotlin files eexplicitly mentioned in here, the Kotlin
@@ -203,6 +204,7 @@ android_library {
     srcs: [
         ":wm_shell-sources",
         ":wm_shell_bubbles-sources",
+        ":zeroone-sdk-wmshell-sources",
         "src/com/android/wm/shell/EventLogTags.logtags",
     ],
     lint: {

@@ -19,31 +19,19 @@ package com.android.systemui.keyguard;
 import android.annotation.AnyThread;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
-import android.app.smartspace.SmartspaceAction;
-import android.app.smartspace.SmartspaceConfig;
-import android.app.smartspace.SmartspaceManager;
-import android.app.smartspace.SmartspaceSession;
-import android.app.smartspace.SmartspaceTarget;
-import android.app.smartspace.uitemplatedata.BaseTemplateData;
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.database.ContentObserver;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.icu.text.DateFormat;
 import android.icu.text.DisplayContext;
 import android.media.MediaMetadata;
 import android.media.session.PlaybackState;
 import android.net.Uri;
-import android.os.Bundle;
 import android.os.Handler;
-import android.os.Looper;
 import android.os.Trace;
 import android.os.UserHandle;
 import android.provider.Settings;
@@ -67,8 +55,6 @@ import com.android.systemui.application.ContentProviderContextInitializer;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.media.NotificationMediaManager;
 import com.android.systemui.media.remedia.data.model.MediaDataUtils;
-import com.android.systemui.plugins.BcSmartspaceDataPlugin;
-import com.android.systemui.plugins.keyguard.data.model.WeatherData;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.res.R;
 import com.android.systemui.settings.UserTracker;
@@ -82,7 +68,6 @@ import com.android.systemui.util.wakelock.WakeLock;
 import com.android.systemui.util.wakelock.WakeLockLogger;
 
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
@@ -129,7 +114,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
     protected final Uri mSliceUri;
     protected final Uri mHeaderUri;
     protected final Uri mDateUri;
-    protected final Uri mWeatherUri;
+    private final KeyguardSliceWeather mWeather;
     protected final Uri mAlarmUri;
     protected final Uri mDndUri;
     protected final Uri mMediaUri;
@@ -180,32 +165,6 @@ public class KeyguardSliceProvider extends SliceProvider implements
     @Background
     Handler mBgHandler;
 
-    private static final int MAX_WEATHER_ICON_SIZE_PX = 96;
-    private volatile boolean mWeatherEnabled;
-    private CharSequence mWeatherText;
-    private IconCompat mWeatherIcon;
-    private long mWeatherCreationTimeMillis = -1L;
-    private SmartspaceSession mSmartspaceSession;
-    private boolean mWeatherObserverRegistered;
-
-    private final ContentObserver mWeatherSettingsObserver =
-            new ContentObserver(new Handler(Looper.getMainLooper())) {
-        @Override
-        public void onChange(boolean selfChange) {
-            updateWeatherSettingAndSession();
-        }
-    };
-
-    private final UserTracker.Callback mUserTrackerCallback = new UserTracker.Callback() {
-        @Override
-        public void onUserChanged(int newUser, Context userContext) {
-            reconnectWeatherSession();
-        }
-    };
-
-    private final SmartspaceSession.OnTargetsAvailableListener mSmartspaceListener =
-            this::onSmartspaceTargetsAvailable;
-
     /**
      * Receiver responsible for time ticking and updating the date format.
      */
@@ -223,7 +182,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
                     cleanDateFormatLocked();
                 }
             } else if (Intent.ACTION_USER_UNLOCKED.equals(action)) {
-                reconnectWeatherSession();
+                mWeather.reconnectWeatherSession();
             }
         }
     };
@@ -236,7 +195,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
                     synchronized (this) {
                         updateClockLocked();
                     }
-                    ensureWeatherSessionConnected();
+                    mWeather.ensureWeatherSessionConnected();
                 }
 
                 @Override
@@ -257,7 +216,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
         mSliceUri = Uri.parse(KEYGUARD_SLICE_URI);
         mHeaderUri = Uri.parse(KEYGUARD_HEADER_URI);
         mDateUri = Uri.parse(KEYGUARD_DATE_URI);
-        mWeatherUri = Uri.parse(KEYGUARD_WEATHER_URI);
+        mWeather = new KeyguardSliceWeather(this, mHandler);
         mAlarmUri = Uri.parse(KEYGUARD_NEXT_ALARM_URI);
         mDndUri = Uri.parse(KEYGUARD_DND_URI);
         mMediaUri = Uri.parse(KEYGUARD_MEDIA_URI);
@@ -276,7 +235,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
                     addMediaLocked(builder);
                 } else {
                     builder.addRow(new RowBuilder(mDateUri).setTitle(mLastText));
-                    addWeatherLocked(builder);
+                    mWeather.addWeatherLocked(builder);
                 }
                 addNextAlarmLocked(builder);
                 addZenModeLocked(builder);
@@ -332,18 +291,6 @@ public class KeyguardSliceProvider extends SliceProvider implements
         RowBuilder primaryActionRow = new RowBuilder(Uri.parse(KEYGUARD_ACTION_URI))
                 .setPrimaryAction(action);
         builder.addRow(primaryActionRow);
-    }
-
-    protected void addWeatherLocked(ListBuilder builder) {
-        if (!mWeatherEnabled || TextUtils.isEmpty(mWeatherText)) {
-            return;
-        }
-        RowBuilder weatherRow = new RowBuilder(mWeatherUri)
-                .setTitle(mWeatherText);
-        if (mWeatherIcon != null) {
-            weatherRow.addEndItem(mWeatherIcon, ListBuilder.ICON_IMAGE);
-        }
-        builder.addRow(weatherRow);
     }
 
     protected void addNextAlarmLocked(ListBuilder builder) {
@@ -407,7 +354,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
             mZenModeController.addCallback(this);
             KeyguardSliceProvider.sInstance = this;
             registerClockUpdate();
-            registerWeatherUpdates();
+            mWeather.registerWeatherUpdates();
             updateClockLocked();
         }
         return true;
@@ -416,7 +363,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
     @VisibleForTesting
     protected void onDestroy() {
         synchronized (KeyguardSliceProvider.sInstanceLock) {
-            unregisterWeatherUpdates();
+            mWeather.unregisterWeatherUpdates();
             mNextAlarmController.removeCallback(this);
             mZenModeController.removeCallback(this);
             mMediaWakeLock.setAcquired(false);
@@ -645,284 +592,6 @@ public class KeyguardSliceProvider extends SliceProvider implements
         }
         if (notify) {
             notifyChange();
-        }
-    }
-
-    private void registerWeatherUpdates() {
-        if (mContentResolver != null && !mWeatherObserverRegistered) {
-            try {
-                mContentResolver.registerContentObserver(
-                        Settings.Secure.getUriFor(Settings.Secure.LOCK_SCREEN_WEATHER_ENABLED),
-                        false,
-                        mWeatherSettingsObserver,
-                        UserHandle.USER_ALL);
-                mWeatherObserverRegistered = true;
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to register lockscreen weather observer", e);
-            }
-        }
-        if (mUserTracker != null) {
-            mUserTracker.addCallback(mUserTrackerCallback, mHandler::post);
-        }
-        updateWeatherSettingAndSession();
-    }
-
-    private void unregisterWeatherUpdates() {
-        if (mWeatherObserverRegistered && mContentResolver != null) {
-            try {
-                mContentResolver.unregisterContentObserver(mWeatherSettingsObserver);
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to unregister lockscreen weather observer", e);
-            }
-            mWeatherObserverRegistered = false;
-        }
-        if (mUserTracker != null) {
-            mUserTracker.removeCallback(mUserTrackerCallback);
-        }
-        disconnectWeatherSession();
-    }
-
-    private Context getWeatherUserContext() {
-        if (mUserTracker != null && mUserTracker.getUserContext() != null) {
-            return mUserTracker.getUserContext();
-        }
-        return getContext();
-    }
-
-    private boolean isWeatherEnabledForCurrentUser() {
-        if (mContentResolver == null) {
-            return false;
-        }
-        final int userId = mUserTracker != null
-                ? mUserTracker.getUserId()
-                : UserHandle.USER_CURRENT;
-        return Settings.Secure.getIntForUser(
-                mContentResolver,
-                Settings.Secure.LOCK_SCREEN_WEATHER_ENABLED,
-                1,
-                userId) == 1;
-    }
-
-    private void updateWeatherSettingAndSession() {
-        final boolean enabled = isWeatherEnabledForCurrentUser();
-        final boolean changed;
-        synchronized (this) {
-            changed = mWeatherEnabled != enabled;
-            mWeatherEnabled = enabled;
-            if (!enabled) {
-                mWeatherText = null;
-                mWeatherIcon = null;
-                mWeatherCreationTimeMillis = -1L;
-            }
-        }
-        if (enabled) {
-            ensureWeatherSessionConnected();
-        } else {
-            disconnectWeatherSession();
-        }
-        if (changed) {
-            notifyChange();
-        }
-    }
-
-    private void reconnectWeatherSession() {
-        disconnectWeatherSession();
-        updateWeatherSettingAndSession();
-    }
-
-    private void ensureWeatherSessionConnected() {
-        if (!mWeatherEnabled) {
-            return;
-        }
-        synchronized (this) {
-            if (mSmartspaceSession != null) {
-                if (TextUtils.isEmpty(mWeatherText)) {
-                    try {
-                        mSmartspaceSession.requestSmartspaceUpdate();
-                    } catch (Exception e) {
-                        Log.w(TAG, "Failed to request smartspace weather update", e);
-                    }
-                }
-                return;
-            }
-        }
-        final Context userContext = getWeatherUserContext();
-        if (userContext == null) {
-            return;
-        }
-        final SmartspaceManager smartspaceManager =
-                userContext.getSystemService(SmartspaceManager.class);
-        if (smartspaceManager == null) {
-            return;
-        }
-        try {
-            final SmartspaceSession session = smartspaceManager.createSmartspaceSession(
-                    new SmartspaceConfig.Builder(
-                            userContext,
-                            BcSmartspaceDataPlugin.UI_SURFACE_LOCK_SCREEN_AOD)
-                            .build());
-            if (session == null) {
-                return;
-            }
-            session.addOnTargetsAvailableListener(mHandler::post, mSmartspaceListener);
-            synchronized (this) {
-                if (!mWeatherEnabled) {
-                    session.removeOnTargetsAvailableListener(mSmartspaceListener);
-                    session.close();
-                    return;
-                }
-                if (mSmartspaceSession != null) {
-                    session.removeOnTargetsAvailableListener(mSmartspaceListener);
-                    session.close();
-                    return;
-                }
-                mSmartspaceSession = session;
-            }
-            session.requestSmartspaceUpdate();
-        } catch (Exception e) {
-            Log.w(TAG, "Failed to connect lockscreen weather smartspace session", e);
-        }
-    }
-
-    private void disconnectWeatherSession() {
-        final SmartspaceSession session;
-        synchronized (this) {
-            session = mSmartspaceSession;
-            mSmartspaceSession = null;
-        }
-        if (session != null) {
-            try {
-                session.removeOnTargetsAvailableListener(mSmartspaceListener);
-                session.close();
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to close lockscreen weather smartspace session", e);
-            }
-        }
-    }
-
-    private void onSmartspaceTargetsAvailable(List<SmartspaceTarget> targets) {
-        if (!mWeatherEnabled || targets == null) {
-            return;
-        }
-        final long now = System.currentTimeMillis();
-        SmartspaceTarget weatherTarget = null;
-        for (int i = 0; i < targets.size(); i++) {
-            final SmartspaceTarget target = targets.get(i);
-            if (target != null && target.getFeatureType() == SmartspaceTarget.FEATURE_WEATHER) {
-                final long expiry = target.getExpiryTimeMillis();
-                if (expiry <= 0L || now < expiry) {
-                    weatherTarget = target;
-                    break;
-                }
-            }
-        }
-
-        CharSequence text = null;
-        Icon rawIcon = null;
-
-        if (weatherTarget != null) {
-            final BaseTemplateData templateData = weatherTarget.getTemplateData();
-            if (templateData != null) {
-                final BaseTemplateData.SubItemInfo[] candidates = new BaseTemplateData.SubItemInfo[] {
-                        templateData.getSubtitleItem(),
-                        templateData.getPrimaryItem(),
-                        templateData.getSubtitleSupplementalItem(),
-                };
-                for (BaseTemplateData.SubItemInfo item : candidates) {
-                    if (item == null) {
-                        continue;
-                    }
-                    if (TextUtils.isEmpty(text) && item.getText() != null
-                            && !TextUtils.isEmpty(item.getText().getText())) {
-                        text = item.getText().getText();
-                    }
-                    if (rawIcon == null && item.getIcon() != null) {
-                        rawIcon = item.getIcon().getIcon();
-                    }
-                }
-            }
-
-            final SmartspaceAction headerAction = weatherTarget.getHeaderAction();
-            final SmartspaceAction baseAction = weatherTarget.getBaseAction();
-            if (headerAction != null) {
-                if (TextUtils.isEmpty(text) && !TextUtils.isEmpty(headerAction.getTitle())) {
-                    text = headerAction.getTitle();
-                }
-                if (TextUtils.isEmpty(text) && !TextUtils.isEmpty(headerAction.getSubtitle())) {
-                    text = headerAction.getSubtitle();
-                }
-                if (rawIcon == null) {
-                    rawIcon = headerAction.getIcon();
-                }
-            }
-            if (baseAction != null) {
-                if (rawIcon == null) {
-                    rawIcon = baseAction.getIcon();
-                }
-                final Bundle extras = baseAction.getExtras();
-                if (extras != null) {
-                    final WeatherData weatherData = WeatherData.fromBundle(extras);
-                    if (weatherData != null) {
-                        if (mKeyguardUpdateMonitor != null) {
-                            mKeyguardUpdateMonitor.sendWeatherData(weatherData);
-                        }
-                        if (TextUtils.isEmpty(text)) {
-                            text = weatherData.getTemperature()
-                                    + (weatherData.getUseCelsius() ? "\u00B0C" : "\u00B0F");
-                        }
-                    }
-                }
-            }
-        }
-
-        final long creationTime = weatherTarget != null
-                ? weatherTarget.getCreationTimeMillis()
-                : -1L;
-        final IconCompat iconCompat = toWeatherIconCompat(rawIcon);
-        final boolean changed;
-        synchronized (this) {
-            final boolean textChanged = !TextUtils.equals(mWeatherText, text);
-            final boolean iconPresenceChanged = (mWeatherIcon == null) != (iconCompat == null);
-            final boolean targetUpdated = creationTime != mWeatherCreationTimeMillis;
-            mWeatherText = text;
-            mWeatherIcon = iconCompat;
-            mWeatherCreationTimeMillis = creationTime;
-            changed = textChanged || iconPresenceChanged || (text != null && targetUpdated);
-        }
-        if (changed) {
-            notifyChange();
-        }
-    }
-
-    private IconCompat toWeatherIconCompat(Icon icon) {
-        if (icon == null) {
-            return null;
-        }
-        final Context userContext = getWeatherUserContext();
-        if (userContext == null) {
-            return null;
-        }
-        try {
-            final Drawable drawable = icon.loadDrawable(userContext);
-            if (drawable == null) {
-                return null;
-            }
-            final int intrinsicW = drawable.getIntrinsicWidth();
-            final int intrinsicH = drawable.getIntrinsicHeight();
-            final int width = intrinsicW > 0
-                    ? Math.min(intrinsicW, MAX_WEATHER_ICON_SIZE_PX)
-                    : 48;
-            final int height = intrinsicH > 0
-                    ? Math.min(intrinsicH, MAX_WEATHER_ICON_SIZE_PX)
-                    : 48;
-            final Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            final Canvas canvas = new Canvas(bitmap);
-            drawable.setBounds(0, 0, width, height);
-            drawable.draw(canvas);
-            return IconCompat.createWithBitmap(bitmap);
-        } catch (Exception e) {
-            Log.w(TAG, "Failed to load smartspace weather icon", e);
-            return null;
         }
     }
 

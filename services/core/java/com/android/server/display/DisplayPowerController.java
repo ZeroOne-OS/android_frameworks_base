@@ -31,7 +31,6 @@ import static com.android.server.display.config.DisplayBrightnessMappingConfig.a
 
 import android.animation.Animator;
 import android.animation.ObjectAnimator;
-import android.animation.TimeInterpolator;
 import android.annotation.FloatRange;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -78,9 +77,6 @@ import android.util.MutableInt;
 import android.util.Slog;
 import android.util.SparseArray;
 import android.view.Display;
-import android.view.animation.AccelerateDecelerateInterpolator;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.LinearInterpolator;
 
 import com.android.internal.R;
 import com.android.internal.annotations.GuardedBy;
@@ -406,6 +402,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     private final BrightnessEvent mLastLoggedBrightnessEvent;
 
     final DisplayBrightnessController mDisplayBrightnessController;
+    private final ZeroOneBrightnessRamp mZeroOneRamp;
 
     // Keeps a record of brightness changes for dumpsys.
     private RingBuffer<BrightnessEvent> mBrightnessEventRingBuffer;
@@ -457,13 +454,6 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     static final int SCREEN_OFF_FADE = 0;
     static final int SCREEN_OFF_CRT = 1;
     static final int SCREEN_OFF_SCALE = 2;
-    private static final int COLOR_FADE_ON_ANIMATION_DURATION_MILLIS = 460;
-
-    // The panel is lit by the first level above 0, and that takes a few frames. The reveal stays
-    // closed for that long, otherwise its beginning is never seen.
-    private static final float COLOR_FADE_ON_HOLD_FRACTION =
-            40f / COLOR_FADE_ON_ANIMATION_DURATION_MILLIS;
-    private static final float COLOR_FADE_ON_HOLD_LEVEL = 0.001f;
 
     // True if this DisplayPowerController has been stopped and should no longer be running.
     private boolean mStopped;
@@ -600,6 +590,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                         mLogicalDisplay.getDisplayInfoLocked().brightnessDefault,
                         brightnessSetting, () -> postBrightnessChangeRunnable(),
                         new HandlerExecutor(mHandler), mDisplayDeviceConfig);
+        mZeroOneRamp = new ZeroOneBrightnessRamp(mDisplayBrightnessController);
 
         String thermalBrightnessThrottlingDataId =
                 logicalDisplay.getDisplayInfoLocked().thermalBrightnessThrottlingDataId;
@@ -1039,47 +1030,6 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         return ScreenStateAnimator.MODE_COOL_DOWN;
     }
 
-    /**
-     * Whether the shader eases the movement of this screen-off style itself. Such a style needs a
-     * linear level: eased twice, it stands still, jumps and stands still again.
-     */
-    private static boolean isScreenOffStyleEased(int style) {
-        return switch (style) {
-            case 1, 3, 4, 5, 6, 7, 8, 10 -> true;
-            default -> false;
-        };
-    }
-
-    /** Same as {@link #isScreenOffStyleEased}, for the screen-on styles. */
-    private static boolean isScreenOnStyleEased(int style) {
-        return switch (style) {
-            case 2, 3, 5, 6, 7, 8 -> true;
-            default -> false;
-        };
-    }
-
-    private void updateColorFadeInterpolators() {
-        if (mColorFadeOffAnimator != null) {
-            mColorFadeOffAnimator.setInterpolator(isScreenOffStyleEased(mScreenOffAnimation)
-                    ? new LinearInterpolator() : new AccelerateDecelerateInterpolator());
-        }
-        if (mColorFadeOnAnimator != null) {
-            final TimeInterpolator reveal = isScreenOnStyleEased(mScreenOnAnimation)
-                    ? new LinearInterpolator() : new DecelerateInterpolator(1.2f);
-            mColorFadeOnAnimator.setInterpolator(fraction -> {
-                if (fraction <= 0f) {
-                    return 0f;
-                }
-                if (fraction <= COLOR_FADE_ON_HOLD_FRACTION) {
-                    return COLOR_FADE_ON_HOLD_LEVEL;
-                }
-                return Math.max(COLOR_FADE_ON_HOLD_LEVEL, reveal.getInterpolation(
-                        (fraction - COLOR_FADE_ON_HOLD_FRACTION)
-                                / (1f - COLOR_FADE_ON_HOLD_FRACTION)));
-            });
-        }
-    }
-
     private void initialize(int displayState) {
         final ContentResolver cr = mContext.getContentResolver();
         final ContentObserver observer = new ContentObserver(mHandler) {
@@ -1094,7 +1044,8 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 if (mPowerState != null) {
                     mPowerState.setScreenStateAnimator(mScreenOffAnimation, mScreenOnAnimation);
                 }
-                updateColorFadeInterpolators();
+                ZeroOneColorFade.updateInterpolators(mColorFadeOffAnimator, mColorFadeOnAnimator,
+                        mScreenOffAnimation, mScreenOnAnimation);
             }
         };
         cr.registerContentObserver(Settings.System.getUriFor(
@@ -1122,7 +1073,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
 
             mColorFadeOnAnimator = ObjectAnimator.ofFloat(
                     mPowerState, DisplayPowerState.COLOR_FADE_LEVEL, 0.0f, 1.0f);
-            mColorFadeOnAnimator.setDuration(COLOR_FADE_ON_ANIMATION_DURATION_MILLIS);
+            mColorFadeOnAnimator.setDuration(ZeroOneColorFade.ON_DURATION_MS);
             mColorFadeOnAnimator.addListener(new Animator.AnimatorListener() {
                 @Override
                 public void onAnimationStart(Animator animation) {}
@@ -1140,7 +1091,8 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 @Override
                 public void onAnimationRepeat(Animator animation) {}
             });
-            updateColorFadeInterpolators();
+            ZeroOneColorFade.updateInterpolators(mColorFadeOffAnimator, mColorFadeOnAnimator,
+                        mScreenOffAnimation, mScreenOnAnimation);
         }
 
         mScreenBrightnessRampAnimator = mInjector.getDualRampAnimator(mPowerState,
@@ -1759,9 +1711,11 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                     } else {
                         rampSpeed = mBrightnessAnimationConfigData.rates().fastDecrease();
                     }
-                    if (slowChange && shouldUseSmoothAutoRamp(currentBrightness, animateValue)) {
+                    if (slowChange && mZeroOneRamp.shouldUse(
+                            mAutomaticBrightnessController, mBrightnessReasonTemp,
+                            currentBrightness, animateValue)) {
                         animateScreenBrightness(animateValue, sdrAnimateValue, rampSpeed,
-                                /* ignoreAnimationLimits = */ false, mSmoothAutoRampCurve);
+                                /* ignoreAnimationLimits = */ false, mZeroOneRamp.curve);
                     } else {
                         animateScreenBrightness(animateValue, sdrAnimateValue, rampSpeed);
                     }
@@ -2355,116 +2309,6 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
 
     private void animateScreenBrightness(float target, float sdrTarget, float rate) {
         animateScreenBrightness(target, sdrTarget, rate, /* ignoreAnimationLimits = */false);
-    }
-
-    // Opt-in per device via IS_DEVICE_SUPPORT_SMOOTH_DARKENING -> ro.zeroone.display.smooth_darkening.
-    // Moves automatic brightness as HyperOS does (RampRateController#getBrighteningRate and
-    // #getDarkeningRate, miui-services.jar of onyx), with a speed that follows the brightness on
-    // the way. Brightening takes 4 s, of which it only spends a part on the range up to 35 nits,
-    // where a change is seen most. Darkening is slow enough that a short dip of the light sensor
-    // barely shows before the light comes back.
-    private static final String PROP_SMOOTH_DARKENING = "ro.zeroone.display.smooth_darkening";
-    private final boolean mSmoothAutoRampEnabled =
-            SystemProperties.getBoolean(PROP_SMOOTH_DARKENING, false);
-    private static final float MIUI_BRIGHTEN_SECONDS = 4f;
-    private static final float MIUI_BRIGHTEN_DARK_NITS = 35f;
-    private static final float MIUI_BRIGHTEN_INDOOR_NITS = 87.45f;
-    private static final float MIUI_BRIGHTEN_OUTDOOR_NITS = 265f;
-    // Until when the 35 nits are reached on the way to an outdoor target, and until when they are
-    // on the way to an indoor one. The latter is also when an outdoor target passes 87.45 nits
-    private static final float MIUI_BRIGHTEN_FIRST_SECONDS = 0.8f;
-    private static final float MIUI_BRIGHTEN_SECOND_SECONDS = 1.8f;
-    // Below each of these it darkens by the factor B per 1/24 s
-    private static final float[] MIUI_DARKEN_NITS =
-            {800f, 251f, 150f, 100f, 70f, 50f, 40f, 30f, 28.5f};
-    private static final float[] MIUI_DARKEN_B =
-            {0.9887f, 0.992f, 0.995f, 0.9965f, 0.9973f, 0.9979f, 0.9982f, 0.999f, 0.996f};
-    private static final float MIUI_DARKEN_TIME_SCALE = 24f;
-    // One step of the 14 bit backlight per second
-    private static final float MIUI_MINIMUM_RAMP_RATE = 1f / 16383f;
-    // config_allow_fast_rate_ratio and config_allow_fast_rate_value
-    private static final float MIUI_FAST_BRIGHTEN_RATIO = 0.6f;
-    private static final float MIUI_FAST_BRIGHTEN_NITS = 55.5f;
-
-    private final RampAnimator.RampCurve mSmoothAutoRampCurve = this::getSmoothAutoRampRate;
-
-    /** Whether an automatic brightness change from current to target follows the curves below. */
-    private boolean shouldUseSmoothAutoRamp(float current, float target) {
-        if (!mSmoothAutoRampEnabled || mAutomaticBrightnessController == null
-                || mBrightnessReasonTemp.getReason() != BrightnessReason.REASON_AUTOMATIC) {
-            return false;
-        }
-        final float currentNits = mDisplayBrightnessController.convertToNits(current);
-        final float targetNits = mDisplayBrightnessController.convertToNits(target);
-        if (!(currentNits > 0f) || !(targetNits > 0f)) {
-            return false;
-        }
-        // Right after the screen turned on, a big step up is not slowed down
-        return !(mAutomaticBrightnessController.isLightSensorJustEnabled()
-                && targetNits >= currentNits * (1f + MIUI_FAST_BRIGHTEN_RATIO)
-                && targetNits >= currentNits + MIUI_FAST_BRIGHTEN_NITS);
-    }
-
-    /** The speed of an automatic brightness change, see {@link RampAnimator.RampCurve}. */
-    private float getSmoothAutoRampRate(float start, float current, float target) {
-        final float rate = target > current ? getMiuiBrighteningRate(start, current, target)
-                : getMiuiDarkeningRate(current, target);
-        // Also for a rate that is not a number
-        return rate > MIUI_MINIMUM_RAMP_RATE ? rate : MIUI_MINIMUM_RAMP_RATE;
-    }
-
-    private float getMiuiBrighteningRate(float start, float current, float target) {
-        final float startNits = mDisplayBrightnessController.convertToNits(start);
-        final float currentNits = mDisplayBrightnessController.convertToNits(current);
-        final float targetNits = mDisplayBrightnessController.convertToNits(target);
-        final boolean outdoor = targetNits >= MIUI_BRIGHTEN_OUTDOOR_NITS;
-        if (startNits < MIUI_BRIGHTEN_DARK_NITS) {
-            if (targetNits < MIUI_BRIGHTEN_DARK_NITS) {
-                return (target - start) / MIUI_BRIGHTEN_SECONDS;
-            }
-            final float darkEnd =
-                    mDisplayBrightnessController.getBrightnessFromNits(MIUI_BRIGHTEN_DARK_NITS);
-            final float darkSeconds =
-                    outdoor ? MIUI_BRIGHTEN_FIRST_SECONDS : MIUI_BRIGHTEN_SECOND_SECONDS;
-            if (currentNits < MIUI_BRIGHTEN_DARK_NITS) {
-                return (darkEnd - start) / darkSeconds;
-            }
-            if (!outdoor) {
-                return getExponentialRate(darkEnd, target, current,
-                        MIUI_BRIGHTEN_SECONDS - darkSeconds);
-            }
-            if (currentNits < MIUI_BRIGHTEN_INDOOR_NITS) {
-                return getExponentialRate(darkEnd, mDisplayBrightnessController
-                        .getBrightnessFromNits(MIUI_BRIGHTEN_INDOOR_NITS), current,
-                        MIUI_BRIGHTEN_SECOND_SECONDS - darkSeconds);
-            }
-        } else if (!outdoor || startNits >= MIUI_BRIGHTEN_OUTDOOR_NITS) {
-            return getExponentialRate(start, target, current, MIUI_BRIGHTEN_SECONDS);
-        } else if (currentNits < MIUI_BRIGHTEN_INDOOR_NITS) {
-            return getExponentialRate(start, mDisplayBrightnessController
-                    .getBrightnessFromNits(MIUI_BRIGHTEN_INDOOR_NITS), current,
-                    MIUI_BRIGHTEN_SECOND_SECONDS);
-        }
-        return getExponentialRate(mDisplayBrightnessController
-                .getBrightnessFromNits(MIUI_BRIGHTEN_INDOOR_NITS), target, current,
-                MIUI_BRIGHTEN_SECONDS - MIUI_BRIGHTEN_SECOND_SECONDS);
-    }
-
-    /** The speed at current of a ramp that grows by the same factor in each moment. */
-    private static float getExponentialRate(float from, float to, float current, float seconds) {
-        return (float) (Math.log(to / from) / seconds * current);
-    }
-
-    private float getMiuiDarkeningRate(float current, float target) {
-        final float currentNits = mDisplayBrightnessController.convertToNits(current);
-        final float targetNits = mDisplayBrightnessController.convertToNits(target);
-        int index = 0;
-        while (index < MIUI_DARKEN_NITS.length - 1 && currentNits < MIUI_DARKEN_NITS[index + 1]) {
-            index++;
-        }
-        final double nitsPerSecond =
-                -Math.log(MIUI_DARKEN_B[index]) * MIUI_DARKEN_TIME_SCALE * currentNits;
-        return (float) (nitsPerSecond * (current - target) / (currentNits - targetNits));
     }
 
     private void animateScreenBrightness(float target, float sdrTarget, float rate,

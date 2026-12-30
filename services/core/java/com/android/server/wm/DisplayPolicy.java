@@ -40,8 +40,6 @@ import static android.view.WindowManager.LayoutParams.INVALID_WINDOW_TYPE;
 import static android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
 import static android.view.WindowManager.LayoutParams.PRIVATE_FLAG_CONSUME_IME_INSETS;
 import static android.view.WindowManager.LayoutParams.PRIVATE_FLAG_IMMERSIVE_CONFIRMATION_WINDOW;
-import static android.view.Display.DEFAULT_DISPLAY;
-import static android.view.Display.INVALID_DISPLAY;
 import static android.view.WindowManager.LayoutParams.PRIVATE_FLAG_INTERCEPT_GLOBAL_DRAG_AND_DROP;
 import static android.view.WindowManager.LayoutParams.PRIVATE_FLAG_LAYOUT_SIZE_EXTENDED_BY_CUTOUT;
 import static android.view.WindowManager.LayoutParams.PRIVATE_FLAG_TRUSTED_OVERLAY;
@@ -109,7 +107,6 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.Px;
 import android.app.ActivityManager;
-import android.app.ActivityTaskManager;
 import android.app.ActivityThread;
 import android.app.LoadedApk;
 import android.app.ResourcesManager;
@@ -119,13 +116,11 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
-import android.content.pm.ApplicationInfo;
 import android.graphics.Insets;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.Region;
 import android.gui.DropInputMode;
-import android.hardware.display.DisplayManager;
 import android.hardware.power.Boost;
 import android.os.Handler;
 import android.os.IBinder;
@@ -225,6 +220,7 @@ public class DisplayPolicy {
 
     private final WindowManagerService mService;
     private final Context mContext;
+    private final ZeroOneScrollBoost mScrollBoost;
     private final Context mUiContext;
     private final DisplayContent mDisplayContent;
     private final Object mLock;
@@ -235,54 +231,6 @@ public class DisplayPolicy {
     private final boolean mCarDockEnablesAccelerometer;
     private final boolean mDeskDockEnablesAccelerometer;
     private final AccessibilityManager mAccessibilityManager;
-
-    private static boolean SCROLL_BOOST_SS_ENABLE = false;
-    private static boolean SILKY_SCROLLS_ENABLE = false;
-    private static boolean SILKY_SCROLLS_LITE_ENABLE = false;
-    private static boolean isLowRAM = false;
-
-    /*
-     * @hide
-     */
-    BoostFramework mPerfBoostDrag = null;
-    BoostFramework mPerfBoostFling = null;
-    BoostFramework mPerfBoostPrefling = null;
-    /**
-     * Perf lock held for the moments after a drag ends: GPU min frequency (MHz) for
-     * DRAG_END_BOOST_MS. A direct lock rather than a VENDOR_HINT_DRAG_BOOST type, because
-     * scenariod rewrites the type of every drag hint to the app's workload class, which turns
-     * it into a drag boost with no timeout that nothing ever releases.
-     */
-    private static final int DRAG_END_BOOST_MS = 400;
-    private static final int PERF_GPU_MIN_FREQ = 0x4280C000;
-    private static final int DRAG_END_GPU_MIN_FREQ_MHZ = 688;
-    BoostFramework mPerfBoostDragEnd = null;
-    BoostFramework mPerf = new BoostFramework();
-    private boolean mIsPerfBoostFlingAcquired;
-
-    /**
-     * Refresh rate update for the vendor perf HAL (the hint type carries the fps). perfd picks
-     * the fps specific variants of its boosts by the last rate it was sent (scenariod's
-     * FpsUpdateAction, which starts at 0); without an update it keeps the default variants.
-     */
-    private static final int VENDOR_HINT_FPS_UPDATE = 0x00001094;
-    private volatile BoostFramework mPerfFps;
-    private int mPerfFpsSent;
-    private final DisplayManager.DisplayListener mPerfFpsListener =
-            new DisplayManager.DisplayListener() {
-                @Override
-                public void onDisplayAdded(int displayId) {}
-
-                @Override
-                public void onDisplayRemoved(int displayId) {}
-
-                @Override
-                public void onDisplayChanged(int displayId) {
-                    if (displayId == DEFAULT_DISPLAY) {
-                        notifyPerfFps();
-                    }
-                }
-            };
 
     private final Object mServiceAcquireLock = new Object();
     private long mPanicTime;
@@ -535,62 +483,6 @@ public class DisplayPolicy {
         }
     }
 
-    private String getAppPackageName() {
-        String currentPackage;
-        try {
-            ActivityManager.RunningTaskInfo rti = ActivityTaskManager.getService().getTasks(
-                1, false /* filterVisibleRecents */, false /*keepIntentExtra */,
-                INVALID_DISPLAY).get(0);
-            currentPackage = rti.topActivity.getPackageName();
-        } catch (Exception e) {
-            currentPackage = null;
-        }
-        return currentPackage;
-    }
-
-    private String getActivityName() {
-        String activityName;
-        try {
-            ActivityManager.RunningTaskInfo rti = ActivityTaskManager.getService().getTasks(
-                1, false /* filterVisibleRecents */, false /*keepIntentExtra */,
-                INVALID_DISPLAY).get(0);
-            activityName = rti.topActivity.flattenToShortString();
-        } catch (Exception e) {
-            activityName = null;
-        }
-        return activityName;
-    }
-
-    /**
-     * The name perfd gets with a scroll hint. It looks the app up in its workload classifier, which
-     * knows apps by package, and picks the strength of the boost from that: with the name of an
-     * activity it finds nothing and every app counts as light. Only the full SilkyScrolls learns
-     * per activity.
-     */
-    private String getScrollHintName(String currentPackage) {
-        return SILKY_SCROLLS_ENABLE ? getActivityName() : currentPackage;
-    }
-
-    private boolean isTopAppGame(String currentPackage, BoostFramework BoostType) {
-        boolean isGame = false;
-        if (isLowRAM) {
-            try {
-                ApplicationInfo ai = mContext.getPackageManager().getApplicationInfo(currentPackage, 0);
-                if(ai != null) {
-                    isGame = (ai.category == ApplicationInfo.CATEGORY_GAME) ||
-                            ((ai.flags & ApplicationInfo.FLAG_IS_GAME) ==
-                                ApplicationInfo.FLAG_IS_GAME);
-                }
-            } catch (Exception e) {
-                return false;
-            }
-        } else {
-            isGame = (BoostType.perfGetFeedback(BoostFramework.VENDOR_FEEDBACK_WORKLOAD_TYPE,
-                      currentPackage) == BoostFramework.WorkloadType.GAME);
-        }
-        return isGame;
-    }
-
     DisplayPolicy(WindowManagerService service, DisplayContent displayContent) {
         mService = service;
         mContext = displayContent.isDefaultDisplay ? service.mContext
@@ -620,12 +512,7 @@ public class DisplayPolicy {
             mScreenOnFully = true;
         }
 
-        if (mPerf != null) {
-            SCROLL_BOOST_SS_ENABLE = Boolean.parseBoolean(mPerf.perfGetProp("vendor.perf.gestureflingboost.enable", "false"));
-            SILKY_SCROLLS_ENABLE = Boolean.parseBoolean(mPerf.perfGetProp("ro.vendor.perf.ss", "false"));
-            SILKY_SCROLLS_LITE_ENABLE = Boolean.parseBoolean(mPerf.perfGetProp("ro.vendor.perf.silkyscrolls_lite", "false"));
-        }
-        isLowRAM = SystemProperties.getBoolean("ro.config.low_ram", false);
+        mScrollBoost = new ZeroOneScrollBoost(mContext);
 
         final Looper looper = UiThread.getHandler().getLooper();
         mHandler = new PolicyHandler(looper);
@@ -718,161 +605,18 @@ public class DisplayPolicy {
 
                 @Override
                 public void onVerticalFling(int duration) {
-                        String currentPackage = getAppPackageName();
-                        if (currentPackage == null) {
-                            Slog.e(TAG, "Error: package name null");
-                            return;
-                        }
-                        String currentActivity = getScrollHintName(currentPackage);
-                        if (currentActivity == null) {
-                            Slog.e(TAG, "Error: activity name null");
-                            return;
-                        }
-                        if (SCROLL_BOOST_SS_ENABLE) {
-                            if (mPerfBoostFling == null) {
-                                mPerfBoostFling = new BoostFramework();
-                                mIsPerfBoostFlingAcquired = false;
-                            }
-                            if (mPerfBoostFling == null) {
-                                Slog.e(TAG, "Error: boost object null");
-                                return;
-                            }
-                            boolean isGame = isTopAppGame(currentPackage, mPerfBoostFling);
-                            if (!isGame) {
-                                if (mPerfBoostFling.board_first_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL &&
-                                    mPerfBoostFling.board_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL) {
-                                        mPerfBoostFling.perfHint(BoostFramework.VENDOR_HINT_SCROLL_BOOST,
-                                         currentPackage, duration + 160, BoostFramework.Scroll.VERTICAL);
-                                        mIsPerfBoostFlingAcquired = true;
-                                } else {
-                                        mPerfBoostFling.perfHint(BoostFramework.VENDOR_HINT_SCROLL_BOOST,
-                                        currentActivity, duration + 160, BoostFramework.Scroll.VERTICAL);
-                                        mIsPerfBoostFlingAcquired = true;
-                                }
-                           }
-                        }
+                        mScrollBoost.onFling(duration, BoostFramework.Scroll.VERTICAL);
                     }
 
                     @Override
                     public void onHorizontalFling(int duration) {
-                        String currentPackage = getAppPackageName();
-                        if (currentPackage == null) {
-                            Slog.e(TAG, "Error: package name null");
-                            return;
-                        }
-                        String currentActivity = getScrollHintName(currentPackage);
-                        if (currentActivity == null) {
-                            Slog.e(TAG, "Error: activity name null");
-                            return;
-                        }
-                        if (SCROLL_BOOST_SS_ENABLE) {
-                            if (mPerfBoostFling == null) {
-                                mPerfBoostFling = new BoostFramework();
-                                mIsPerfBoostFlingAcquired = false;
-                            }
-                            if (mPerfBoostFling == null) {
-                                Slog.e(TAG, "Error: boost object null");
-                                return;
-                            }
-                            boolean isGame = isTopAppGame(currentPackage, mPerfBoostFling);
-                            if (!isGame) {
-                                if (mPerfBoostFling.board_first_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL &&
-                                    mPerfBoostFling.board_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL) {
-                                        mPerfBoostFling.perfHint(BoostFramework.VENDOR_HINT_SCROLL_BOOST,
-                                         currentPackage, duration + 160, BoostFramework.Scroll.HORIZONTAL);
-                                        mIsPerfBoostFlingAcquired = true;
-                                } else {
-                                        mPerfBoostFling.perfHint(BoostFramework.VENDOR_HINT_SCROLL_BOOST,
-                                        currentActivity, duration + 160, BoostFramework.Scroll.HORIZONTAL);
-                                        mIsPerfBoostFlingAcquired = true;
-                                }
-                            }
-                        }
+                        mScrollBoost.onFling(duration, BoostFramework.Scroll.HORIZONTAL);
                     }
 
                     @Override
                     public void onScroll(boolean started) {
-                        String currentPackage = getAppPackageName();
-                        if (currentPackage == null) {
-                            Slog.e(TAG, "Error: package name null");
-                            return;
-                        }
-                        String currentActivity = getScrollHintName(currentPackage);
-                        if (currentActivity == null) {
-                            Slog.e(TAG, "Error: activity name null");
-                            return;
-                        }
-                        boolean isGame;
-                        if (mPerfBoostDrag == null) {
-                            mPerfBoostDrag = new BoostFramework();
-                        }
-                        if (mPerfBoostDrag == null) {
-                            Slog.e(TAG, "Error: boost object null");
-                            return;
-                        }
-                        if (SCROLL_BOOST_SS_ENABLE && started) {
-                            if (mPerfBoostPrefling == null) {
-                                mPerfBoostPrefling = new BoostFramework();
-                            }
-                            if (mPerfBoostPrefling == null) {
-                                Slog.e(TAG, "Error: boost object null");
-                                return;
-                            }
-                            isGame = isTopAppGame(currentPackage, mPerfBoostPrefling);
-                            if (!isGame) {
-                                if (mPerfBoostPrefling.board_first_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL &&
-                                    mPerfBoostPrefling.board_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL) {
-                                        mPerfBoostPrefling.perfHint(BoostFramework.VENDOR_HINT_SCROLL_BOOST,
-                                        currentPackage, -1, BoostFramework.Scroll.PREFILING);
-                                } else {
-                                mPerfBoostPrefling.perfHint(BoostFramework.VENDOR_HINT_SCROLL_BOOST,
-                                        currentActivity, -1, BoostFramework.Scroll.PREFILING);
-                                }
-                            }
-                        }
-                        isGame = isTopAppGame(currentPackage, mPerfBoostDrag);
-                        if (!isGame && started) {
-                            if (SILKY_SCROLLS_ENABLE) {
-                                if(mPerfBoostDrag.board_first_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL &&
-                                    mPerfBoostDrag.board_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL) {
-                                        mPerfBoostDrag.perfEvent(BoostFramework.VENDOR_HINT_DRAG_START, currentPackage);
-                                    } else {
-                                        mPerfBoostDrag.perfEvent(BoostFramework.VENDOR_HINT_DRAG_START, currentActivity);
-                                    }
-                            }
-                            if(mPerfBoostDrag.board_first_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL &&
-                               mPerfBoostDrag.board_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL) {
-                                    mPerfBoostDrag.perfHint(BoostFramework.VENDOR_HINT_DRAG_BOOST,
-                                            currentPackage, -1, 1);
-                            } else {
-                                mPerfBoostDrag.perfHint(BoostFramework.VENDOR_HINT_DRAG_BOOST,
-                                            currentActivity, -1, 1);
-                            }
-                        } else {
-                            if (!started && !isGame) {
-                                // The drag boost ends as the finger lifts, but what follows still
-                                // animates (the shade settling, a list snapping back): keep the GPU
-                                // floor for that with a short lock perfd times out by itself.
-                                if (mPerfBoostDragEnd == null) {
-                                    mPerfBoostDragEnd = new BoostFramework();
-                                }
-                                mPerfBoostDragEnd.perfLockAcquire(DRAG_END_BOOST_MS,
-                                        PERF_GPU_MIN_FREQ, DRAG_END_GPU_MIN_FREQ_MHZ);
-                            }
-                            if (SILKY_SCROLLS_ENABLE || SILKY_SCROLLS_LITE_ENABLE){
-                            if(mPerfBoostDrag.board_first_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL &&
-                               mPerfBoostDrag.board_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL) {
-                                    mPerfBoostDrag.perfEvent(BoostFramework.VENDOR_HINT_DRAG_END, currentPackage);
-                               } else {
-                                   mPerfBoostDrag.perfEvent(BoostFramework.VENDOR_HINT_DRAG_END, currentActivity);
-                               }
-                            } else if (mPerfBoostDrag.board_first_api_lvl >= BoostFramework.VENDOR_V_API_LEVEL) {
-                               mPerfBoostDrag.perfHintRelease();
-                            }
-                            mPerfBoostDrag.perfLockRelease();
-                        }
+                        mScrollBoost.onScroll(started);
                     }
-
 
                         @Override
                         public void onFling(int duration) {
@@ -1067,39 +811,9 @@ public class DisplayPolicy {
         if (mService.mPointerLocationEnabled) {
             setPointerLocationEnabled(true);
         }
-        if (mDisplayContent.isDefaultDisplay && mPerfFps == null) {
-            mPerfFps = new BoostFramework();
-            final DisplayManager dm = mContext.getSystemService(DisplayManager.class);
-            if (dm != null) {
-                // Render rate changes, and mode switches between rates of the same size, are
-                // refresh rate events, not basic display changes, so ask for those explicitly.
-                // The hint is a binder call to the perf HAL: keep it off the window manager and
-                // UI threads.
-                dm.registerDisplayListener(mPerfFpsListener, BackgroundThread.getHandler(),
-                        DisplayManager.EVENT_TYPE_DISPLAY_CHANGED
-                                | DisplayManager.EVENT_TYPE_DISPLAY_REFRESH_RATE);
-            }
-            BackgroundThread.getHandler().post(this::notifyPerfFps);
+        if (mDisplayContent.isDefaultDisplay) {
+            mScrollBoost.startFpsUpdates();
         }
-    }
-
-    /**
-     * Runs on the background thread: sends the default display's render frame rate, the rate
-     * frames are actually drawn at once every vote (an app's range, a power or thermal limit)
-     * is applied, which can be below the panel mode's rate.
-     */
-    private void notifyPerfFps() {
-        final DisplayManager dm = mContext.getSystemService(DisplayManager.class);
-        final Display display = dm != null ? dm.getDisplay(DEFAULT_DISPLAY) : null;
-        if (display == null) {
-            return;
-        }
-        final int fps = Math.round(display.getRefreshRate());
-        if (fps <= 0 || fps == mPerfFpsSent) {
-            return;
-        }
-        mPerfFpsSent = fps;
-        mPerfFps.perfHint(VENDOR_HINT_FPS_UPDATE, "android", Integer.MAX_VALUE, fps);
     }
 
     private int getDisplayId() {
@@ -1295,14 +1009,7 @@ public class DisplayPolicy {
     /** It is called after {@link #finishScreenTurningOn}. This runs on PowerManager's thread. */
     public void screenTurnedOn() {
         onDisplaySwitchFinished();
-        if (mPerfFps != null) {
-            // Send the rate again even if unchanged, in case the perf HAL missed it (it was not
-            // up yet at boot, or restarted); perfd ignores an update to the rate it already has.
-            BackgroundThread.getHandler().post(() -> {
-                mPerfFpsSent = 0;
-                notifyPerfFps();
-            });
-        }
+        mScrollBoost.onScreenTurnedOn();
     }
 
     /** It is called after {@link #screenTurningOn}. This runs on PowerManager's thread. */

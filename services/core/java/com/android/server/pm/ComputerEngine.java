@@ -101,7 +101,6 @@ import android.content.pm.Signature;
 import android.content.pm.SigningDetails;
 import android.content.pm.SigningInfo;
 import android.content.pm.UserInfo;
-import android.app.ActivityManagerInternal;
 import android.content.pm.UserPackage;
 import android.content.pm.VersionedPackage;
 import android.os.Binder;
@@ -145,7 +144,6 @@ import com.android.internal.util.IndentingPrintWriter;
 import com.android.internal.util.Preconditions;
 import com.android.modules.utils.TypedXmlSerializer;
 import com.android.server.LocalManagerRegistry;
-import com.android.server.LocalServices;
 import com.android.server.ondeviceintelligence.OnDeviceIntelligenceManagerLocal;
 import com.android.server.pm.InstallSource;
 import com.android.server.pm.parsing.PackageInfoUtils;
@@ -168,7 +166,6 @@ import com.android.server.utils.WatchedLongSparseArray;
 import com.android.server.utils.WatchedSparseBooleanArray;
 import com.android.server.utils.WatchedSparseIntArray;
 import com.android.server.wm.ActivityTaskManagerInternal;
-import com.android.server.wm.AxSandboxService;
 import com.android.server.axdualapps.AxDualAppsService;
 
 import libcore.util.EmptyArray;
@@ -404,6 +401,8 @@ public class ComputerEngine implements Computer {
     // Cached attributes.  The names in this class are the same as the
     // names in PackageManagerService; see that class for documentation.
     protected final Settings mSettings;
+    private final ZeroOnePackageVisibility mZeroOneVisibility =
+            new ZeroOnePackageVisibility(this);
     private final WatchedSparseIntArray mIsolatedOwners;
     private final WatchedArrayMap<String, AndroidPackage> mPackages;
     private final WatchedArrayMap<ComponentName, ParsedInstrumentation>
@@ -523,205 +522,6 @@ public class ComputerEngine implements Computer {
         mExternalSourcesPolicy = null;
         mCrossProfileIntentResolverEngine = null;
         mService = null;
-    }
-
-    private static final Set<String> PACKAGES_SHOULD_NOT_HIDE = Set.of(
-            "android",
-            "android.media",
-            "android.uid.system",
-            "android.uid.shell",
-            "android.uid.systemui",
-            "com.android.permissioncontroller",
-            "com.android.providers.downloads",
-            "com.android.providers.downloads.ui",
-            "com.android.providers.media",
-            "com.android.providers.media.module",
-            "com.android.providers.settings",
-            "com.google.android.webview",
-            "com.google.android.providers.media.module"
-    );
-
-    private ActivityManagerInternal sActivityManagerInternal = null;
-
-    private ActivityManagerInternal getAmInternal() {
-        if (sActivityManagerInternal == null) {
-            sActivityManagerInternal = LocalServices.getService(ActivityManagerInternal.class);
-        }
-        return sActivityManagerInternal;
-    }
-
-    private boolean isSystemReady() {
-        final ActivityManagerInternal ami = getAmInternal();
-        if (ami == null || !ami.isBooted()) {
-            return false;
-        }
-        return true;
-    }
-
-    private boolean shouldHideFromCaller(int callingUid, String targetPackage, int targetUserId) {
-        if (!isSystemReady()) return false;
-
-        if (targetPackage == null) return false;
-
-        if (!AxSandboxService.get().isPackageHidden(targetPackage, targetUserId)) return false;
-
-        if (PACKAGES_SHOULD_NOT_HIDE.contains(targetPackage)) return false;
-
-        if (Process.isIsolated(callingUid) || Process.isSdkSandboxUid(callingUid)) {
-            return false;
-        }
-
-        if (callingUid == Process.SYSTEM_UID || callingUid == Process.ROOT_UID) {
-            return false;
-        }
-
-        String callingPkg = null;
-        int callingPid = Binder.getCallingPid();
-
-        final ActivityManagerInternal ami = getAmInternal();
-        if (ami != null) {
-            callingPkg = ami.getPackageNameByPid(callingPid);
-        }
-
-        if (callingPkg == null || TextUtils.isEmpty(callingPkg)) {
-            return false;
-        }
-
-        if (PACKAGES_SHOULD_NOT_HIDE.contains(callingPkg)) return false;
-
-        if (AxSandboxService.BLACKLISTED_PACKAGES.contains(callingPkg)) return false;
-
-        if (callingPkg.equals(targetPackage)) return false;
-
-        return true;
-    }
-
-    private static final int SPOOF_INSTALL_DISABLED = 0;
-    private static final int SPOOF_INSTALL_USER = 1;
-    private static final int SPOOF_INSTALL_SYSTEM = 2;
-    private static final String VENDING_PACKAGE = "com.android.vending";
-
-    private int shouldSpoofInstallSource(int callingUid, String targetPackage, int targetUserId) {
-        if (!isSystemReady() || targetPackage == null) {
-            return SPOOF_INSTALL_DISABLED;
-        }
-        if (!AxSandboxService.get().isPackageHidden(targetPackage, targetUserId)) {
-            return SPOOF_INSTALL_DISABLED;
-        }
-        if (callingUid == Process.SYSTEM_UID || callingUid == Process.ROOT_UID) {
-            return SPOOF_INSTALL_DISABLED;
-        }
-        if (Process.isIsolated(callingUid) || Process.isSdkSandboxUid(callingUid)) {
-            return SPOOF_INSTALL_DISABLED;
-        }
-
-        String callingPkg = null;
-        final ActivityManagerInternal ami = getAmInternal();
-        if (ami != null) {
-            callingPkg = ami.getPackageNameByPid(Binder.getCallingPid());
-        }
-        if (callingPkg == null || AxSandboxService.BLACKLISTED_PACKAGES.contains(callingPkg) || callingPkg.equals(targetPackage)) {
-            return SPOOF_INSTALL_DISABLED;
-        }
-
-        final PackageStateInternal ps = mSettings.getPackage(targetPackage);
-        if (ps != null && ps.isSystem()) {
-            return SPOOF_INSTALL_SYSTEM;
-        }
-        return SPOOF_INSTALL_USER;
-    }
-
-    private final boolean isAppDetached(String packageName, int userId) {
-        if (!isSystemReady()) return false;
-
-        if (packageName == null || TextUtils.isEmpty(packageName)) {
-            return false;
-        }
-
-        if (!AxSandboxService.get().isPackageSandboxed(packageName, userId)) {
-            return false;
-        }
-
-        final int callingUid = Binder.getCallingUid();
-
-        String callingPackage = null;
-        int callingPid = Binder.getCallingPid();
-        final ActivityManagerInternal ami = getAmInternal();
-        if (ami != null) {
-            callingPackage = ami.getPackageNameByPid(callingPid);
-        }
-
-        if (callingPackage == null || TextUtils.isEmpty(callingPackage)) {
-            return false;
-        }
-
-        boolean isFinsky = callingPackage.contains("com.android.vending");
-
-        if (isFinsky) return true;
-
-        if (packageName == null || TextUtils.isEmpty(packageName)) {
-            return false;
-        }
-
-        if (callingPackage.contains(packageName)) return false;
-
-        if (packageName.contains("youtube")
-            || packageName.contains("microg")
-            || packageName.contains("revanced")
-            || packageName.contains("gms")) {
-            return false;
-        }
-
-        return !isCallerSystem(callingUid)
-            && !Process.isIsolated(callingUid)
-            && !Process.isSdkSandboxUid(callingUid);
-    }
-
-    private final boolean isCallerSystem(int callingUid) {
-        if (isSystemOrRootOrShell(callingUid)) {
-            return true;
-        }
-        final SettingBase callingPs = mSettings.getSettingBase(UserHandle.getAppId(callingUid));
-        if (callingPs == null) return false;
-        final int callingFlags = callingPs.getFlags();
-        if (((callingFlags & ApplicationInfo.FLAG_SYSTEM) == ApplicationInfo.FLAG_SYSTEM)
-                || ((callingFlags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)
-                        == ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) {
-            return true;
-        }
-        return false;
-    }
-
-    private boolean shouldHideCustomRomPackage(int callingUid,
-            @Nullable PackageStateInternal ps) {
-        try {
-            if (isSystemOrRootOrShell(callingUid)) {
-                return false;
-            }
-            if (ps == null || !ps.isSystem()) {
-                return false;
-            }
-            final String pkgName = ps.getPackageName();
-            if (!CustomRomHideUtils.isHiddenPackageName(pkgName)) {
-                return false;
-            }
-            int effectiveUid = callingUid;
-            if (Process.isSdkSandboxUid(effectiveUid)) {
-                effectiveUid = Process.getAppUidForSdkSandboxUid(effectiveUid);
-            }
-            if (Process.isIsolated(effectiveUid)) {
-                effectiveUid = getIsolatedOwner(effectiveUid);
-            }
-            if (isCallerSystem(effectiveUid)) {
-                return false;
-            }
-            if (isCallerSameApp(pkgName, effectiveUid)) {
-                return false;
-            }
-            return true;
-        } catch (Throwable t) {
-            return false;
-        }
     }
 
     @Override
@@ -1271,8 +1071,8 @@ public class ComputerEngine implements Computer {
 
     public final ApplicationInfo getApplicationInfo(String packageName,
             @PackageManager.ApplicationInfoFlagsBits long flags, int userId) {
-        if (isAppDetached(packageName, userId)) return null;
-        if (shouldHideFromCaller(Binder.getCallingUid(), packageName, userId)) return null;
+        if (mZeroOneVisibility.isAppDetached(packageName, userId)) return null;
+        if (mZeroOneVisibility.shouldHideFromCaller(Binder.getCallingUid(), packageName, userId)) return null;
         return getApplicationInfoInternal(packageName, flags, Binder.getCallingUid(), userId);
     }
 
@@ -1286,8 +1086,8 @@ public class ComputerEngine implements Computer {
             @PackageManager.ApplicationInfoFlagsBits long flags,
             int filterCallingUid, int userId) {
         if (!mUserManager.exists(userId)) return null;
-        if (isAppDetached(packageName, userId)) return null;
-        if (shouldHideFromCaller(filterCallingUid, packageName, userId)) return null;
+        if (mZeroOneVisibility.isAppDetached(packageName, userId)) return null;
+        if (mZeroOneVisibility.shouldHideFromCaller(filterCallingUid, packageName, userId)) return null;
         flags = updateFlagsForApplication(flags, userId);
 
         if (!isRecentsAccessingChildProfiles(Binder.getCallingUid(), userId)) {
@@ -1297,20 +1097,6 @@ public class ComputerEngine implements Computer {
         }
 
         return getApplicationInfoInternalBody(packageName, flags, filterCallingUid, userId);
-    }
-
-    public PackageInfoList recreatePackageList(
-            int callingUid, Context context, int userId, PackageInfoList list) {
-        List<PackageInfo> appList = new ArrayList<>(list.getList());
-        appList.removeIf(info -> isAppDetached(info.packageName, userId));
-        return new PackageInfoList(appList);
-    }
-
-    public List<ApplicationInfo> recreateApplicationList(
-            int callingUid, Context context, int userId, List<ApplicationInfo> list) {
-        List<ApplicationInfo> appList = new ArrayList<>(list);
-        appList.removeIf(info -> isAppDetached(info.packageName, userId));
-        return appList;
     }
 
     protected ApplicationInfo getApplicationInfoInternalBody(String packageName,
@@ -1529,7 +1315,7 @@ public class ComputerEngine implements Computer {
         for (int i = resolveInfos.size() - 1; i >= 0; i--) {
             final ResolveInfo info = resolveInfos.get(i);
             if (info.activityInfo != null
-                    && shouldHideFromCaller(filterCallingUid, info.activityInfo.packageName, userId)) {
+                    && mZeroOneVisibility.shouldHideFromCaller(filterCallingUid, info.activityInfo.packageName, userId)) {
                 resolveInfos.remove(i);
                 continue;
             }
@@ -1590,7 +1376,7 @@ public class ComputerEngine implements Computer {
                 PackageStateInternal resolvedSetting =
                         getPackageStateInternal(info.activityInfo.packageName, 0);
                 if (resolveForStart
-                        || (!shouldHideCustomRomPackage(filterCallingUid, resolvedSetting)
+                        || (!mZeroOneVisibility.shouldHideCustomRomPackage(filterCallingUid, resolvedSetting)
                         && !mAppsFilter.shouldFilterApplication(this,
                         filterCallingUid, callingSetting, resolvedSetting, userId))) {
                     continue;
@@ -1625,7 +1411,7 @@ public class ComputerEngine implements Computer {
                         mSettings.getSettingBase(UserHandle.getAppId(filterCallingUid));
                 PackageStateInternal resolvedSetting =
                         getPackageStateInternal(info.serviceInfo.packageName, 0);
-                if (!shouldHideCustomRomPackage(filterCallingUid, resolvedSetting)
+                if (!mZeroOneVisibility.shouldHideCustomRomPackage(filterCallingUid, resolvedSetting)
                         && !mAppsFilter.shouldFilterApplication(this,
                         filterCallingUid, callingSetting, resolvedSetting, userId)) {
                     continue;
@@ -1931,8 +1717,8 @@ public class ComputerEngine implements Computer {
 
     public final PackageInfo getPackageInfo(String packageName,
             @PackageManager.PackageInfoFlagsBits long flags, int userId) {
-        if (isAppDetached(packageName, userId)) return null;
-        if (shouldHideFromCaller(Binder.getCallingUid(), packageName, userId)) return null;
+        if (mZeroOneVisibility.isAppDetached(packageName, userId)) return null;
+        if (mZeroOneVisibility.shouldHideFromCaller(Binder.getCallingUid(), packageName, userId)) return null;
         return getPackageInfoInternal(packageName, PackageManager.VERSION_CODE_HIGHEST,
                 flags, Binder.getCallingUid(), userId);
     }
@@ -1946,7 +1732,7 @@ public class ComputerEngine implements Computer {
     public final PackageInfo getPackageInfoInternal(String packageName, long versionCode,
             long flags, int filterCallingUid, int userId) {
         if (!mUserManager.exists(userId)) return null;
-        if (shouldHideFromCaller(filterCallingUid, packageName, userId)) return null;
+        if (mZeroOneVisibility.shouldHideFromCaller(filterCallingUid, packageName, userId)) return null;
         flags = updateFlagsForPackage(flags, userId);
         enforceCrossUserPermission(Binder.getCallingPid(), Binder.getCallingUid(), userId,
                 false /* requireFullPermission */, false /* checkShell */,
@@ -2067,7 +1853,7 @@ public class ComputerEngine implements Computer {
         Slog.i(TAG, "getInstalledPackages: callingUid=" + callingUid + " flags=" + flags
                + " updatedFlags=" + updatedFlags + " userId=" + userId);
 
-        return recreatePackageList(callingUid, mContext, userId,
+        return mZeroOneVisibility.recreatePackageList(userId,
                 getInstalledPackagesBody(updatedFlags, userId, callingUid));
     }
 
@@ -2256,7 +2042,7 @@ public class ComputerEngine implements Computer {
      * Finds the owner for the provided isolated UID. Throws IllegalStateException if no such
      * isolated UID is found.
      */
-    private int getIsolatedOwner(int isolatedUid) {
+    int getIsolatedOwner(int isolatedUid) {
         final int ownerUid = mIsolatedOwners.get(isolatedUid, -1);
         if (ownerUid == -1) {
             Slog.wtf(TAG, "No owner UID found for isolated UID " + isolatedUid);
@@ -2986,10 +2772,10 @@ public class ComputerEngine implements Computer {
         final boolean callerIsInstantApp = instantAppPkgName != null;
         final boolean packageArchivedForUser = ps != null && PackageArchiver.isArchived(
                 ps.getUserStateOrDefault(userId));
-        if (ps != null && isAppDetached(ps.getPackageName(), userId)) {
+        if (ps != null && mZeroOneVisibility.isAppDetached(ps.getPackageName(), userId)) {
             return true;
         }
-        if (shouldHideCustomRomPackage(callingUid, ps)) {
+        if (mZeroOneVisibility.shouldHideCustomRomPackage(callingUid, ps)) {
             return true;
         }
         // Don't treat hiddenUntilInstalled as an uninstalled state, phone app needs to access
@@ -4666,7 +4452,7 @@ public class ComputerEngine implements Computer {
             if (Process.isIsolated(callingUid)) {
                 callingUid = getIsolatedOwner(callingUid);
             }
-            hideRomLibs = !isCallerSystem(callingUid);
+            hideRomLibs = !mZeroOneVisibility.isCallerSystem(callingUid);
         } catch (Throwable t) {
             hideRomLibs = false;
         }
@@ -5138,8 +4924,8 @@ public class ComputerEngine implements Computer {
             String[] permissions, boolean[] tmp, @PackageManager.PackageInfoFlagsBits long flags,
             int userId) {
         final int callingUid = Binder.getCallingUid();
-        if (shouldHideFromCaller(callingUid, ps.getPackageName(), userId)) return;
-        if (shouldHideCustomRomPackage(callingUid, ps)) return;
+        if (mZeroOneVisibility.shouldHideFromCaller(callingUid, ps.getPackageName(), userId)) return;
+        if (mZeroOneVisibility.shouldHideCustomRomPackage(callingUid, ps)) return;
         int numMatch = 0;
         for (int i=0; i<permissions.length; i++) {
             final String permission = permissions[i];
@@ -5231,7 +5017,7 @@ public class ComputerEngine implements Computer {
                     if (shouldFilterApplication(ps, callingUid, userId)) {
                         continue;
                     }
-                    if (shouldHideFromCaller(callingUid, ps.getPackageName(), userId)) {
+                    if (mZeroOneVisibility.shouldHideFromCaller(callingUid, ps.getPackageName(), userId)) {
                         continue;
                     }
                     ai = PackageInfoUtils.generateApplicationInfo(ps.getPkg(), effectiveFlags,
@@ -5268,7 +5054,7 @@ public class ComputerEngine implements Computer {
                 }
                 final boolean shouldFixSystemAppInstalledInUserBehavior =
                         shouldFixSystemAppInstalledInUserBehavior(packageState, flags, callingUid);
-                if (shouldHideFromCaller(callingUid, packageState.getPackageName(), userId)) {
+                if (mZeroOneVisibility.shouldHideFromCaller(callingUid, packageState.getPackageName(), userId)) {
                     continue;
                 }
                 ApplicationInfo ai = PackageInfoUtils.generateApplicationInfo(pkg, flags,
@@ -5281,7 +5067,7 @@ public class ComputerEngine implements Computer {
             }
         }
 
-        return recreateApplicationList(callingUid, mContext, userId, list);
+        return mZeroOneVisibility.recreateApplicationList(userId, list);
     }
 
     @Nullable
@@ -5663,9 +5449,9 @@ public class ComputerEngine implements Computer {
     @Override
     public String getInstallerPackageName(@NonNull String packageName, @UserIdInt int userId) {
         final int callingUid = Binder.getCallingUid();
-        int spoofResult = shouldSpoofInstallSource(callingUid, packageName, userId);
-        if (spoofResult == SPOOF_INSTALL_USER) return VENDING_PACKAGE;
-        if (spoofResult == SPOOF_INSTALL_SYSTEM) return null;
+        int spoofResult = mZeroOneVisibility.shouldSpoofInstallSource(callingUid, packageName, userId);
+        if (spoofResult == ZeroOnePackageVisibility.SPOOF_INSTALL_USER) return ZeroOnePackageVisibility.VENDING_PACKAGE;
+        if (spoofResult == ZeroOnePackageVisibility.SPOOF_INSTALL_SYSTEM) return null;
         final InstallSource installSource = getInstallSource(packageName, callingUid, userId);
         if (installSource == null) {
             throw new IllegalArgumentException("Unknown package: " + packageName);
@@ -5709,14 +5495,14 @@ public class ComputerEngine implements Computer {
                 false /* requireFullPermission */, false /* checkShell */,
                 false /* requirePermissionWhenSameUser */, "getInstallSourceInfo");
 
-        int spoofResult = shouldSpoofInstallSource(callingUid, packageName, userId);
-        if (spoofResult == SPOOF_INSTALL_USER) {
+        int spoofResult = mZeroOneVisibility.shouldSpoofInstallSource(callingUid, packageName, userId);
+        if (spoofResult == ZeroOnePackageVisibility.SPOOF_INSTALL_USER) {
             return new InstallSourceInfo(
-                    VENDING_PACKAGE, null, VENDING_PACKAGE,
-                    VENDING_PACKAGE, VENDING_PACKAGE,
+                    ZeroOnePackageVisibility.VENDING_PACKAGE, null, ZeroOnePackageVisibility.VENDING_PACKAGE,
+                    ZeroOnePackageVisibility.VENDING_PACKAGE, ZeroOnePackageVisibility.VENDING_PACKAGE,
                     android.content.pm.PackageInstaller.PACKAGE_SOURCE_STORE);
         }
-        if (spoofResult == SPOOF_INSTALL_SYSTEM) {
+        if (spoofResult == ZeroOnePackageVisibility.SPOOF_INSTALL_SYSTEM) {
             return new InstallSourceInfo(
                     null, null, null,
                     null, null,
@@ -6119,7 +5905,7 @@ public class ComputerEngine implements Computer {
         if (pkg == null) {
             return false;
         }
-        if (shouldSpoofInstallSource(callingUid, pkg.getPackageName(), UserHandle.getUserId(callingUid)) != SPOOF_INSTALL_DISABLED) {
+        if (mZeroOneVisibility.shouldSpoofInstallSource(callingUid, pkg.getPackageName(), UserHandle.getUserId(callingUid)) != ZeroOnePackageVisibility.SPOOF_INSTALL_DISABLED) {
             return false;
         }
         final PackageStateInternal packageState = getPackageStateInternal(pkg.getPackageName());

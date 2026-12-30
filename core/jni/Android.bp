@@ -89,6 +89,7 @@ cc_defaults_for_libandroid_runtime {
         "android_media_Utils.cpp",
         "android_os_SystemClock.cpp",
         "android_os_SystemProperties.cpp",
+        ":zeroone-sdk-framework-jni-sources",
         "android_text_AndroidCharacter.cpp",
         "android_text_Hyphenator.cpp",
         "android_util_AssetManager.cpp",

@@ -123,7 +123,6 @@ import android.provider.Settings;
 import android.service.voice.IVoiceInteractionSession;
 import android.tracing.changelogging.TrackedField;
 import android.tracing.changelogging.TrackedType;
-import android.util.BoostFramework;
 import android.util.ArrayMap;
 import android.util.ArraySet;
 import android.util.IndentingPrintWriter;
@@ -187,12 +186,6 @@ public class RootWindowContainer extends WindowContainer<DisplayContent>
     static final String TAG_TASKS = TAG + POSTFIX_TASKS;
     static final String TAG_STATES = TAG + POSTFIX_STATES;
     private static final String TAG_RECENTS = TAG + POSTFIX_RECENTS;
-
-    public static boolean mPerfSendTapHint = false;
-    public static boolean mIsPerfBoostAcquired = false;
-    public static int mPerfHandle = -1;
-    public BoostFramework mPerfBoost = null;
-    public BoostFramework mUxPerf = null;
 
     private static final long SLEEP_TRANSITION_WAIT_MILLIS = 1000L;
 
@@ -2528,98 +2521,6 @@ public class RootWindowContainer extends WindowContainer<DisplayContent>
         }
     }
 
-    void acquireAppLaunchPerfLock(ActivityRecord r) {
-        /* Acquire perf lock during new app launch */
-        if (mPerfBoost == null) {
-            mPerfBoost = new BoostFramework();
-        }
-        if (mPerfBoost != null) {
-            int pkgType = mPerfBoost.perfGetFeedback(BoostFramework.VENDOR_FEEDBACK_WORKLOAD_TYPE,
-                                                     r.packageName);
-            int wpcPid = -1;
-            if (mService != null && r != null && r.info != null && r.info.applicationInfo !=null) {
-                final WindowProcessController wpc =
-                        mService.getProcessController(r.processName, r.info.applicationInfo.uid);
-                if (wpc != null && wpc.hasThread()) {
-                   //If target process didn't start yet,
-                   // this operation will be done when app call attach
-                   wpcPid = wpc.getPid();
-                }
-            }
-            if (mPerfBoost.board_first_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL &&
-                  mPerfBoost.board_api_lvl <= BoostFramework.VENDOR_V_API_LEVEL) {
-
-               if (mPerfBoost.getPerfHalVersion() >= BoostFramework.PERF_HAL_V23) {
-                   mPerfBoost.perfHintAcqRel(-1, BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
-                       r.packageName, -1, BoostFramework.Launch.BOOST_V1, 2, pkgType, wpcPid);
-                   mPerfSendTapHint = true;
-                   mPerfBoost.perfHintAcqRel(-1, BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
-                       r.packageName, -1, BoostFramework.Launch.BOOST_V2, 2, pkgType, wpcPid);
-                   if (wpcPid != -1) {
-                       mPerfBoost.perfHintAcqRel(-1,
-                           BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
-                               r.packageName, wpcPid,
-                               BoostFramework.Launch.TYPE_ATTACH_APPLICATION, 2, pkgType, wpcPid);
-                   }
-
-                   if (pkgType  == BoostFramework.WorkloadType.GAME)
-                   {
-                       mPerfHandle = mPerfBoost.perfHintAcqRel(-1,
-                           BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
-                              r.packageName, -1, BoostFramework.Launch.BOOST_GAME, 2, pkgType, wpcPid);
-                   } else {
-                       mPerfHandle = mPerfBoost.perfHintAcqRel(-1,
-                           BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
-                               r.packageName, -1, BoostFramework.Launch.BOOST_V3, 2, pkgType, wpcPid);
-                   }
-               } else {
-                   mPerfBoost.perfHint(BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST, r.packageName,
-                                       -1, BoostFramework.Launch.BOOST_V1);
-                   mPerfSendTapHint = true;
-                   mPerfBoost.perfHint(BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
-                       r.packageName, -1, BoostFramework.Launch.BOOST_V2);
-                   if (wpcPid != -1) {
-                       mPerfBoost.perfHint(
-                           BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
-                               r.packageName, wpcPid,
-                               BoostFramework.Launch.TYPE_ATTACH_APPLICATION);
-                   }
-
-                   if (pkgType  == BoostFramework.WorkloadType.GAME)
-                   {
-                       mPerfHandle = mPerfBoost.perfHint(
-                           BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
-                               r.packageName, -1, BoostFramework.Launch.BOOST_GAME);
-                   } else {
-                       mPerfHandle = mPerfBoost.perfHint(
-                           BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
-                               r.packageName, -1, BoostFramework.Launch.BOOST_V3);
-                   }
-               }
-            }else {
-               if (mPerfBoost.getPerfHalVersion() >= BoostFramework.PERF_HAL_V23) {
-                  mPerfBoost.perfHintAcqRel(-1, BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
-                    r.packageName, wpcPid, BoostFramework.Launch.BOOST_V1, 2, pkgType, wpcPid);
-                }else {
-                   mPerfBoost.perfHint(BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST, r.packageName,
-                    wpcPid, BoostFramework.Launch.BOOST_V1);
-                }
-            }
-            if (mPerfHandle > 0)
-                mIsPerfBoostAcquired = true;
-            // Start IOP
-            if(r.info.applicationInfo != null &&
-                r.info.applicationInfo.sourceDir != null) {
-                  if (mPerfBoost.board_first_api_lvl < BoostFramework.VENDOR_T_API_LEVEL &&
-                    mPerfBoost.board_api_lvl < BoostFramework.VENDOR_T_API_LEVEL) {
-                      mPerfBoost.perfIOPrefetchStart(-1,r.packageName,
-                      r.info.applicationInfo.sourceDir.substring(
-                        0, r.info.applicationInfo.sourceDir.lastIndexOf('/')));
-                  }
-            }
-        }
-    }
-
     @Nullable
     ActivityRecord findTask(ActivityRecord r, TaskDisplayArea preferredTaskDisplayArea,
             boolean includeLaunchedFromBubble) {
@@ -2643,20 +2544,12 @@ public class RootWindowContainer extends WindowContainer<DisplayContent>
             if (mTmpFindTaskResult.mIdealRecord != null) {
                 if(mTmpFindTaskResult.mIdealRecord.getState() == DESTROYED) {
                     /*It's a new app launch */
-                    acquireAppLaunchPerfLock(r);
+                    mTaskSupervisor.mLaunchBoost.acquire(r);
                 }
 
                 if(mTmpFindTaskResult.mIdealRecord.getState() == STOPPED) {
                      /*Warm launch */
-                     mUxPerf = new BoostFramework();
-                     if (mUxPerf != null) {
-                         if (mUxPerf.board_first_api_lvl < BoostFramework.VENDOR_T_API_LEVEL &&
-                             mUxPerf.board_api_lvl < BoostFramework.VENDOR_T_API_LEVEL) {
-                             mUxPerf.perfUXEngine_events(BoostFramework.UXE_EVENT_SUB_LAUNCH, 0, r.packageName, 0);
-                         } else {
-                             mUxPerf.perfEvent(BoostFramework.VENDOR_HINT_WARM_LAUNCH, r.packageName, 2, 0, 0);
-                         }
-                     }
+                    mTaskSupervisor.mLaunchBoost.onWarmLaunch(r);
 
                     QtiBackgroundManager.getInstance().freezeProcessLevel(
                             r.packageName, QtiBackgroundManager.WARM_LAUNCH_FREEZE);
@@ -2664,7 +2557,7 @@ public class RootWindowContainer extends WindowContainer<DisplayContent>
                     // The record can be a stopped one whose process was killed: that is a cold
                     // launch, so it gets the full launch boost (CLO b48d6010246f).
                     if (!mTmpFindTaskResult.mIdealRecord.attachedToProcess()) {
-                        acquireAppLaunchPerfLock(r);
+                        mTaskSupervisor.mLaunchBoost.acquire(r);
                     }
                 }
                 return mTmpFindTaskResult.mIdealRecord;
@@ -2686,7 +2579,7 @@ public class RootWindowContainer extends WindowContainer<DisplayContent>
                         : null;
                 final boolean isProcessRunning = wpcCheck != null && wpcCheck.hasThread();
                 if (r.isMainIntent(r.intent) || !isProcessRunning) {
-                    acquireAppLaunchPerfLock(r);
+                    mTaskSupervisor.mLaunchBoost.acquire(r);
                     QtiBackgroundManager.getInstance().freezeProcessLevel(
                             r.packageName, QtiBackgroundManager.FIRST_LAUNCH_FREEZE);
                 }

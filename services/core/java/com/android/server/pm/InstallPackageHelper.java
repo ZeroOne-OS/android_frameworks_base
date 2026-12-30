@@ -1870,7 +1870,7 @@ final class InstallPackageHelper {
         }
 
         final InstallSource installSource = request.getInstallSource();
-        if (installSource != null && PackageInstallerService.shouldBlockPlayStorePixelCamera(
+        if (installSource != null && ZeroOneInstallGuard.shouldBlockPlayStorePixelCamera(
                 parsedPackage.getPackageName(),
                 installSource.mInstallerPackageName,
                 installSource.mInitiatingPackageName)) {
@@ -1880,7 +1880,7 @@ final class InstallPackageHelper {
         }
 
         // Sessions that did not name the package get here; createSession checked the others
-        if (PackageInstallerService.shouldBlockReVancedUpdate(parsedPackage.getPackageName(),
+        if (ZeroOneInstallGuard.shouldBlockReVancedUpdate(parsedPackage.getPackageName(),
                 (installFlags & PackageManager.INSTALL_FROM_ADB) != 0)) {
             Slog.i(TAG, "Blocking update of " + parsedPackage.getPackageName()
                     + " while ReVanced is on");
