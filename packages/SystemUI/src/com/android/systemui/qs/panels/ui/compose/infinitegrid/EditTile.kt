@@ -43,7 +43,6 @@ import androidx.compose.foundation.clipScrollableContainer
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement.spacedBy
@@ -192,7 +191,6 @@ import com.android.systemui.qs.panels.ui.compose.EditTileListState.Companion.INV
 import com.android.systemui.qs.panels.ui.compose.dragAndDropRemoveZone
 import com.android.systemui.qs.panels.ui.compose.dragAndDropTileList
 import com.android.systemui.qs.panels.ui.compose.dragAndDropTileSource
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.ActiveTileCornerRadius
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.InactiveTileCornerRadius
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.TileArrangementPadding
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.TileHeight
@@ -657,22 +655,6 @@ private fun EditModeScrollableColumn(
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.systemBars))
         }
     }
-}
-
-@Composable
-private fun editModeBottomGestureInsets(): WindowInsets {
-    return WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures)
-}
-
-/** Occupies the home-handle inset without consuming the swipe, so STL can take it to Home. */
-@Composable
-private fun PassThroughBottomGestureZone(modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .windowInsetsBottomHeight(editModeBottomGestureInsets())
-            .noOpScrollable(orientation = Orientation.Vertical)
-    )
 }
 
 @Composable
@@ -1786,18 +1768,6 @@ private fun MeasureScope.iconHorizontalCenter(
     toggleTargetSize: Dp,
 ): Float {
     return (containerSize - toggleTargetSize.roundToPx()) / 2f - padding.toPx()
-}
-
-@Composable
-private fun editTileShape(shapeMode: Int, cornerRadius: Dp): RoundedCornerShape {
-    val radius =
-        when (shapeMode) {
-            1,
-            3 -> InactiveTileCornerRadius // Circle-ish / circle
-            2 -> ActiveTileCornerRadius // Rounded square
-            else -> cornerRadius
-        }
-    return RoundedCornerShape(radius)
 }
 
 @Composable

@@ -186,123 +186,7 @@ private fun StackedMobileIcon(viewModel: DualSim, color: Color, modifier: Modifi
     }
 }
 
-@Composable
-private fun StackedMobileIconOverlay(
-    viewModel: DualSim,
-    color: Color,
-    themeVersion: Long,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val iconHeight = with(density) { IconHeightSp.toDp() }
-    val paddingTop = with(density) { RoamingIconPaddingTopSp.toDp() }
-
-    val primaryDrawable = remember(viewModel.primary.level, viewModel.primary.numberOfLevels, themeVersion) {
-        ThemeIconController.getThemedSignalIcon(
-            context, viewModel.primary.level, viewModel.primary.numberOfLevels
-        )
-    }
-    val secondaryDrawable = remember(viewModel.secondary.level, viewModel.secondary.numberOfLevels, themeVersion) {
-        ThemeIconController.getThemedSignalIcon(
-            context, viewModel.secondary.level, viewModel.secondary.numberOfLevels
-        )
-    }
-
-    if (primaryDrawable == null) {
-        StackedMobileIconCanvas(viewModel, color, modifier)
-        return
-    }
-
-    val spacing = with(density) { spacedBy(IconSpacingSp.toDp()) }
-
-    Row(
-        horizontalArrangement = spacing,
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.padding(top = paddingTop),
-    ) {
-        Image(
-            painter = rememberDrawablePainter(primaryDrawable),
-            contentDescription = null, // set on the top level Row
-            modifier = Modifier.height(iconHeight),
-            colorFilter = ColorFilter.tint(color, BlendMode.SrcIn),
-            contentScale = ContentScale.FillHeight,
-        )
-        Image(
-            painter = rememberDrawablePainter(secondaryDrawable),
-            contentDescription = null,
-            modifier = Modifier.height(iconHeight),
-            colorFilter = ColorFilter.tint(color, BlendMode.SrcIn),
-            contentScale = ContentScale.FillHeight,
-        )
-    }
-}
-
-@Composable
-private fun StackedMobileIconCanvas(
-    viewModel: DualSim,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    // Removing 1 to get the real number of bars
-    val numberOfBars = max(viewModel.primary.numberOfLevels, viewModel.secondary.numberOfLevels) - 1
-    val dimensions = if (numberOfBars == 5) FiveBarsDimensions else FourBarsDimensions
-    val iconSize =
-        with(LocalDensity.current) { dimensions.totalWidth.toDp() to IconHeightSp.toDp() }
-
-    Canvas(
-        modifier.width(iconSize.first).height(iconSize.second).graphicsLayer {
-            compositingStrategy = CompositingStrategy.Offscreen
-        }
-    ) {
-        val rtl = layoutDirection == LayoutDirection.Rtl
-        scale(if (rtl) -1f else 1f, 1f) {
-            val verticalPaddingPx = BarsVerticalPaddingSp.roundToPx()
-            val horizontalPaddingPx = dimensions.barsHorizontalPadding.roundToPx()
-            val totalPaddingWidthPx = horizontalPaddingPx * (numberOfBars - 1)
-
-            val barWidthPx = (size.width - totalPaddingWidthPx) / numberOfBars
-            val dotHeightPx = SecondaryBarHeightSp.toPx()
-            val baseBarHeightPx = dimensions.barBaseHeight.toPx()
-
-            var xOffsetPx = 0f
-            for (bar in 1..numberOfBars) {
-                // Bottom dots representing secondary sim
-                val dotYOffsetPx = size.height - dotHeightPx
-                if (bar <= viewModel.secondary.numberOfLevels) {
-                    drawMobileIconBar(
-                        level = viewModel.secondary.level,
-                        bar = bar,
-                        topLeft = Offset(xOffsetPx, dotYOffsetPx),
-                        size = Size(barWidthPx, dotHeightPx),
-                        activeColor = color,
-                    )
-                }
-
-                // Top bars representing primary sim
-                if (bar <= viewModel.primary.numberOfLevels) {
-                    val barHeightPx = baseBarHeightPx + (BarsLevelIncrementSp.toPx() * (bar - 1))
-                    val barYOffsetPx = dotYOffsetPx - verticalPaddingPx - barHeightPx
-                    drawMobileIconBar(
-                        level = viewModel.primary.level,
-                        bar = bar,
-                        topLeft = Offset(xOffsetPx, barYOffsetPx),
-                        size = Size(barWidthPx, barHeightPx),
-                        activeColor = color,
-                    )
-                }
-
-                xOffsetPx += barWidthPx + horizontalPaddingPx
-            }
-
-            if (viewModel.primary.showExclamationMark) {
-                drawExclamationCutout(color)
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawMobileIconBar(
+internal fun DrawScope.drawMobileIconBar(
     level: Int,
     bar: Int,
     topLeft: Offset,
@@ -319,7 +203,7 @@ private fun DrawScope.drawMobileIconBar(
     )
 }
 
-private fun DrawScope.drawExclamationCutout(color: Color) {
+internal fun DrawScope.drawExclamationCutout(color: Color) {
     // Exclamation mark is bottom aligned with the canvas
     val exclamationDiameterPx = ExclamationDiameterSp.toPx()
     val exclamationRadiusPx = ExclamationDiameterSp.toPx() / 2
@@ -352,20 +236,20 @@ private fun DrawScope.drawExclamationCutout(color: Color) {
     drawCircle(color = color, center = exclamationDotCenter, radius = exclamationRadiusPx)
 }
 
-private abstract class BarsDependentDimensions(
+internal abstract class BarsDependentDimensions(
     val totalWidth: TextUnit,
     val barsHorizontalPadding: TextUnit,
     val barBaseHeight: TextUnit,
 )
 
-private object FourBarsDimensions :
+internal object FourBarsDimensions :
     BarsDependentDimensions(
         IconWidthFourBarsSp,
         HorizontalPaddingFourBarsSp,
         BarBaseHeightFourBarsSp,
     )
 
-private object FiveBarsDimensions :
+internal object FiveBarsDimensions :
     BarsDependentDimensions(
         IconWidthFiveBarsSp,
         HorizontalPaddingFiveBarsSp,

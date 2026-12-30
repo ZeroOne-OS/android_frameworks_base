@@ -27,8 +27,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,13 +60,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
@@ -150,15 +145,6 @@ import kotlinx.coroutines.delay
 import platform.test.motion.compose.values.MotionTestValueKey
 import platform.test.motion.compose.values.motionTestValues
 
-/** Visual scale of the clock on the expanded combined-shade quick settings header. */
-private const val ExpandedClockScale = 2.57f
-
-/**
- * Idle window x of the shade clock. The collapsed and expanded copies are different compositions,
- * and only one is placed, but their idle x matches.
- */
-private var shadeClockIdleWindowX = Float.NaN
-
 object ShadeHeader {
     object Elements {
         val ExpandedContent = ElementKey("ShadeHeaderExpandedContent")
@@ -214,68 +200,6 @@ object ShadeHeader {
         const val BatteryTestTag = "battery_meter_composable_view"
     }
 }
-
-/**
- * Observes double-taps on shade headers without consuming the gesture, so clock/chip clicks still
- * work. Used for both single-shade and dual-shade compose headers.
- *
- * Child clickables consume the pointer on the Main pass. Treating that as cancellation drops taps
- * on dual-shade chips, so this tracks the pointer on the Initial pass and ignores consumption.
- */
-private fun Modifier.shadeHeaderDoubleTapToSleep(viewModel: ShadeHeaderViewModel): Modifier {
-    return pointerInput(viewModel) {
-        var lastUpUptime = 0L
-        var lastUpPosition = Offset.Zero
-        val touchSlop = viewConfiguration.touchSlop
-        val doubleTapTimeout = viewConfiguration.doubleTapTimeoutMillis
-        val doubleTapMinTime = viewConfiguration.doubleTapMinTimeMillis
-        // ViewConfiguration uses 100dp between the two taps.
-        val doubleTapSlop = 100.dp.toPx()
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val pointerId = down.id
-            val downPosition = down.position
-            val sinceLastUp = down.uptimeMillis - lastUpUptime
-            val isSecondTap =
-                lastUpUptime != 0L &&
-                    sinceLastUp in doubleTapMinTime..doubleTapTimeout &&
-                    (downPosition - lastUpPosition).getDistance() <= doubleTapSlop
-            var exceededSlop = false
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                if (!exceededSlop && (change.position - downPosition).getDistance() > touchSlop) {
-                    exceededSlop = true
-                }
-                if (!change.pressed) {
-                    if (!exceededSlop && isSecondTap) {
-                        viewModel.onHeaderDoubleTapped()
-                        lastUpUptime = 0L
-                    } else if (!exceededSlop) {
-                        lastUpUptime = change.uptimeMillis
-                        lastUpPosition = change.position
-                    } else {
-                        lastUpUptime = 0L
-                    }
-                    break
-                }
-            }
-        }
-    }
-}
-
-/** The margin at the sides of the shade content. */
-private val ShadeHorizontalPadding = 16.dp
-
-/** Horizontal inset used by overlay shade headers so they clear rounded panel corners. */
-@Composable
-@ReadOnlyComposable
-private fun overlayHeaderHorizontalPadding(): Dp =
-    maxOf(
-        LocalScreenCornerRadius.current / 2f,
-        ShadeHorizontalPadding,
-        OverlayShade.Dimensions.PanelPaddingHorizontal,
-    )
 
 /** The status bar that appears above the Shade scene */
 @Composable
@@ -677,15 +601,6 @@ fun ContentScope.OverlayShadeHeader(
     )
 }
 
-/** Compact carrier group row for the Dual Shade Quick Settings utility header. */
-@Composable
-fun QuickSettingsCarrierGroup(
-    viewModel: ShadeHeaderViewModel,
-    modifier: Modifier = Modifier,
-) {
-    ShadeCarrierGroup(viewModel = viewModel, modifier = modifier)
-}
-
 /** The header that appears at the top of the Quick Settings shade overlay. */
 @Composable
 fun QuickSettingsOverlayHeader(viewModel: ShadeHeaderViewModel, modifier: Modifier = Modifier) {
@@ -1021,7 +936,7 @@ private fun CarrierTextNoSubscriptionId(viewModel: ShadeHeaderViewModel) {
 }
 
 @Composable
-private fun ShadeCarrierGroup(viewModel: ShadeHeaderViewModel, modifier: Modifier = Modifier) {
+internal fun ShadeCarrierGroup(viewModel: ShadeHeaderViewModel, modifier: Modifier = Modifier) {
     if (StatusBarMobileIconKairos.isEnabled) {
         ShadeCarrierGroupKairos(viewModel, modifier)
         return
@@ -1284,60 +1199,6 @@ private fun Modifier.bouncy(
             .offset { IntOffset(x = 0, y = animatable.value.roundToInt()) }
     }
 }
-
-/**
- * Keeps a header element on the window x it has while shade and quick settings are idle.
- *
- * The clock is already held there. The date and the carrier are separate elements, so they were
- * still placed on the lookahead x and slid away from the clock (and, for the carrier, over the
- * last digit). The shift is a few pixels and depends on the time and on interruption rounding.
- */
-@Composable
-private fun ContentScope.holdIdleWindowX(): Modifier {
-    var idleX by remember { mutableFloatStateOf(Float.NaN) }
-    var correctionX by remember { mutableFloatStateOf(0f) }
-    val maxDriftPx = with(LocalDensity.current) { 24.dp.toPx() }
-    return Modifier.onGloballyPositioned { coordinates ->
-            val x = coordinates.positionInWindow().x
-            val pinning =
-                layoutState.isTransitioningBetween(Scenes.Shade, Scenes.QuickSettings)
-            if (!pinning) {
-                idleX = x
-                if (correctionX != 0f) correctionX = 0f
-            } else if (!idleX.isNaN()) {
-                val drift = idleX - x
-                val next = if (drift in -maxDriftPx..maxDriftPx) drift else 0f
-                if (next != correctionX) correctionX = next
-            }
-        }
-        .graphicsLayer {
-            // Layout-pixel shift, so a parent clock scale does not multiply it. This layer must
-            // not clip glyphs that draw outside the layout box.
-            clip = false
-            translationX = correctionX
-        }
-}
-
-/**
- * Measures the clock at its intrinsic size.
- *
- * Scene transitions measure this shared element with [Constraints.fixed] interpolated between the
- * collapsed and expanded headers. A width that is a pixel or a glyph short of the current time
- * drops the last digit, and the quick settings scale makes the cut obvious.
- */
-private fun Modifier.clockIntrinsicWidth(): Modifier =
-    layout { measurable, constraints ->
-        val placeable =
-            measurable.measure(
-                constraints.copy(
-                    minWidth = 0,
-                    maxWidth = Constraints.Infinity,
-                    minHeight = 0,
-                    maxHeight = Constraints.Infinity,
-                )
-            )
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    }
 
 private fun shouldUseExpandedFormat(state: SceneTransitionLayoutState): Boolean {
     return state.isIdle(Scenes.QuickSettings) ||

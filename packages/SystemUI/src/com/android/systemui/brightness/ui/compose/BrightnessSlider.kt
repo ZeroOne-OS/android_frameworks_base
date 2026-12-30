@@ -30,7 +30,6 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
@@ -42,8 +41,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -78,7 +75,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -132,10 +128,8 @@ import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneCcStyleSpec
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.compose.zeroone.zeroOneHorizontalSliderCorner
-import com.android.systemui.qs.ui.compose.qsGradientBrush
 import com.android.systemui.qs.ui.compose.qsGradientMidColor
 import com.android.systemui.qs.ui.compose.rememberContrastColorOn
-import com.android.systemui.qs.ui.compose.rememberQsGradientColors
 import com.android.systemui.res.R
 import com.android.systemui.util.policy.PolicyRestriction
 import kotlin.math.abs
@@ -537,129 +531,6 @@ private fun Modifier.sliderBackground(
     }
 }
 
-/**
- * Reads and observes [Settings.System.QS_BRIGHTNESS_SLIDER_SHAPE]:
- * - 0 = default
- * - 1 = circle
- * - 2 = rounded square
- * - 3 = square
- */
-@Composable
-fun rememberSliderShapeMode(): Int {
-    return rememberSystemIntSetting(Settings.System.QS_BRIGHTNESS_SLIDER_SHAPE, 0)
-}
-
-/** Track corner radius for the current QS slider shape mode. */
-fun qsSliderTrackCornerSize(shapeMode: Int): Dp =
-    when (shapeMode) {
-        1 -> 24.dp /* Circle */
-        2 -> 12.dp /* Rounded Square */
-        3 -> 0.dp /* Square */
-        else -> InternalDimensions.SliderTrackRoundedCorner
-    }
-
-/** Side-button shape for the current QS slider shape mode. */
-fun qsSliderButtonShape(shapeMode: Int): Shape =
-    when (shapeMode) {
-        1 -> CircleShape
-        2 -> RoundedCornerShape(12.dp)
-        3 -> RoundedCornerShape(0.dp)
-        else -> CircleShape
-    }
-
-/**
- * Reads and observes [Settings.System.QS_SLIDER_THICKNESS]:
- * - 0 = normal (default 40dp track)
- * - 1 = thin (28dp track)
- * - 2 = thick (52dp track)
- */
-@Composable
-fun rememberQsSliderThickness(): Int {
-    return rememberSystemIntSetting(Settings.System.QS_SLIDER_THICKNESS, 0)
-}
-
-/**
- * Reads and observes [Settings.System.QS_SLIDER_THUMB_SHAPE]:
- * - 0 = bar (default vertical handle)
- * - 1 = circle
- * - 2 = pill (wide rounded handle)
- * - 3 = hidden (seamless track)
- */
-@Composable
-fun rememberQsSliderThumbShape(): Int {
-    return rememberSystemIntSetting(Settings.System.QS_SLIDER_THUMB_SHAPE, 0)
-}
-
-fun qsSliderTrackHeight(thicknessMode: Int, defaultHeight: Dp): Dp =
-    when (thicknessMode) {
-        1 -> 28.dp
-        2 -> 52.dp
-        else -> defaultHeight
-    }
-
-fun qsSliderThumbHeight(thicknessMode: Int, defaultHeight: Dp): Dp =
-    when (thicknessMode) {
-        1 -> 38.dp
-        2 -> 60.dp
-        else -> defaultHeight
-    }
-
-fun qsSliderIconSize(thicknessMode: Int, defaultSize: Dp): Dp =
-    when (thicknessMode) {
-        1 -> 18.dp
-        2 -> 28.dp
-        else -> defaultSize
-    }
-
-fun qsSliderThumbGap(thumbShape: Int): Dp =
-    when (thumbShape) {
-        3 -> 0.dp
-        1 -> 4.dp
-        else -> InternalDimensions.ThumbTrackGapSize
-    }
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun QsSliderThumb(
-    thumbShape: Int,
-    interactionSource: MutableInteractionSource,
-    enabled: Boolean,
-    colors: SliderColors,
-    trackHeight: Dp,
-    thumbWidth: Dp,
-    thumbHeight: Dp,
-) {
-    when (thumbShape) {
-        3 -> Spacer(modifier = Modifier.size(0.dp))
-        1 -> {
-            val circleSize = (trackHeight * 0.65f).coerceIn(20.dp, 30.dp)
-            val fill = if (enabled) colors.thumbColor else colors.disabledThumbColor
-            Box(
-                modifier =
-                    Modifier.size(circleSize)
-                        .background(fill, CircleShape)
-                        .border(2.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape)
-            )
-        }
-        2 -> {
-            SliderDefaults.Thumb(
-                interactionSource = interactionSource,
-                enabled = enabled,
-                thumbSize = DpSize(10.dp, (trackHeight + 6.dp).coerceAtLeast(34.dp)),
-                colors = colors,
-            )
-        }
-        else -> {
-            SliderDefaults.Thumb(
-                interactionSource = interactionSource,
-                enabled = enabled,
-                thumbSize = DpSize(thumbWidth, thumbHeight),
-                colors = colors,
-            )
-        }
-    }
-}
-
 private fun readShowAutoBrightness(cr: ContentResolver): Boolean =
     try {
         LineageSettings.Secure.getIntForUser(
@@ -900,7 +771,7 @@ data class BrightnessSliderDimensions(
     }
 }
 
-private object InternalDimensions {
+internal object InternalDimensions {
     val SliderTrackRoundedCorner = 12.dp
     val IconPadding = 6.dp
     val ThumbTrackGapSize = 6.dp
@@ -921,32 +792,4 @@ private suspend fun Animatable<Float, AnimationVector1D>.disappear() =
 object BrightnessSliderMotionTestKeys {
     val ActiveIconAlpha = MotionTestValueKey<Float>("activeIconAlpha")
     val InactiveIconAlpha = MotionTestValueKey<Float>("inactiveIconAlpha")
-}
-
-@Composable
-private fun rememberQsBrightnessGradientEnabled(): Boolean {
-    return rememberSystemIntSetting(Settings.System.QS_BRIGHTNESS_GRADIENT_ENABLED, 1) == 1
-}
-
-@Composable
-private fun brightnessGradient(): BrightnessGradient? {
-    val gradientEnabled = rememberQsBrightnessGradientEnabled()
-    val resolved = rememberQsGradientColors()
-    val startOpaque = resolved.start.copy(alpha = 1f)
-    val endOpaque = resolved.end.copy(alpha = 1f)
-    val brush = remember(startOpaque, endOpaque) { qsGradientBrush(startOpaque, endOpaque) }
-    val gradient =
-        remember(brush, startOpaque, endOpaque) {
-            BrightnessGradient(brush = brush, startColor = startOpaque, endColor = endOpaque)
-        }
-    return gradient.takeIf { gradientEnabled }
-}
-
-private data class BrightnessGradient(
-    val brush: Brush,
-    val startColor: Color,
-    val endColor: Color,
-) {
-    val mid: Color
-        get() = qsGradientMidColor(startColor, endColor)
 }

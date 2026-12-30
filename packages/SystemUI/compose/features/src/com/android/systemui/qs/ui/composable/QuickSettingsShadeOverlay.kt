@@ -16,7 +16,6 @@
 
 package com.android.systemui.qs.ui.composable
 
-import android.provider.Settings
 import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -27,28 +26,21 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
@@ -79,21 +71,13 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.android.compose.animation.Expandable
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.UserAction
@@ -111,7 +95,6 @@ import com.android.systemui.blur.ui.composable.blur
 import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
 import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
 import com.android.systemui.brightness.ui.compose.ContainerColors
-import com.android.systemui.common.ui.compose.Icon as SysUiIcon
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
@@ -120,10 +103,8 @@ import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.notifications.ui.composable.SnoozableHeadsUpPlaceholder
-import com.android.systemui.plugins.qs.TileDetailsViewModel
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.flags.QsDetailedView
-import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsDataUsageViewModel
 import com.android.systemui.qs.panels.shared.model.QsShadeComponent
 import com.android.systemui.qs.panels.ui.compose.EditMode
@@ -138,11 +119,9 @@ import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneStyleTheme
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneCcStyleSpec
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsBackdrop
 import com.android.systemui.qs.panels.ui.compose.zeroone.rememberZeroOneQsPreset
-import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
 import com.android.systemui.qs.tiles.dialog.AudioDetailsViewModel
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
-import com.android.systemui.qs.ui.compose.rememberQsSystemBoolSetting
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayActionsViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayContentViewModel
@@ -155,14 +134,12 @@ import com.android.systemui.shade.ui.composable.DualShadePageIndicator
 import com.android.systemui.shade.ui.composable.OverlayShade
 import com.android.systemui.shade.ui.composable.OverlayShadeHeader
 import com.android.systemui.shade.ui.composable.QsHeaderImage
-import com.android.systemui.shade.ui.composable.QuickSettingsCarrierGroup
 import com.android.systemui.shade.ui.composable.QuickSettingsOverlayHeader
 import com.android.systemui.shade.ui.composable.QuickSettingsOverlayPrivacyChip
 import com.android.systemui.shade.ui.composable.dualShadeControlGesture
 import com.android.systemui.shade.ui.composable.dualShadePart
 import com.android.systemui.shade.ui.composable.rememberDualShadeScrollState
 import com.android.systemui.shade.ui.composable.shadePanelSwipe
-import com.android.systemui.shade.ui.viewmodel.ShadeHeaderViewModel
 import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimBounds
 import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimShape
 import com.android.systemui.statusbar.notification.stack.ui.view.NotificationScrollView
@@ -361,23 +338,6 @@ constructor(
             )
         }
     }
-}
-
-@Composable
-internal fun ContentScope.activeTileDetailsWhileVisible(
-    detailsViewModel: DetailsViewModel,
-): TileDetailsViewModel? {
-    if (!QsDetailedView.isEnabled || !isAlwaysComposedContentVisible()) {
-        return null
-    }
-    if (
-        contentKey != Overlays.QuickSettingsShade &&
-            (layoutState.isInCurrentOverlays(Overlays.QuickSettingsShade) ||
-                layoutState.isTransitioningFromOrTo(Overlays.QuickSettingsShade))
-    ) {
-        return null
-    }
-    return detailsViewModel.activeTileDetails
 }
 
 /** The possible states of the `ShadeBody`. */
@@ -793,260 +753,6 @@ private fun ContentScope.QuickSettingsLayout(
 
             VerticalSeparator(
                 if (isDualShade) 52.dp else QuickSettingsShade.Dimensions.VerticalPadding
-            )
-        }
-    }
-}
-
-/**
- * Compact Material 3 Expressive utility header for Dual Shade (Default preset only).
- * Integrates the carrier group on the left with 3 tonal circular action buttons on the right
- * so the brightness slider and tile grid sit cleanly without wasted vertical dead space.
- */
-@Composable
-private fun ZeroOneM3DualShadeUtilityHeader(
-    headerViewModel: ShadeHeaderViewModel,
-    toolbarViewModel: ToolbarViewModel,
-    onEditClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val buttonBg = colors.surfaceContainerHighest.copy(alpha = 0.90f)
-    val buttonFg = colors.onSurface
-    val editDesc = stringResource(R.string.qs_edit_edit_tab)
-    val showSettingsIcon =
-        rememberQsSystemBoolSetting(Settings.System.QS_SHOW_SETTINGS_ICON, true)
-    val showPowerMenuIcon =
-        rememberQsSystemBoolSetting(Settings.System.QS_SHOW_POWER_MENU_ICON, true)
-
-    Row(
-        modifier = modifier.padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            QuickSettingsCarrierGroup(viewModel = headerViewModel)
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier =
-                    Modifier.size(40.dp)
-                        .clip(CircleShape)
-                        .background(buttonBg)
-                        .clickable(onClick = onEditClick)
-                        .semantics {
-                            contentDescription = editDesc
-                            role = Role.Button
-                        },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Edit,
-                    contentDescription = null,
-                    tint = buttonFg,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-
-            if (showSettingsIcon) {
-                ZeroOneM3UtilityActionButton(
-                    model = toolbarViewModel.settingsButtonViewModel,
-                    containerColor = buttonBg,
-                    iconTint = buttonFg,
-                )
-            }
-
-            if (showPowerMenuIcon) {
-                ZeroOneM3UtilityActionButton(
-                    model = toolbarViewModel.powerButtonViewModel,
-                    containerColor = buttonBg,
-                    iconTint = buttonFg,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ZeroOneM3UtilityActionButton(
-    model: FooterActionsButtonViewModel?,
-    containerColor: Color,
-    iconTint: Color,
-) {
-    if (model == null) return
-    Expandable(
-        color = containerColor,
-        shape = CircleShape,
-        onClick = model.onClick,
-        modifier = Modifier.size(40.dp).semantics { role = Role.Button },
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            SysUiIcon(
-                icon = model.icon,
-                tint = iconTint,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ZeroOneOemShadeHeader(
-    preset: ZeroOneQsPreset,
-    headerViewModel: ShadeHeaderViewModel,
-    toolbarViewModel: ToolbarViewModel,
-    onEditClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val spec = rememberZeroOneCcStyleSpec(preset)
-    val dateText = headerViewModel.clockViewModel.dateTexts.shorterDateText.ifBlank { headerViewModel.clockViewModel.dateTexts.longerDateText }
-    val showEditInHeader = preset != ZeroOneQsPreset.HYPER_OS
-    val editAtStart = preset == ZeroOneQsPreset.NOTHING_STACK
-    val chipBg = spec.footerPillBg
-    val chipFg = spec.footerIconTint
-    val chipBorder = spec.footerPillBorder
-    val editDesc = stringResource(R.string.qs_edit_edit_tab)
-
-    Row(
-        modifier = modifier.padding(horizontal = 2.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (
-            preset == ZeroOneQsPreset.ZEROONE_GLASS ||
-                preset == ZeroOneQsPreset.LIQUID_ACRYLIC
-        ) {
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                QuickSettingsCarrierGroup(viewModel = headerViewModel)
-            }
-        } else if (editAtStart) {
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                Box(
-                    modifier =
-                        Modifier.size(width = 60.dp, height = 36.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.36f), CircleShape)
-                            .clickable(onClick = onEditClick)
-                            .semantics {
-                                contentDescription = editDesc
-                                role = Role.Button
-                            },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Edit,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        } else if (preset == ZeroOneQsPreset.HYPER_STACK) {
-            BasicText(
-                text = stringResource(R.string.zeroone_qs_control_centre),
-                style =
-                    TextStyle(
-                        color = Color.White.copy(alpha = 0.95f),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Normal,
-                    ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-        } else {
-            BasicText(
-                text = dateText,
-                style =
-                    TextStyle(
-                        color = Color.White.copy(alpha = 0.92f),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.1.sp,
-                    ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (showEditInHeader && !editAtStart) {
-                Box(
-                    modifier =
-                        Modifier.size(38.dp)
-                            .clip(CircleShape)
-                            .background(chipBg)
-                            .let { b ->
-                                chipBorder?.let { r -> b.border(r.width, r.brush, CircleShape) }
-                                    ?: b
-                            }
-                            .clickable(onClick = onEditClick)
-                            .semantics {
-                                contentDescription = editDesc
-                                role = Role.Button
-                            },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Edit,
-                        contentDescription = null,
-                        tint = chipFg,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            ZeroOneOemHeaderActionButton(
-                model = toolbarViewModel.settingsButtonViewModel,
-                containerColor = chipBg,
-                iconTint = chipFg,
-                border = chipBorder,
-            )
-
-            if (showEditInHeader) {
-                ZeroOneOemHeaderActionButton(
-                    model = toolbarViewModel.powerButtonViewModel,
-                    containerColor = chipBg,
-                    iconTint = chipFg,
-                    border = chipBorder,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ZeroOneOemHeaderActionButton(
-    model: FooterActionsButtonViewModel?,
-    containerColor: Color,
-    iconTint: Color,
-    border: com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneBorderSpec? = null,
-) {
-    if (model == null) return
-    Expandable(
-        color = containerColor,
-        shape = CircleShape,
-        onClick = model.onClick,
-        modifier =
-            Modifier.size(38.dp)
-                .let { b ->
-                    border?.let { r -> b.border(r.width, r.brush, CircleShape) } ?: b
-                }
-                .semantics { role = Role.Button },
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            SysUiIcon(
-                icon = model.icon,
-                tint = iconTint,
-                modifier = Modifier.size(18.dp),
             )
         }
     }

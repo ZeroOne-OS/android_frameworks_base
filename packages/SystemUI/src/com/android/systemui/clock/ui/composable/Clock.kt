@@ -22,20 +22,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.em
-import com.android.systemui.clock.domain.interactor.FormattedStatusBarDate
-import com.android.systemui.clock.ui.viewmodel.ClockTexts
 import com.android.systemui.clock.ui.viewmodel.ClockViewModel
-
-private const val SMALL_AM_PM_SCALE = 0.7f
-private const val SMALL_DATE_SCALE = 0.7f
 
 /** Composable for the clock UI that is shown on the top left of the status bar and the shade. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -63,37 +53,4 @@ fun Clock(
         overflow = TextOverflow.Visible,
         modifier = modifier,
     )
-}
-
-private fun AnnotatedString.withDate(date: FormattedStatusBarDate?): AnnotatedString {
-    if (date == null) {
-        return this
-    }
-    val time = this
-    return buildAnnotatedString {
-        if (date.isAfterTime) {
-            append(time)
-            append(' ')
-        }
-        withStyle(if (date.isSmall) SpanStyle(fontSize = SMALL_DATE_SCALE.em) else SpanStyle()) {
-            append(date.text)
-        }
-        if (!date.isAfterTime) {
-            append(' ')
-            append(time)
-        }
-    }
-}
-
-private fun ClockTexts.toAnnotatedString(): AnnotatedString {
-    if (smallSuffixLength == 0) {
-        return AnnotatedString(clockText)
-    }
-    val smallStart = clockText.length - smallSuffixLength
-    return buildAnnotatedString {
-        append(clockText.substring(0, smallStart))
-        withStyle(SpanStyle(fontSize = SMALL_AM_PM_SCALE.em)) {
-            append(clockText.substring(smallStart))
-        }
-    }
 }

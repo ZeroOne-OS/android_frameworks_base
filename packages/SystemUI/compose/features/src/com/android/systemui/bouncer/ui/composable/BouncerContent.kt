@@ -69,7 +69,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,7 +113,6 @@ import com.android.compose.modifiers.thenIf
 import com.android.compose.windowsizeclass.LocalWindowSizeClass
 import com.android.systemui.Flags
 import com.android.systemui.Flags.focusAnythingOnBouncer2
-import com.android.systemui.bouncer.shared.model.TabletPinPosition
 import com.android.systemui.bouncer.ui.viewmodel.BouncerMessageViewModel
 import com.android.systemui.bouncer.ui.viewmodel.BouncerOverlayContentViewModel
 import com.android.systemui.bouncer.ui.viewmodel.MessageViewModel
@@ -151,23 +149,6 @@ fun ContentScope.BouncerContent(
         )
 
     BouncerContentLayout(layout, viewModel, dialogFactory, modifier = modifier)
-}
-
-/**
- * Phone-sized scene-container layouts have no user-switcher slot. When the bouncer user-switcher
- * setting is on, use the same arrangement as the legacy container: above the input in portrait,
- * beside it in a short landscape split.
- */
-private fun bouncerLayoutWithUserSwitcher(
-    layout: BouncerOverlayLayout,
-    isUserSwitcherVisible: Boolean,
-): BouncerOverlayLayout {
-    if (!isUserSwitcherVisible) return layout
-    return when (layout) {
-        BouncerOverlayLayout.STANDARD_BOUNCER -> BouncerOverlayLayout.BELOW_USER_SWITCHER
-        BouncerOverlayLayout.SPLIT_BOUNCER -> BouncerOverlayLayout.BESIDE_USER_SWITCHER
-        else -> layout
-    }
 }
 
 @Composable
@@ -566,112 +547,6 @@ private fun ContentScope.BesideUserSwitcherLayout(
     }
 }
 
-@Composable
-private fun ContentScope.SideBySideInput(
-    viewModel: BouncerOverlayContentViewModel,
-    modifier: Modifier = Modifier,
-) {
-    FoldAware(
-        modifier = modifier.testTag("FoldAware"),
-        viewModelFactory = viewModel.foldPostureViewModelFactory,
-        isFoldSplitRequired = viewModel.isFoldSplitRequired,
-        aboveFold = {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier =
-                    Modifier.fillMaxWidth().thenIf(
-                        viewModel.authMethodViewModel is PasswordBouncerViewModel &&
-                            !viewModel.shouldShowSecureLockDeviceBiometricAuth
-                    ) {
-                        Modifier.fillMaxHeight()
-                    },
-            ) {
-                StatusMessage(viewModel = viewModel.message)
-                if (!viewModel.shouldShowSecureLockDeviceBiometricAuth) {
-                    OutputArea(viewModel = viewModel, modifier = Modifier.padding(top = 24.dp))
-                }
-            }
-        },
-        belowFold = {
-            if (viewModel.shouldShowSecureLockDeviceBiometricAuth) {
-                SecureLockDeviceContent(
-                    viewModelFactory = viewModel.secureLockDeviceViewModelFactory,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        InputArea(
-                            viewModel = viewModel,
-                            pinButtonRowVerticalSpacing = 12.dp,
-                            centerPatternDotsVertically = true,
-                            modifier = Modifier.padding(top = 24.dp).align(Alignment.BottomCenter),
-                        )
-                    }
-
-                    ActionArea(
-                        viewModel = viewModel,
-                        modifier = Modifier.padding(top = 48.dp).testTag("ActionArea"),
-                    )
-                }
-            }
-        },
-        useWeightedAboveFold = false,
-    )
-}
-
-@Composable
-internal fun usesTabletPinLayout(viewModel: BouncerOverlayContentViewModel): Boolean {
-    val pin = viewModel.authMethodViewModel as? PinBouncerViewModel
-    return LocalResources.current.configuration.smallestScreenWidthDp >= 600 &&
-        pin != null &&
-        !pin.isSimAreaVisible
-}
-
-@Composable
-private fun ContentScope.TabletPinLayout(viewModel: BouncerOverlayContentViewModel) {
-    val position by viewModel.tabletPinPosition.collectAsStateWithLifecycle()
-    val inputAlignment =
-        when (position) {
-            TabletPinPosition.LEFT -> AbsoluteAlignment.CenterLeft
-            TabletPinPosition.CENTER -> Alignment.Center
-            TabletPinPosition.RIGHT -> AbsoluteAlignment.CenterRight
-        }
-    val userAlignment =
-        if (position == TabletPinPosition.LEFT) {
-            AbsoluteAlignment.CenterRight
-        } else {
-            AbsoluteAlignment.CenterLeft
-        }
-    val isHeightExpanded =
-        LocalWindowSizeClass.current.isHeightAtLeastBreakpoint(
-            WindowSizeClass.HEIGHT_DP_EXPANDED_LOWER_BOUND
-        )
-    val padding =
-        if (isHeightExpanded) {
-            PaddingValues(vertical = 128.dp)
-        } else {
-            PaddingValues(top = 56.dp, bottom = 48.dp)
-        }
-    Box(Modifier.fillMaxSize().padding(padding).testTag("TabletPinLayout")) {
-        UserSwitcher(
-            viewModel = viewModel,
-            modifier =
-                Modifier.fillMaxHeight()
-                    .fillMaxWidth(if (position == TabletPinPosition.CENTER) 0.25f else 0.5f)
-                    .align(userAlignment),
-        )
-        SideBySideInput(
-            viewModel = viewModel,
-            modifier = Modifier.fillMaxHeight().fillMaxWidth(0.5f).align(inputAlignment),
-        )
-    }
-}
-
 /** Arranges the bouncer contents and user switcher contents one on top of the other, vertically. */
 @Composable
 private fun ContentScope.BelowUserSwitcherLayout(
@@ -723,7 +598,7 @@ private fun ContentScope.BelowUserSwitcherLayout(
 }
 
 @Composable
-private fun FoldAware(
+internal fun FoldAware(
     viewModelFactory: FoldPostureViewModel.Factory,
     isFoldSplitRequired: Boolean,
     aboveFold: @Composable BoxScope.() -> Unit,
@@ -803,7 +678,7 @@ private fun ContentScope.FoldableScene(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StatusMessage(viewModel: BouncerMessageViewModel, modifier: Modifier = Modifier) {
+internal fun StatusMessage(viewModel: BouncerMessageViewModel, modifier: Modifier = Modifier) {
     val message: MessageViewModel? by viewModel.message.collectAsStateWithLifecycle()
 
     DisposableEffect(Unit) {
@@ -875,7 +750,7 @@ private fun StatusMessageSecondaryText(text: String?, modifier: Modifier = Modif
  * For example, this can be the PIN shapes or password text field.
  */
 @Composable
-private fun ContentScope.OutputArea(
+internal fun ContentScope.OutputArea(
     viewModel: BouncerOverlayContentViewModel,
     modifier: Modifier = Modifier,
 ) {
@@ -901,7 +776,7 @@ private fun ContentScope.OutputArea(
  * For example, this can be the pattern input area or the PIN pad.
  */
 @Composable
-private fun InputArea(
+internal fun InputArea(
     viewModel: BouncerOverlayContentViewModel,
     pinButtonRowVerticalSpacing: Dp,
     centerPatternDotsVertically: Boolean,
@@ -927,7 +802,7 @@ private fun InputArea(
 }
 
 @Composable
-private fun ActionArea(viewModel: BouncerOverlayContentViewModel, modifier: Modifier = Modifier) {
+internal fun ActionArea(viewModel: BouncerOverlayContentViewModel, modifier: Modifier = Modifier) {
     val appearFadeInAnimatable = remember { Animatable(0f) }
     val appearMoveAnimatable = remember { Animatable(0f) }
     val appearAnimationInitialOffset = with(LocalDensity.current) { 80.dp.toPx() }
@@ -1026,7 +901,7 @@ private fun Dialog(
 
 /** Renders the UI of the user switcher that's displayed on large screens next to the bouncer UI. */
 @Composable
-private fun UserSwitcher(viewModel: BouncerOverlayContentViewModel, modifier: Modifier = Modifier) {
+internal fun UserSwitcher(viewModel: BouncerOverlayContentViewModel, modifier: Modifier = Modifier) {
     val isUserSwitcherVisible by viewModel.isUserSwitcherVisible.collectAsStateWithLifecycle()
     val dropdownItems by viewModel.userSwitcherDropdown.collectAsStateWithLifecycle(emptyList())
     if (!isUserSwitcherVisible) {

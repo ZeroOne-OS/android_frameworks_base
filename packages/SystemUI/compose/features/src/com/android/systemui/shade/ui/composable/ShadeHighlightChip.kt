@@ -16,7 +16,6 @@
 
 package com.android.systemui.shade.ui.composable
 
-import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.hoverable
@@ -54,10 +53,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalWindowInfo
 import com.android.compose.modifiers.clickableWithoutFocus
 import com.android.compose.modifiers.thenIf
-import com.android.systemui.qs.ui.compose.qsGradientBrush
-import com.android.systemui.qs.ui.compose.rememberContrastColorOn
-import com.android.systemui.qs.ui.compose.rememberQsGradientColors
-import com.android.systemui.qs.ui.compose.rememberQsSystemBoolSetting
 import com.android.systemui.shade.ui.composable.ShadeHeader.Dimensions.ChipMinimumHeight
 import com.android.systemui.shade.ui.composable.ShadeHeader.Dimensions.ChipPaddingHorizontal
 import com.android.systemui.shade.ui.composable.ShadeHeader.Dimensions.ChipPaddingVertical
@@ -126,47 +121,6 @@ sealed interface ChipHighlightModel {
 
         override val rippleColor: Color
             @Composable get() = foregroundColor.copy(alpha = Alpha.TRANSPARENT_RIPPLE)
-    }
-}
-
-/** Colors and optional gradient used to paint a [ShadeHighlightChip]. */
-data class ResolvedChipHighlight(
-    val backgroundColor: Color,
-    val foregroundColor: Color,
-    val hoverBackgroundColor: Color,
-    val backgroundBrush: Brush? = null,
-)
-
-/**
- * Resolves the dual-shade Quick Settings status-chip (signal + battery) colors. When
- * [Settings.System.QS_CHIP_GRADIENT_ENABLED] is on and [highlight] is the active Strong chip,
- * uses the same gradient start/end as tiles and sliders.
- */
-@Composable
-fun rememberResolvedQsStatusChipHighlight(highlight: ChipHighlightModel): ResolvedChipHighlight {
-    val gradientEnabled =
-        rememberQsSystemBoolSetting(Settings.System.QS_CHIP_GRADIENT_ENABLED, defaultValue = true)
-    val gradientColors = rememberQsGradientColors()
-    val contrast = rememberContrastColorOn(gradientColors.mid)
-    val brush =
-        remember(gradientColors.start, gradientColors.end) {
-            qsGradientBrush(gradientColors.start, gradientColors.end)
-        }
-    val useGradient = gradientEnabled && highlight == ChipHighlightModel.Strong
-    return if (useGradient) {
-        ResolvedChipHighlight(
-            backgroundColor = gradientColors.mid,
-            foregroundColor = contrast,
-            hoverBackgroundColor =
-                gradientColors.mid.copy(alpha = ChipHighlightModel.Companion.Alpha.DEFAULT_HOVER),
-            backgroundBrush = brush,
-        )
-    } else {
-        ResolvedChipHighlight(
-            backgroundColor = highlight.backgroundColor,
-            foregroundColor = highlight.foregroundColor,
-            hoverBackgroundColor = highlight.hoverBackgroundColor,
-        )
     }
 }
 

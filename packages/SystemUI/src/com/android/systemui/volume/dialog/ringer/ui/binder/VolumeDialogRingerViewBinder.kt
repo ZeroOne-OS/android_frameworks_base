@@ -793,24 +793,3 @@ private fun ImageButton.backgroundShape(): GradientDrawable? {
         else -> null
     }
 }
-
-/** Solid fill, or the first and last stops when the button is using a gradient. */
-private fun GradientDrawable.gradientOrSolidColors(): Pair<Int, Int> {
-    color?.defaultColor?.let {
-        return it to it
-    }
-    val colors = colors
-    if (colors != null && colors.isNotEmpty()) {
-        return colors.first() to colors.last()
-    }
-    return 0 to 0
-}
-
-private fun GradientDrawable.setFillColors(startColor: Int, endColor: Int) {
-    if (startColor == endColor) {
-        setColor(startColor)
-    } else {
-        orientation = GradientDrawable.Orientation.TOP_BOTTOM
-        colors = intArrayOf(startColor, endColor)
-    }
-}

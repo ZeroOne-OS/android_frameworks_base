@@ -16,7 +16,6 @@
 
 package com.android.systemui.volume.dialog.sliders.ui.compose
 
-import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.toArgb
@@ -53,10 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFirst
-import com.android.compose.settings.rememberSystemIntSetting
-import com.android.systemui.qs.ui.compose.qsGradientBrush
-import com.android.systemui.qs.ui.compose.qsGradientMidColor
-import com.android.systemui.qs.ui.compose.rememberQsGradientColors
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryColors
 import kotlin.math.min
 
@@ -540,35 +534,4 @@ interface SliderIconsState {
     val isActiveTrackEndIconVisible: Boolean
     val isInactiveTrackStartIconVisible: Boolean
     val isInactiveTrackEndIconVisible: Boolean
-}
-
-@Composable
-fun rememberVolumeSliderGradient(isVertical: Boolean = false): VolumeSliderGradient? {
-    val gradientEnabled = rememberQsVolumeGradientEnabled()
-    val resolved = rememberQsGradientColors()
-    val startOpaque = resolved.start.copy(alpha = 1f)
-    val endOpaque = resolved.end.copy(alpha = 1f)
-    val brush =
-        remember(startOpaque, endOpaque, isVertical) {
-            qsGradientBrush(startOpaque, endOpaque, isVertical)
-        }
-    val gradient =
-        remember(brush, startOpaque, endOpaque) {
-            VolumeSliderGradient(brush = brush, startColor = startOpaque, endColor = endOpaque)
-        }
-    return gradient.takeIf { gradientEnabled }
-}
-
-data class VolumeSliderGradient(
-    val brush: Brush,
-    val startColor: Color,
-    val endColor: Color,
-) {
-    val mid: Color
-        get() = qsGradientMidColor(startColor, endColor)
-}
-
-@Composable
-private fun rememberQsVolumeGradientEnabled(): Boolean {
-    return rememberSystemIntSetting(Settings.System.QS_VOLUME_GRADIENT_ENABLED, 1) == 1
 }

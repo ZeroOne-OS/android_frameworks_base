@@ -19,20 +19,15 @@ package com.android.systemui.statusbar.systemstatusicons.ui.compose
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.android.internal.statusbar.StatusBarIcon
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon as IconModel
@@ -104,28 +99,6 @@ fun SystemStatusIcons(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun BluetoothIcon(
-    viewModel: SystemStatusIconViewModel.Bluetooth,
-    modifier: Modifier = Modifier,
-) {
-    val icon = viewModel.icon ?: return
-    val iconHeight = dimensionResource(viewModel.iconSpecs.heightRes)
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        StatusBarIcon(icon = icon, iconHeightDp = iconHeight, trimSides = true)
-        viewModel.batteryIcon?.let {
-            StatusBarIcon(
-                icon = it,
-                modifier = Modifier.padding(start = 2.dp),
-                iconHeightDp = iconHeight,
-                tint =
-                    if (viewModel.isBatteryLow) MaterialTheme.colorScheme.error
-                    else LocalContentColor.current,
-            )
         }
     }
 }
