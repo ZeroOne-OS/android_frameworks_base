@@ -580,6 +580,10 @@ public final class DisplayManagerService extends SystemService {
     // Persistent data store for all internal settings maintained by the display manager service.
     private final PersistentDataStoreDelegate mPersistentDataStore;
 
+    // ZeroOne Hub, and how the descriptions of the brightness curves it sets begin
+    private static final String ZEROONE_HUB_PACKAGE = "org.zeroone.hub";
+    private static final String ZEROONE_CURVE_PREFIX = "zeroone_";
+
     // Temporary callback list, used when sending display events to applications.
     // May be used outside of the lock but only on the handler thread.
     private final ArrayList<CallbackRecord> mTempCallbacks = new ArrayList<>();
@@ -3841,6 +3845,11 @@ public final class DisplayManagerService extends SystemService {
                 if (displayDevice == null) {
                     return;
                 }
+                if (isBrightnessCurveLockedLocked(uniqueId, userSerial, packageName)) {
+                    Slog.i(TAG, "Keeping the brightness curve of the user, not the one of "
+                            + packageName);
+                    return;
+                }
                 if (mLogicalDisplayMapper.getDisplayLocked(displayDevice) != null
                         && mLogicalDisplayMapper.getDisplayLocked(displayDevice)
                         .getDisplayInfoLocked().type == Display.TYPE_INTERNAL && c != null) {
@@ -3863,6 +3872,23 @@ public final class DisplayManagerService extends SystemService {
                 dpc.setBrightnessConfiguration(c, /* shouldResetShortTermModel= */ true);
             }
         }
+    }
+
+    /**
+     * Whether the user chose a curve in ZeroOne Hub, which an app that learns from the brightness
+     * slider must not replace. The Hub itself and the reset of the display shell command may.
+     */
+    @GuardedBy("mSyncRoot")
+    private boolean isBrightnessCurveLockedLocked(String uniqueId, int userSerial,
+            String packageName) {
+        if (ZEROONE_HUB_PACKAGE.equals(packageName)
+                || mContext.getPackageName().equals(packageName)) {
+            return false;
+        }
+        final BrightnessConfiguration current =
+                getBrightnessConfigForDisplayWithPdsFallbackLocked(uniqueId, userSerial);
+        return current != null && current.getDescription() != null
+                && current.getDescription().startsWith(ZEROONE_CURVE_PREFIX);
     }
 
     private DisplayPowerController getDpcFromUniqueIdLocked(String uniqueId) {
