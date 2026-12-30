@@ -100,14 +100,19 @@ fun TransitionBuilder.verticalContainerReveal(
                 ) { _, _ ->
                     motionSpec.createHeightSpec(motionScheme, density = this)
                 }
+            // The spec is also read again by the snapshot system, from another thread, when the size
+            // is dropped because the container has left the content.
+            @Volatile private var lastWidth = 0f
+
             val widthValue =
                 TransitionScopedMechanicsAdapter(
                     computeInput = heightInput,
                     stableThreshold = MotionValue.StableThresholdSpatial,
                     label = "verticalContainerReveal::width",
                 ) { content, element ->
-                    val idleSize = checkNotNull(element.targetSize(content))
-                    val intrinsicWidth = idleSize.width.toFloat()
+                    val intrinsicWidth =
+                        element.targetSize(content)?.width?.toFloat() ?: lastWidth
+                    lastWidth = intrinsicWidth
                     motionSpec.createWidthSpec(intrinsicWidth, motionScheme, density = this)
                 }
 
