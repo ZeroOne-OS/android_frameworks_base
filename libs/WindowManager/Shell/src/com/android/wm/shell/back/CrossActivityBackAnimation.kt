@@ -475,6 +475,9 @@ abstract class CrossActivityBackAnimation(
             .setCrop(scrimLayer!!, scrimCrop)
             .setTaskAlignedCornerRadius(scrimLayer!!)
             .setRelativeLayer(scrimLayer!!, closingTarget!!.leash, -1)
+            // It lies above the activity that comes back until the animation has ended. The input
+            // dispatcher drops the touches on an app below a layer that isn't trusted.
+            .setTrustedOverlay(scrimLayer!!, true)
             .show(scrimLayer)
     }
 
