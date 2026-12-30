@@ -15176,7 +15176,7 @@ public class ActivityManagerService extends ZeroOneActivityManagerStub
                     }
                 }
                 if (recentAppClose) {
-                    mTaskSupervisor.mLaunchBoost.startPreferredApps();
+                    mTaskSupervisor.startPreferredApps();
                 }
             }
         }

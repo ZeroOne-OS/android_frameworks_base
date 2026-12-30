@@ -3335,6 +3335,10 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks, OnRoleHold
         }
     }
 
+    public void startPreferredApps() {
+        mLaunchBoost.startPreferredApps();
+    }
+
     public ActivityRecord getTopResumedActivity() {
         return mTopResumedActivity;
     }
