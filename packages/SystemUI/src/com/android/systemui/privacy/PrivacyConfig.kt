@@ -24,8 +24,8 @@ import android.net.Uri
 import android.os.Handler
 import android.os.UserHandle
 import android.provider.DeviceConfig
-import android.provider.Settings.Secure.LOCATION_PRIVACY_INDICATOR_ENABLED
-import android.provider.Settings.Secure.MIC_CAMERA_PRIVACY_INDICATORS_ENABLED
+import android.provider.ZeroOneSecureSettings.LOCATION_PRIVACY_INDICATOR_ENABLED
+import android.provider.ZeroOneSecureSettings.MIC_CAMERA_PRIVACY_INDICATORS_ENABLED
 import com.android.internal.annotations.VisibleForTesting
 import com.android.internal.annotations.WeaklyReferencedCallback
 import com.android.internal.config.sysui.SystemUiDeviceConfigFlags
