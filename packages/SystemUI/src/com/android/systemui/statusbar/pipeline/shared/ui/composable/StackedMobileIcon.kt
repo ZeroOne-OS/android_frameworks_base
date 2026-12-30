@@ -256,7 +256,7 @@ internal object FiveBarsDimensions :
         BarBaseHeightFiveBarsSp,
     )
 
-private object StackedMobileIconDimensions {
+internal object StackedMobileIconDimensions {
     // Common dimensions
     val IconHeightSp = 12.sp
     val IconSpacingSp = 2.sp
