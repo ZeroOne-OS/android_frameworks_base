@@ -10,6 +10,8 @@ import android.app.ActivityTaskManager;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.app.TaskStackListener;
+import android.app.usage.NetworkStats.Bucket;
+import android.app.usage.NetworkStatsManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.content.BroadcastReceiver;
@@ -23,8 +25,8 @@ import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.hardware.power.Mode;
 import android.media.AudioManager;
+import android.net.NetworkStats;
 import android.net.TetheringManager;
-import android.net.TrafficStats;
 import android.net.Uri;
 import android.net.wifi.WifiClient;
 import android.net.wifi.WifiManager;
@@ -69,8 +71,8 @@ import java.util.Set;
  *       active-call guard, and crash/reboot-safe pre-sleep radio snapshot restore.</li>
  *   <li><b>Smart 5G:</b> auto-downshifts to 4G/LTE using {@code ALLOWED_NETWORK_TYPES_REASON_POWER}
  *       (never clobbering user network preference) on screen-off or low battery.</li>
- *   <li><b>Hotspot Guard:</b> monitors active SoftAP client count and session byte delta, enforcing
- *       idle auto-off and per-session data limit (zero work while hotspot is off).</li>
+ *   <li><b>Hotspot Guard:</b> monitors active SoftAP client count and tethered mobile data,
+ *       enforcing idle auto-off and per-session data limit (zero work while hotspot is off).</li>
  *   <li><b>ZeroFreeze:</b> safely hibernates user-selected apps on screen-off delay or manual
  *       1-tap trigger while strictly protecting foreground/audio/IME/launcher/system processes.</li>
  *   <li><b>Quick Performance Profiles:</b> applies Balanced / Eco / Turbo via official Power HAL
@@ -133,7 +135,8 @@ public final class ZeroOnePowerOpsService extends SystemService {
     private int mHotspotIdleOffMin;
     private boolean mHotspotActive;
     private long mHotspotStartWallMs;
-    private long mHotspotStartBytes;
+    /** The tethered mobile data when it was last read, -1 if it could not be read. */
+    private long mHotspotLastBytes = -1L;
     private long mHotspotSessionBytes;
     private long mHotspotZeroClientsSinceMs;
     private int mHotspotClientCount;
@@ -727,8 +730,8 @@ public final class ZeroOnePowerOpsService extends SystemService {
         if (TextUtils.isEmpty(raw)) return;
         try {
             JSONObject j = new JSONObject(raw);
-            mHotspotDataLimitMb = Math.max(0, Math.min(50_000, j.optInt("dataLimitMb", 0)));
-            mHotspotIdleOffMin = Math.max(0, Math.min(120, j.optInt("idleOffMin", 0)));
+            mHotspotDataLimitMb = Math.max(0, Math.min(1024 * 1024, j.optInt("dataLimitMb", 0)));
+            mHotspotIdleOffMin = Math.max(0, Math.min(24 * 60, j.optInt("idleOffMin", 0)));
         } catch (Exception ignored) {
         }
     }
@@ -736,7 +739,7 @@ public final class ZeroOnePowerOpsService extends SystemService {
     private void onHotspotStarted() {
         mHotspotActive = true;
         mHotspotStartWallMs = System.currentTimeMillis();
-        mHotspotStartBytes = readMobileTotalBytes();
+        mHotspotLastBytes = readTetheredMobileBytes();
         mHotspotSessionBytes = 0L;
         mHotspotZeroClientsSinceMs = mHotspotClientCount == 0 ? SystemClock.elapsedRealtime() : 0L;
         persistHotspotState();
@@ -745,6 +748,7 @@ public final class ZeroOnePowerOpsService extends SystemService {
     }
 
     private void onHotspotStopped() {
+        if (mHotspotActive) updateHotspotSessionBytes();
         mHotspotActive = false;
         mHotspotClientCount = 0;
         mHotspotClients.clear();
@@ -755,10 +759,7 @@ public final class ZeroOnePowerOpsService extends SystemService {
 
     private void pollHotspotGuard() {
         if (!mHotspotActive) return;
-        long nowBytes = readMobileTotalBytes();
-        if (nowBytes >= mHotspotStartBytes) {
-            mHotspotSessionBytes = nowBytes - mHotspotStartBytes;
-        }
+        updateHotspotSessionBytes();
         persistHotspotState();
 
         // 1. Session data limit guard
@@ -813,14 +814,40 @@ public final class ZeroOnePowerOpsService extends SystemService {
         }
     }
 
-    private static long readMobileTotalBytes() {
-        long rx = TrafficStats.getMobileRxBytes();
-        long tx = TrafficStats.getMobileTxBytes();
-        if (rx < 0 || tx < 0) {
-            rx = Math.max(0L, TrafficStats.getTotalRxBytes());
-            tx = Math.max(0L, TrafficStats.getTotalTxBytes());
+    private void updateHotspotSessionBytes() {
+        long bytes = readTetheredMobileBytes();
+        if (bytes < 0) return;
+        // The counters can start again, for example when the phone changes to another network
+        if (mHotspotLastBytes >= 0 && bytes > mHotspotLastBytes) {
+            mHotspotSessionBytes += bytes - mHotspotLastBytes;
         }
-        return rx + tx;
+        mHotspotLastBytes = bytes;
+    }
+
+    /**
+     * Mobile data that went to tethered devices since the phone started, without that of the phone
+     * itself. Data that the Wi-Fi chip forwards on its own is included. Returns -1 on failure.
+     */
+    private long readTetheredMobileBytes() {
+        final long ident = Binder.clearCallingIdentity();
+        try {
+            NetworkStatsManager nsm = mContext.getSystemService(NetworkStatsManager.class);
+            if (nsm == null) return -1L;
+            // Offloaded data is only added to the counters on an update
+            nsm.forceUpdate();
+            long bytes = 0L;
+            for (NetworkStats.Entry entry : nsm.getMobileUidStats()) {
+                if (entry.getUid() == Bucket.UID_TETHERING) {
+                    bytes += entry.getRxBytes() + entry.getTxBytes();
+                }
+            }
+            return bytes;
+        } catch (RuntimeException e) {
+            Slog.w(TAG, "Unable to read the tethered data", e);
+            return -1L;
+        } finally {
+            Binder.restoreCallingIdentity(ident);
+        }
     }
 
     // ==================== MODULE D: ZEROFREEZE ====================
