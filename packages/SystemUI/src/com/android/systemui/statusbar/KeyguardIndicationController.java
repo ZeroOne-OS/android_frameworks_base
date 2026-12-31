@@ -1452,15 +1452,27 @@ public class KeyguardIndicationController {
         if (showbatteryInfo) {
             List<String> chargingDetails = new ArrayList<>();
             readLiveChargingInfo();
-            if (mChargingCurrentMa >= 1000) {
-                chargingDetails.add(String.format(Locale.US, "%.1f",
-                        mChargingCurrentMa / 1000f) + "A");
-            } else if (mChargingCurrentMa > 0) {
-                chargingDetails.add(mChargingCurrentMa + "mA");
+            int wattMode = Settings.System.getIntForUser(mContext.getContentResolver(),
+                    Settings.System.LOCKSCREEN_BATTERY_INFO_WATT, 0, UserHandle.USER_CURRENT);
+            boolean showWatts = wattMode == 1 || wattMode == 2;
+            boolean showCurrentVoltage = wattMode != 1;
+            if (showWatts && mChargingCurrentMa > 0 && mChargingVoltageMv > 0) {
+                double watts = (mChargingCurrentMa * (double) mChargingVoltageMv) / 1_000_000.0;
+                if (watts >= 0.05) {
+                    chargingDetails.add(String.format(Locale.US, "%.1f", watts) + "W");
+                }
             }
-            if (mChargingVoltageMv > 0) {
-                chargingDetails.add(String.format(Locale.US, "%.2f",
-                        mChargingVoltageMv / 1000f) + "V");
+            if (showCurrentVoltage) {
+                if (mChargingCurrentMa >= 1000) {
+                    chargingDetails.add(String.format(Locale.US, "%.1f",
+                            mChargingCurrentMa / 1000f) + "A");
+                } else if (mChargingCurrentMa > 0) {
+                    chargingDetails.add(mChargingCurrentMa + "mA");
+                }
+                if (mChargingVoltageMv > 0) {
+                    chargingDetails.add(String.format(Locale.US, "%.2f",
+                            mChargingVoltageMv / 1000f) + "V");
+                }
             }
             if (mTemperature > 0) {
                 chargingDetails.add(String.format(Locale.US, "%.1f",
