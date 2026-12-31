@@ -170,7 +170,7 @@ constructor(
         UdfpsHelper(
             context, windowManager, shadeInteractor, transitionInteractor,
             deviceEntryUdfpsTouchOverlayViewModel, requestReason,
-                brightnessMirrorShowingInteractor)
+            brightnessMirrorShowingInteractor, udfpsUiHandler, mainHandler)
     } else {
         null
     }

@@ -24,24 +24,28 @@ import android.graphics.PixelFormat
 import android.hardware.biometrics.BiometricRequestConstants.REASON_AUTH_KEYGUARD
 import android.hardware.biometrics.BiometricRequestConstants.RequestReason
 import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Display
 import android.view.View
 import android.view.WindowManager
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import com.android.systemui.biometrics.ui.viewmodel.DeviceEntryUdfpsTouchOverlayViewModel
 import com.android.systemui.brightness.domain.interactor.BrightnessMirrorShowingInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardState
+import com.android.systemui.lifecycle.repeatOnLifecycleIfOnMainThread
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -60,6 +64,8 @@ class UdfpsHelper(
     private val deviceEntryUdfpsTouchOverlayViewModel: Lazy<DeviceEntryUdfpsTouchOverlayViewModel>,
     @RequestReason val requestReason: Int,
     private val brightnessMirrorShowingInteractor: BrightnessMirrorShowingInteractor,
+    private val udfpsUiHandler: Handler,
+    private val mainHandler: Handler,
     private var view: View = View(context).apply {
         setBackgroundColor(Color.BLACK)
         visibility = View.GONE
@@ -179,12 +185,20 @@ class UdfpsHelper(
         isDimLayerAdded = true
         displayManager.registerDisplayListener(
             displayListener,
-            null,
+            udfpsUiHandler,
             DisplayManager.EVENT_TYPE_DISPLAY_BRIGHTNESS,
         )
     }
 
     fun removeDimLayer() {
+        if (Looper.myLooper() == udfpsUiHandler.looper) {
+            removeDimLayerOnUdfpsUiThread()
+        } else {
+            udfpsUiHandler.post { removeDimLayerOnUdfpsUiThread() }
+        }
+    }
+
+    private fun removeDimLayerOnUdfpsUiThread() {
         alphaAnimator.cancel()
         if (!isDimLayerAdded) {
             return
@@ -195,8 +209,8 @@ class UdfpsHelper(
     }
 
     init {
-        view.repeatWhenAttached {
-            repeatOnLifecycle(Lifecycle.State.CREATED) {
+        view.repeatWhenAttached(coroutineContext = udfpsUiHandler.asCoroutineDispatcher()) {
+            repeatOnLifecycleIfOnMainThread(Lifecycle.State.CREATED) {
                 listenForBrightnessMirror(this)
 
                 if (isKeyguard) {
@@ -233,7 +247,9 @@ class UdfpsHelper(
                     if (isDozing) isTouchable || isDozing
                     else (isTouchable || isDozing) && shouldHandle
                 !qsFullscreen && baseVisible
-            }.distinctUntilChanged().collect { isVisible ->
+            }.distinctUntilChanged()
+                .flowOn(mainHandler.asCoroutineDispatcher())
+                .collect { isVisible ->
                 view.isVisible = isVisible
                 if (view.isVisible) {
                     brightnessToAlpha()
