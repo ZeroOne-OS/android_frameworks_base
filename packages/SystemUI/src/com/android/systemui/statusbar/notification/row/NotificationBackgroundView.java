@@ -63,6 +63,7 @@ import com.google.android.material.focus.FocusRingDrawable;
 
 import java.io.PrintWriter;
 import java.util.Arrays;
+import java.util.Objects;
 
 /**
  * A view that can be used for both the dimmed and normal background of an notification.
@@ -166,6 +167,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private int mCustomBlurRadiusPx = -1;
     private BackgroundBlurDrawable mBlurDrawable;
     private boolean mShouldBlurBehind;
+    // The part of this view that is there while the row grows in or shrinks away, null otherwise.
+    @Nullable private Rect mBlurClip;
     private boolean mFocused;
     private int mBlurDrawableAlpha = 255;
     private final AlphaPropagationHelper mAlphaPropagationHelper = new AlphaPropagationHelper(
@@ -367,8 +370,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 if (mBackground != null) {
                     Rect bounds = calculateBackgroundBoundsInLegacyMode();
                     if (mBlurDrawable != null && mShouldBlurBehind) {
-                        mBlurDrawable.setBounds(bounds.left, bounds.top, bounds.right,
-                                bounds.bottom);
+                        setBlurDrawableBounds(bounds);
                         updateBlurDrawableCornerRadii();
                         mBlurDrawable.draw(canvas);
                     }
@@ -390,7 +392,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 canvas.clipPath(calculateDismissButtonCutoutPath(backgroundBounds));
             }
             if (mBlurDrawable != null && mShouldBlurBehind) {
-                mBlurDrawable.setBounds(backgroundBounds);
+                setBlurDrawableBounds(backgroundBounds);
                 updateBlurDrawableCornerRadii();
                 mBlurDrawable.draw(canvas);
             }
@@ -528,6 +530,35 @@ public class NotificationBackgroundView extends View implements Dumpable,
             createBlurDrawableIfNull();
             updateBlurDrawableVisibility();
         }
+    }
+
+    /**
+     * Keeps the blur inside {@code clip} while the row animates in or out, or lets it fill the
+     * background again with null. SurfaceFlinger draws the blur, so clipping the canvas to the
+     * outline of the row leaves it at its full size.
+     */
+    public void setBlurClip(@Nullable Rect clip) {
+        if (Objects.equals(mBlurClip, clip)) {
+            return;
+        }
+        mBlurClip = clip == null ? null : new Rect(clip);
+        if (mShouldBlurBehind) {
+            invalidate();
+        }
+    }
+
+    private void setBlurDrawableBounds(Rect background) {
+        int left = background.left;
+        int top = background.top;
+        int right = background.right;
+        int bottom = background.bottom;
+        if (mBlurClip != null) {
+            left = Math.max(left, mBlurClip.left);
+            top = Math.max(top, mBlurClip.top);
+            right = Math.max(left, Math.min(right, mBlurClip.right));
+            bottom = Math.max(top, Math.min(bottom, mBlurClip.bottom));
+        }
+        mBlurDrawable.setBounds(left, top, right, bottom);
     }
 
     private int effectiveBlurRadiusPx() {
