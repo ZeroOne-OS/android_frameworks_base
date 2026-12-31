@@ -70,6 +70,7 @@ constructor(
         )
 
     fun openCustomizeLockScreen() {
-        keyguardTouchHandlingViewModel.onLongPress()
+        // Not a press on the display, so it works with the long press switched off too
+        keyguardTouchHandlingViewModel.openKeyguardSettingsPopupMenu()
     }
 }

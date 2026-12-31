@@ -170,6 +170,15 @@ class KeyguardTouchHandlingInteractor(
                 initialValue = false,
             )
 
+    /**
+     * ZeroOne: whether a long press on the lock screen opens Lock Studio. Only the press itself asks
+     * for it: with [isLongPressHandlingEnabled] off, the lock screen would get no taps either.
+     */
+    val isLongPressForLockStudioOn: StateFlow<Boolean> =
+        secureSettingsRepository
+            .boolSetting(Settings.Secure.LOCK_STUDIO_LONG_PRESS, defaultValue = true)
+            .stateIn(scope = scope, started = SharingStarted.Eagerly, initialValue = true)
+
     /** Whether the double tap handling handling feature should be enabled. */
     val isDoubleTapHandlingEnabled: StateFlow<Boolean> =
         combine(

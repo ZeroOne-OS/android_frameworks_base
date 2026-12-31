@@ -94,7 +94,7 @@ constructor(
 
     /** Notifies that the user has long-pressed on the lock screen. */
     fun onLongPress() {
-        if (wasCoveredOnTouch) return
+        if (wasCoveredOnTouch || !interactor.isLongPressForLockStudioOn.value) return
         if (
             SceneContainerFlag.isEnabled &&
                 falsingManager.isFalseLongTap(FalsingManager.LOW_PENALTY)
