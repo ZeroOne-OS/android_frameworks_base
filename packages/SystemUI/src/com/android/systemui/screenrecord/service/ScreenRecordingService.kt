@@ -36,6 +36,7 @@ import com.android.systemui.screenrecord.RecordingServiceStrings
 import com.android.systemui.screenrecord.ScreenMediaRecorder
 import com.android.systemui.screenrecord.ScreenMediaRecorder.SavedRecording
 import com.android.systemui.screenrecord.ScreenRecordingAudioSource
+import com.android.systemui.screenrecord.ZeroOneRecordingExtras
 import com.android.systemui.screenrecord.data.repository.ScreenRecordingPreferenceRepository
 import com.android.systemui.screenrecord.notification.NotificationInteractor
 import com.android.systemui.screenrecord.notification.ScreenRecordingServiceNotificationInteractor
@@ -91,12 +92,18 @@ open class ScreenRecordingService : ComponentService() {
     private lateinit var screenRecordingPreferenceRepository: ScreenRecordingPreferenceRepository
 
     private var recordingContext: RecordingContext? = null
+    private val extras by lazy { ZeroOneRecordingExtras(this) }
     private var callback: IScreenRecordingServiceCallback? = null
 
     override fun onCreate() {
         super.onCreate()
         notificationInteractor = createNotificationInteractor()
         screenRecordingPreferenceRepository = ScreenRecordingPreferenceRepository(this)
+    }
+
+    override fun onDestroy() {
+        extras.stop()
+        super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -161,6 +168,7 @@ open class ScreenRecordingService : ComponentService() {
             val notification = notificationInteractor.createRecordingNotification(audioSource)
             startForeground(notificationId, notification)
             recorder.start()
+            extras.start(displayId, captureTarget == null)
         } catch (e: Exception) {
             screenRecordingPreferenceRepository.maybeRestoreSetting()
             Slog.e(tag, "Error starting screen recording", e)
@@ -201,6 +209,7 @@ open class ScreenRecordingService : ComponentService() {
 
     private fun RecordingContext.stopRecording(@StopReason reason: Int) {
         var recordingUri: Uri? = null
+        extras.stop()
         try {
             recordingUri = recorder.getRecordingUri()
             Slog.d(tag, "Stopping screen recording reason=$reason")

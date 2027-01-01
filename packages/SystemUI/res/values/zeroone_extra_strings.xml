@@ -453,4 +453,8 @@
     <string name="notification_force_stop">Force stop</string>
     <string name="notification_force_stop_question">Force stop <xliff:g id="app" example="Mail">%1$s</xliff:g>?</string>
     <string name="notification_force_stop_text">It closes at once and sends no notifications until you open it again.</string>
+    <!-- Shown when the front camera cannot be opened for a screen recording [CHAR LIMIT=80] -->
+    <string name="screenrecord_camera_unavailable">Selfie camera unavailable. The recording goes on.</string>
+    <!-- For screen readers: the picture of the front camera in a screen recording -->
+    <string name="screenrecord_camera_preview">Selfie camera. Drag it to move it.</string>
 </resources>
