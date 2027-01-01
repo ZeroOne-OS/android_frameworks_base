@@ -498,10 +498,15 @@ public class PhoneStatusBarPolicy
         return mAdapter;
     }
 
-    private final void updateNfc() {
-        final boolean enabled = getAdapter() != null && getAdapter().isEnabled();
-        mIconController.setIconVisibility(mSlotNfc, enabled);
-        mPolicyIconsRepository.isNfcEnabled().setValue(enabled);
+    private void updateNfc() {
+        mUiBgExecutor.execute(() -> {
+            final NfcAdapter adapter = getAdapter();
+            final boolean enabled = adapter != null && adapter.isEnabled();
+            mMainExecutor.execute(() -> {
+                mIconController.setIconVisibility(mSlotNfc, enabled);
+                mPolicyIconsRepository.isNfcEnabled().setValue(enabled);
+            });
+        });
     }
 
     private void updateVolumeZen() {

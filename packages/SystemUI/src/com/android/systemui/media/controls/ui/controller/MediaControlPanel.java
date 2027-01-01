@@ -325,6 +325,10 @@ public class MediaControlPanel {
      * Clean up seekbar and controller when panel is destroyed
      */
     public void onDestroy() {
+        if (mController != null) {
+            mController.unregisterCallback(mCb);
+            mController = null;
+        }
         if (mColorSchemeTransition != null) {
             mColorSchemeTransition.cancel();
         }
@@ -515,6 +519,9 @@ public class MediaControlPanel {
             mToken = token;
         }
 
+        if (mController != null) {
+            mController.unregisterCallback(mCb);
+        }
         if (mToken != null) {
             mController = new MediaController(mContext, mToken);
             mController.registerCallback(mCb);
@@ -915,6 +922,8 @@ public class MediaControlPanel {
                             darkTheme, ThemeStyle.CONTENT);
                 } catch (PackageManager.NameNotFoundException e) {
                     Log.w(TAG, "Cannot find icon for package " + data.getPackageName(), e);
+                    mutableColorScheme = new ColorScheme(ColorScheme.GOOGLE_BLUE,
+                            darkTheme, ThemeStyle.CONTENT);
                 }
             }
 
@@ -1002,7 +1011,11 @@ public class MediaControlPanel {
                     Log.d(TAG, "Cannot load wallpaper color from a recycled bitmap");
                     return null;
                 }
-                return WallpaperColors.fromBitmap(artworkBitmap);
+                try {
+                    return WallpaperColors.fromBitmap(artworkBitmap);
+                } catch (Exception e) {
+                    return null;
+                }
             } else {
                 Drawable artworkDrawable = artworkIcon.loadDrawable(mContext);
                 if (artworkDrawable != null) {
@@ -1568,7 +1581,7 @@ public class MediaControlPanel {
      private final MediaController.Callback mCb = new MediaController.Callback() { 
          @Override 
          public void onMetadataChanged(MediaMetadata metadata) { 
-            if (metadata != null) { 
+            if (metadata != null && mMediaViewHolder != null) { 
                  String title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE); 
                  String artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST); 
                  mMediaViewHolder.getTitleText().setText(title); 
