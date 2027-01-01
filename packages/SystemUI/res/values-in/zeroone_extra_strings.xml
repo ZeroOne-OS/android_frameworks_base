@@ -209,4 +209,6 @@
     <string name="notification_force_stop_text">Aplikasi langsung ditutup dan tidak mengirim notifikasi sampai Anda membukanya lagi.</string>
     <string name="screenrecord_camera_unavailable">Kamera selfie tidak tersedia. Perekaman tetap berjalan.</string>
     <string name="screenrecord_camera_preview">Kamera selfie. Seret untuk memindahkannya.</string>
+    <!-- Button next to copied text: copies the links in it again, without tracking codes -->
+    <string name="clipboard_clean_link">Bersihkan tautan</string>
 </resources>

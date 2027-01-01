@@ -111,4 +111,10 @@
 
     <!-- Whether to use Richtap vibration -->
     <java-symbol type="bool" name="config_usesRichtapVibration" />
+
+    <!-- Link cleaner -->
+    <java-symbol type="id" name="copy_clean" />
+    <java-symbol type="string" name="copy_clean" />
+    <java-symbol type="string" name="link_cleaner_cleaning" />
+    <java-symbol type="string" name="link_cleaner_open_failed" />
 </resources>

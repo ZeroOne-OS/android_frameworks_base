@@ -10,4 +10,9 @@
     <!-- Button that copies the url to the log of a crashed application -->
     <string name="aerr_copy">Salin URL log kerusakan</string>
     <string name="url_copy_success">URL berhasil disalin</string>
+
+    <!-- Menu of selected text: copies the links in it without tracking codes. Like "Copy" -->
+    <string name="copy_clean">Salin bersih</string>
+    <string name="link_cleaner_cleaning">Membersihkan tautan\u2026</string>
+    <string name="link_cleaner_open_failed">Tidak ada aplikasi yang dapat membuka tautan ini</string>
 </resources>

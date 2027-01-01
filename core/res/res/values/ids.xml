@@ -300,4 +300,6 @@
 
   <!-- View tag associating a view with the creator's/target application info. -->
   <item type="id" name="remote_views_application_info" />
+  <!-- "Copy clean" in the menu of selected text -->
+  <item type="id" name="copy_clean" />
 </resources>

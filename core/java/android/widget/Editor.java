@@ -190,13 +190,14 @@ public class Editor {
     private static final int ACTION_MODE_MENU_ITEM_ORDER_ASSIST = 0;
     private static final int ACTION_MODE_MENU_ITEM_ORDER_CUT = 4;
     private static final int ACTION_MODE_MENU_ITEM_ORDER_COPY = 5;
-    private static final int ACTION_MODE_MENU_ITEM_ORDER_PASTE = 6;
-    private static final int ACTION_MODE_MENU_ITEM_ORDER_SHARE = 7;
-    private static final int ACTION_MODE_MENU_ITEM_ORDER_LOOK_UP = 8;
-    private static final int ACTION_MODE_MENU_ITEM_ORDER_SELECT_ALL = 9;
-    private static final int ACTION_MODE_MENU_ITEM_ORDER_REPLACE = 10;
-    private static final int ACTION_MODE_MENU_ITEM_ORDER_AUTOFILL = 11;
-    private static final int ACTION_MODE_MENU_ITEM_ORDER_PASTE_AS_PLAIN_TEXT = 12;
+    private static final int ACTION_MODE_MENU_ITEM_ORDER_COPY_CLEAN = 6;
+    private static final int ACTION_MODE_MENU_ITEM_ORDER_PASTE = 7;
+    private static final int ACTION_MODE_MENU_ITEM_ORDER_SHARE = 8;
+    private static final int ACTION_MODE_MENU_ITEM_ORDER_LOOK_UP = 9;
+    private static final int ACTION_MODE_MENU_ITEM_ORDER_SELECT_ALL = 10;
+    private static final int ACTION_MODE_MENU_ITEM_ORDER_REPLACE = 11;
+    private static final int ACTION_MODE_MENU_ITEM_ORDER_AUTOFILL = 12;
+    private static final int ACTION_MODE_MENU_ITEM_ORDER_PASTE_AS_PLAIN_TEXT = 13;
     private static final int ACTION_MODE_MENU_ITEM_ORDER_SECONDARY_ASSIST_ACTIONS_START = 50;
     private static final int ACTION_MODE_MENU_ITEM_ORDER_PROCESS_TEXT_INTENT_ACTIONS_START = 100;
 
@@ -4805,6 +4806,7 @@ public class Editor {
                         .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
             }
 
+            updateCopyCleanItem(menu);
             updateSelectAllItem(menu);
             updateReplaceItem(menu);
             mHelper.updateAssistMenuItems(menu, null);
@@ -4812,6 +4814,7 @@ public class Editor {
 
         @Override
         public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
+            updateCopyCleanItem(menu);
             updateSelectAllItem(menu);
             updateReplaceItem(menu);
             mHelper.updateAssistMenuItems(menu, null);
@@ -4830,6 +4833,18 @@ public class Editor {
                 return customCallback.onPrepareActionMode(mode, menu);
             }
             return true;
+        }
+
+        private void updateCopyCleanItem(Menu menu) {
+            boolean canCopyClean = mTextView.canCopyClean();
+            boolean copyCleanItemExists = menu.findItem(TextView.ID_COPY_CLEAN) != null;
+            if (canCopyClean && !copyCleanItemExists) {
+                menu.add(Menu.NONE, TextView.ID_COPY_CLEAN, ACTION_MODE_MENU_ITEM_ORDER_COPY_CLEAN,
+                        com.android.internal.R.string.copy_clean)
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+            } else if (!canCopyClean && copyCleanItemExists) {
+                menu.removeItem(TextView.ID_COPY_CLEAN);
+            }
         }
 
         private void updateSelectAllItem(Menu menu) {

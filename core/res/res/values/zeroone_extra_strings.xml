@@ -36,4 +36,9 @@
     <string name="app_lock_credential_continue">Continue</string>
     <string name="app_lock_credential_set_done">App Lock credential set</string>
     <string name="app_lock_credential_cleared">App Lock credential removed</string>
+
+    <!-- Menu of selected text: copies the links in it without tracking codes. Like "Copy" -->
+    <string name="copy_clean">Copy clean</string>
+    <string name="link_cleaner_cleaning">Cleaning the link\u2026</string>
+    <string name="link_cleaner_open_failed">No app can open this link</string>
 </resources>
