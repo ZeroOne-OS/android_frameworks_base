@@ -203,4 +203,6 @@
     <string name="dynamic_island_alarm_in_hours">%1$d óra múlva</string>
     <string name="dynamic_island_alarm_in_hours_minutes">%1$d óra %2$d perc múlva</string>
     <string name="dynamic_island_alarm_in_days">%1$d nap múlva</string>
+    <!-- Button next to copied text: copies the links in it again, without tracking codes -->
+    <string name="clipboard_clean_link">Link tisztítása</string>
 </resources>

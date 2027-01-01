@@ -10,4 +10,9 @@
     <!-- Button that copies the url to the log of a crashed application -->
     <string name="aerr_copy">Az összeomlási napló URL-jének másolása</string>
     <string name="url_copy_success">Az URL sikeresen másolva</string>
+
+    <!-- Menu of selected text: copies the links in it without tracking codes. Like "Copy" -->
+    <string name="copy_clean">Másolás tisztán</string>
+    <string name="link_cleaner_cleaning">Link tisztítása\u2026</string>
+    <string name="link_cleaner_open_failed">Nincs app, amely megnyitná ezt a linket</string>
 </resources>

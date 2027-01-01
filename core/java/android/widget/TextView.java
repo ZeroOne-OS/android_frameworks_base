@@ -250,6 +250,7 @@ import com.android.internal.accessibility.util.AccessibilityUtils;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.graphics.ColorUtils;
 import com.android.internal.inputmethod.EditableInputConnection;
+import com.android.internal.linkcleaner.LinkCleaner;
 import com.android.internal.logging.MetricsLogger;
 import com.android.internal.logging.nano.MetricsProto.MetricsEvent;
 import com.android.internal.util.ArrayUtils;
@@ -15320,6 +15321,7 @@ public class TextView extends View implements ViewTreeObserver.OnPreDrawListener
     static final int ID_REPLACE = android.R.id.replaceText;
     static final int ID_ASSIST = android.R.id.textAssist;
     static final int ID_AUTOFILL = android.R.id.autofill;
+    static final int ID_COPY_CLEAN = com.android.internal.R.id.copy_clean;
 
     /**
      * Called when a context menu option for the text view is selected.  Currently
@@ -15391,6 +15393,14 @@ public class TextView extends View implements ViewTreeObserver.OnPreDrawListener
                         com.android.internal.R.string.failed_to_copy_to_clipboard,
                         Toast.LENGTH_SHORT).show();
             }
+            return true;
+        } else if (id == ID_COPY_CLEAN) {
+            min = Math.max(0, Math.min(getSelectionStart(), getSelectionEnd()));
+            max = Math.max(0, Math.max(getSelectionStart(), getSelectionEnd()));
+            LinkCleaner.copyClean(getContext(), getClipboardManagerForUser(),
+                    getTransformedText(min, max),
+                    () -> sLastCutCopyOrTextChangedTime = SystemClock.uptimeMillis());
+            stopTextActionMode();
             return true;
         } else if (id == ID_REPLACE) {
             if (mEditor != null) {
@@ -15785,6 +15795,16 @@ public class TextView extends View implements ViewTreeObserver.OnPreDrawListener
         }
 
         return false;
+    }
+
+    boolean canCopyClean() {
+        if (!canCopy()) {
+            return false;
+        }
+        final int min = Math.min(getSelectionStart(), getSelectionEnd());
+        final int max = Math.max(getSelectionStart(), getSelectionEnd());
+        return max - min <= LinkCleaner.MAX_SCANNED_LENGTH
+                && LinkCleaner.canClean(getContext(), mText.subSequence(min, max));
     }
 
     boolean canReplace() {

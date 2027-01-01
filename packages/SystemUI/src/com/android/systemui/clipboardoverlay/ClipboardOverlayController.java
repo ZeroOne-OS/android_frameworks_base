@@ -302,6 +302,8 @@ public class ClipboardOverlayController implements ClipboardListener.ClipboardOv
         if (model.getType() != ClipboardModel.Type.OTHER) {
             mView.showShareChip();
         }
+        CleanLinkChip.offer(mView, model, () -> mClipboardModel, mUserTracker.getUserContext(),
+                mBgExecutor, mTimeoutHandler);
     }
 
     private boolean shouldShowMinimized(WindowInsets insets) {

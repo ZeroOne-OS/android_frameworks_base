@@ -36,6 +36,7 @@ import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Region;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
@@ -100,6 +101,7 @@ public class ClipboardOverlayView extends DraggableConstraintLayout {
     private LinearLayout mMinimizedPreview;
     private View mPreviewBorder;
     private View mShareChip;
+    private View mCleanLinkChip;
     private View mRemoteCopyChip;
     private View mActionContainerBackground;
     private View mIndicationContainer;
@@ -350,6 +352,7 @@ public class ClipboardOverlayView extends DraggableConstraintLayout {
             mActionContainer.removeView(chip);
         }
         mActionChips.clear();
+        mCleanLinkChip = null;
     }
 
     Animator getMinimizedFadeoutAnimation() {
@@ -495,6 +498,25 @@ public class ClipboardOverlayView extends DraggableConstraintLayout {
         View chip = constructShelfActionChip(action, onFinish);
         mActionContainer.addView(chip);
         mActionChips.add(chip);
+    }
+
+    void setCleanLinkChip(CharSequence label, Drawable icon, Runnable onTapped) {
+        if (mCleanLinkChip != null) {
+            return;
+        }
+        mActionContainerBackground.setVisibility(View.VISIBLE);
+        mCleanLinkChip = LayoutInflater.from(mContext).inflate(
+                R.layout.shelf_action_chip, mActionContainer, false);
+        mActionButtonViewBinder.bind(mCleanLinkChip, ActionButtonViewModel.Companion.withNextId(
+                new ActionButtonAppearance(icon, label, label, true), new Function0<>() {
+                    @Override
+                    public Unit invoke() {
+                        onTapped.run();
+                        return null;
+                    }
+                }));
+        mActionContainer.addView(mCleanLinkChip);
+        mActionChips.add(mCleanLinkChip);
     }
 
     private void showSinglePreview(View v) {

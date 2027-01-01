@@ -457,4 +457,6 @@
     <string name="screenrecord_camera_unavailable">Selfie camera unavailable. The recording goes on.</string>
     <!-- For screen readers: the picture of the front camera in a screen recording -->
     <string name="screenrecord_camera_preview">Selfie camera. Drag it to move it.</string>
+    <!-- Button next to copied text: copies the links in it again, without tracking codes -->
+    <string name="clipboard_clean_link">Clean link</string>
 </resources>
