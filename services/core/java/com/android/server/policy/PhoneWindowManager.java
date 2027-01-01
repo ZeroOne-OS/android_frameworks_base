@@ -490,6 +490,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     WindowManagerInternal mWindowManagerInternal;
     PowerManager mPowerManager;
     private final ZeroOnePocketMode mPocketMode = new ZeroOnePocketMode(this);
+    private final ZeroOneDoubleTapPulse mDoubleTapPulse = new ZeroOneDoubleTapPulse(this);
     ActivityManagerInternal mActivityManagerInternal;
     IActivityManager mActivityManagerService;
     ActivityTaskManagerInternal mActivityTaskManagerInternal;
@@ -5657,7 +5658,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 notifyKeyGestureCompletedOnActionUp(event,
                         KeyGestureEvent.KEY_GESTURE_TYPE_WAKEUP);
                 result &= ~ACTION_PASS_TO_USER;
-                isWakeKey = true;
+                isWakeKey = !mDoubleTapPulse.onWakeUpKey(event, interactive, isInjected,
+                        this::isDozeMode);
                 break;
             }
 
