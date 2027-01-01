@@ -205,4 +205,6 @@
     <string name="dynamic_island_alarm_in_days">%1$d nap múlva</string>
     <!-- Button next to copied text: copies the links in it again, without tracking codes -->
     <string name="clipboard_clean_link">Link tisztítása</string>
+    <!-- Quick settings tile: dots at the edges that move with the vehicle, against travel sickness -->
+    <string name="quick_settings_motion_cues_label">Mozgásjelzők</string>
 </resources>

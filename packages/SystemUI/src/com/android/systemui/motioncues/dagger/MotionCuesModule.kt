@@ -21,6 +21,7 @@ import android.view.WindowManager
 import com.android.systemui.CoreStartable
 import com.android.systemui.motioncues.MotionCuesCommand
 import com.android.systemui.motioncues.MotionCuesManager
+import com.android.systemui.motioncues.MotionCuesSensorController
 import com.android.systemui.motioncues.MotionCuesUi
 import com.android.systemui.statusbar.policy.ConfigurationController
 import dagger.Binds
@@ -40,6 +41,11 @@ abstract class MotionCuesModule {
     @IntoMap
     @ClassKey(MotionCuesCommand::class)
     abstract fun bindMotionCuesCommand(command: MotionCuesCommand): CoreStartable
+
+    @Binds
+    @IntoMap
+    @ClassKey(MotionCuesSensorController::class)
+    abstract fun bindMotionCuesSensorController(controller: MotionCuesSensorController): CoreStartable
 
     companion object {
         @JvmStatic

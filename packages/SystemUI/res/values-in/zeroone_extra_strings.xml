@@ -211,4 +211,6 @@
     <string name="screenrecord_camera_preview">Kamera selfie. Seret untuk memindahkannya.</string>
     <!-- Button next to copied text: copies the links in it again, without tracking codes -->
     <string name="clipboard_clean_link">Bersihkan tautan</string>
+    <!-- Quick settings tile: dots at the edges that move with the vehicle, against travel sickness -->
+    <string name="quick_settings_motion_cues_label">Isyarat gerakan</string>
 </resources>

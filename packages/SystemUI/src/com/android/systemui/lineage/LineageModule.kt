@@ -33,6 +33,7 @@ import com.android.systemui.qs.tiles.DataSwitchTile
 import com.android.systemui.qs.tiles.DnsTile
 import com.android.systemui.qs.tiles.HeadsUpTile
 import com.android.systemui.qs.tiles.LocaleTile
+import com.android.systemui.qs.tiles.MotionCuesTile
 import com.android.systemui.qs.tiles.MusicTile
 import com.android.systemui.qs.tiles.NrSaTile
 import com.android.systemui.qs.tiles.PowerShareTile
@@ -83,6 +84,12 @@ interface LineageModule {
     @IntoMap
     @StringKey(CPUInfoTile.TILE_SPEC)
     fun CPUInfoTile(cpuInfoTile: CPUInfoTile): QSTileImpl<*>
+
+    /** Inject MotionCuesTile into tileMap in QSModule */
+    @Binds
+    @IntoMap
+    @StringKey(MotionCuesTile.TILE_SPEC)
+    fun bindMotionCuesTile(motionCuesTile: MotionCuesTile): QSTileImpl<*>
 
     /** Inject AdaptiveToneTile into tileMap in QSModule */
     @Binds
@@ -241,6 +248,21 @@ interface LineageModule {
         const val VPN_TETHERING_TILE_SPEC = "vpn_tethering"
         const val VPN_TILE_SPEC = "vpn"
         const val WIFI_TILE_SPEC = "wifilegacy"
+
+        @Provides
+        @IntoMap
+        @StringKey(MotionCuesTile.TILE_SPEC)
+        fun provideMotionCuesTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(MotionCuesTile.TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = R.drawable.ic_qs_motion_cues,
+                        labelRes = R.string.quick_settings_motion_cues_label
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.ACCESSIBILITY,
+            )
 
         @Provides
         @IntoMap
