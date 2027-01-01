@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.approachLayout
@@ -151,6 +152,7 @@ import com.android.systemui.qs.panels.ui.compose.QsShadeComponentsColumn
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileDetails
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.verticalSquish
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneControlCenterLayout
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQsPreset
 import com.android.systemui.qs.panels.ui.compose.zeroone.ZeroOneQuickControlCenterLayout
@@ -747,10 +749,16 @@ constructor(
                             listening = isListening,
                         )
                     }
+                val sliderSquishModifier =
+                    Modifier.verticalSquish { squishiness }
+                        .clipToBounds()
+                        .graphicsLayer {
+                            alpha = ((squishiness - 0.1f) / 0.9f).coerceIn(0f, 1f)
+                        }
                 val BrightnessSlider =
                     @Composable {
                         if (viewModel.isBrightnessSliderVisibleInQqs) {
-                            Element(Elements.BrightnessSlider, Modifier) {
+                            Element(Elements.BrightnessSlider, sliderSquishModifier) {
                                 AlwaysDarkMode {
                                     BrightnessSliderContainer(
                                         viewModel =
@@ -778,7 +786,7 @@ constructor(
                 val VolumeSlider =
                     @Composable {
                         if (viewModel.isVolumeSliderVisibleInQqs && volumeSliderViewModel != null) {
-                            Element(Elements.VolumeSlider, Modifier) {
+                            Element(Elements.VolumeSlider, sliderSquishModifier) {
                                 QsVolumeSliderRow(
                                     viewModel = volumeSliderViewModel,
                                     onSettingsClicked = {},
