@@ -489,8 +489,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     WindowManagerFuncs mWindowManagerFuncs;
     WindowManagerInternal mWindowManagerInternal;
     PowerManager mPowerManager;
-    private final ZeroOnePocketMode mPocketMode = new ZeroOnePocketMode(this);
+    final ZeroOnePocketMode mPocketMode = new ZeroOnePocketMode(this);
     private final ZeroOneDoubleTapPulse mDoubleTapPulse = new ZeroOneDoubleTapPulse(this);
+    private final ZeroOneGestureActions mGestureActions = new ZeroOneGestureActions(this);
+    private ZeroOneShakeGesture mShakeGesture;
     ActivityManagerInternal mActivityManagerInternal;
     IActivityManager mActivityManagerService;
     ActivityTaskManagerInternal mActivityTaskManagerInternal;
@@ -2319,7 +2321,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         mInputManager.injectInputEvent(upEvent, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC);
     }
 
-    private void performKeyAction(Action action, KeyEvent event) {
+    void performKeyAction(Action action, KeyEvent event) {
         // By default, pass INVOCATION_TYPE_UNKNOWN to launch assistant.
         performKeyAction(action, event, AssistUtils.INVOCATION_TYPE_UNKNOWN);
     }
@@ -2680,11 +2682,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
 
         mHandler = new PolicyHandler(injector.getLooper());
         mScreenshotHelper = new ScreenshotHelper(mContext);
-        mSwipeToScreenshot = new SwipeToScreenshotListener(mContext, () -> {
-                if (!mPocketMode.mPocketLockShowing) {
-                    takeScreenshot(TAKE_SCREENSHOT_FULLSCREEN, SCREENSHOT_KEY_OTHER);
-                }
-            });
+        mSwipeToScreenshot = new SwipeToScreenshotListener(mContext,
+                () -> mGestureActions.perform(Settings.System.THREE_FINGER_GESTURE_ACTION,
+                        Action.SCREENSHOT, "Three-finger swipe"));
+        mShakeGesture = new ZeroOneShakeGesture(this, mGestureActions, mHandler);
         mWakeGestureListener = new MyWakeGestureListener(mContext, mHandler);
         mSettingsObserver = new SettingsObserver(mHandler);
         mSettingsObserver.observe();
@@ -6368,6 +6369,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         if (mPocketMode.mPocketManager != null) {
             mPocketMode.mPocketManager.onInteractiveChanged(false);
         }
+        mShakeGesture.onScreenOn(false);
     }
 
     // Called on the PowerManager's Notifier thread.
@@ -6453,6 +6455,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         if (mPocketMode.mPocketManager != null) {
             mPocketMode.mPocketManager.onInteractiveChanged(true);
         }
+        mShakeGesture.onScreenOn(true);
     }
 
     // Called on the PowerManager's Notifier thread.
@@ -6905,6 +6908,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             mPocketMode.mPocketManager.addCallback(mPocketMode.mPocketCallback);
             mPocketMode.mPocketLock = new PocketLock(mContext);
         }
+        mShakeGesture.systemReady();
 
         mVrManagerInternal = LocalServices.getService(VrManagerInternal.class);
         if (mVrManagerInternal != null) {
@@ -7435,7 +7439,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         return true;
     }
 
-    private void performHapticFeedback(int effectId, String reason) {
+    void performHapticFeedback(int effectId, String reason) {
         performHapticFeedback(effectId, reason, 0 /* flags */);
     }
 
@@ -7492,6 +7496,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     public void setCurrentUserLw(int newUserId) {
         mCurrentUserId = newUserId;
         mKeyguardDelegate.setCurrentUser(newUserId);
+        mShakeGesture.onUserSwitched();
         StatusBarManagerInternal statusBar = getStatusBarManagerInternal();
         if (statusBar != null) {
             statusBar.setCurrentUser(newUserId);
