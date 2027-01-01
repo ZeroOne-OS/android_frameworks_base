@@ -2299,6 +2299,13 @@ public class AudioSystem
     }
 
     /**
+     * Keeps the media playback of these UIDs on the built-in speaker while headphones or a
+     * Bluetooth speaker are connected. An empty array turns this off.
+     */
+    @Hide
+    public static native int setSpeakerPinnedUids(int[] uids);
+
+    /**
      * Send the current audio mode to audio policy manager and audio HAL.
      *
      * @param state the audio mode
