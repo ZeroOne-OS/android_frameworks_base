@@ -934,11 +934,18 @@ public class PhoneUdfpsController implements UdfpsController {
             mUdfpsAnimation = null;
         }
         if (mSensorProps != null) {
-            mUdfpsAnimation = new UdfpsAnimation(mContext, mWindowManager, mSensorProps, mAuthController);
-            if (mUdfpsAnimation != null) {
-                mUdfpsAnimation.updatePosition();
+            mUdfpsAnimation = new UdfpsAnimation(mContext, mWindowManager, mSensorProps);
+            if (mOverlay != null) {
+                setAnimationKeyguard(mOverlay.getRequestReason());
             }
         }
+    }
+
+    private void setAnimationKeyguard(int requestReason) {
+        mUdfpsAnimation.setIsKeyguard(
+                requestReason == REASON_AUTH_KEYGUARD
+                        || mKeyguardStateController.isShowing()
+                        || mStatusBarStateController.isDozing());
     }
 
     /**
@@ -995,10 +1002,7 @@ public class PhoneUdfpsController implements UdfpsController {
         final int requestReason = overlay.getRequestReason();
 
         if (mUdfpsAnimation != null) {
-            mUdfpsAnimation.setIsKeyguard(
-                    requestReason == REASON_AUTH_KEYGUARD
-                            || mKeyguardStateController.isShowing()
-                            || mStatusBarStateController.isDozing());
+            setAnimationKeyguard(requestReason);
         }
 
         if (requestReason == REASON_AUTH_KEYGUARD
