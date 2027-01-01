@@ -47,6 +47,7 @@ import com.android.systemui.res.R;
 import com.android.systemui.shade.TouchLogger;
 import com.android.systemui.shade.ui.ShadeColors;
 import com.android.systemui.statusbar.NotificationShelf;
+import com.android.systemui.statusbar.SurfaceBlurSettings;
 import com.android.systemui.statusbar.notification.FakeShadowView;
 import com.android.systemui.statusbar.notification.NotificationUtils;
 import com.android.systemui.statusbar.notification.SourceType;
@@ -133,6 +134,7 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
      */
     protected boolean mIsStackLayoutVisible;
     protected boolean mIsBlurSupported;
+    private final Runnable mOpacityListener = this::updateBackgroundTint;
 
     public ActivatableNotificationView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -774,7 +776,8 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
 
     /** Hook for subclasses to adjust translucent row background opacity (e.g. heads-ups). */
     protected int adjustTransparentBgColor(int color) {
-        return color;
+        return SurfaceBlurSettings.applyOpacity(
+                color, SurfaceBlurSettings.getNotificationOpacity(mOnKeyguard));
     }
 
     private int getRippleColor() {
@@ -919,8 +922,18 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     }
 
     @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        SurfaceBlurSettings.addNotificationOpacityListener(mOpacityListener);
+        if (SurfaceBlurSettings.getNotificationOpacity(mOnKeyguard) >= 0) {
+            updateBackgroundTint();
+        }
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        SurfaceBlurSettings.removeNotificationOpacityListener(mOpacityListener);
         if (!mOnDetachResetRoundness.isEmpty()) {
             for (SourceType sourceType : mOnDetachResetRoundness) {
                 requestRoundnessReset(sourceType);
