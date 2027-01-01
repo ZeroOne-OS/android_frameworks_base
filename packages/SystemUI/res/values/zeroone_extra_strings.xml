@@ -447,4 +447,14 @@
     <string name="zeroone_island_battery_low">Battery is low</string>
     <!-- Above the slider for how bright the flashlight is [CHAR LIMIT=40] -->
     <string name="zeroone_island_slide_to_dim">Slide to dim</string>
+    <!-- Button that saves a screenshot which is only in the clipboard yet [CHAR LIMIT=20] -->
+    <string name="screenshot_save_label">Save</string>
+    <!-- Button behind a long press on a notification, and title of the question it asks -->
+    <string name="notification_force_stop">Force stop</string>
+    <string name="notification_force_stop_question">Force stop <xliff:g id="app" example="Mail">%1$s</xliff:g>?</string>
+    <string name="notification_force_stop_text">It closes at once and sends no notifications until you open it again.</string>
+    <!-- Shown when the front camera cannot be opened for a screen recording [CHAR LIMIT=80] -->
+    <string name="screenrecord_camera_unavailable">Selfie camera unavailable. The recording goes on.</string>
+    <!-- For screen readers: the picture of the front camera in a screen recording -->
+    <string name="screenrecord_camera_preview">Selfie camera. Drag it to move it.</string>
 </resources>

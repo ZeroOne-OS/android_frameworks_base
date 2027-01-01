@@ -30,6 +30,7 @@ import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.hardware.input.InputManager;
+import android.provider.Settings;
 import android.telephony.PinResult;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
@@ -117,6 +118,12 @@ public class KeyguardSimPinViewController
         mKeyguardUpdateMonitor = keyguardUpdateMonitor;
         mTelephonyManager = telephonyManager;
         mSimImageView = mView.findViewById(R.id.keyguard_sim);
+    }
+
+    @Override
+    protected boolean isPinScrambled(int userId) {
+        return Settings.System.getIntForUser(getContext().getContentResolver(),
+                Settings.System.SIM_PIN_SCRAMBLE_LAYOUT, 0, userId) == 1;
     }
 
     @Override

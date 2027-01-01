@@ -104,6 +104,7 @@ public class AmbientDisplayConfiguration {
                 || pocketGestureEnabled(user)
                 || tapGestureEnabled(user)
                 || doubleTapGestureEnabled(user)
+                || pulseOnDoubleTapWakeKeyEnabled(user)
                 || quickPickupSensorEnabled(user)
                 || screenOffUdfpsEnabled(user);
     }
@@ -229,6 +230,24 @@ public class AmbientDisplayConfiguration {
     public boolean doubleTapGestureVibrate(int user) {
         return boolSettingDefaultOff(Settings.Secure.DOZE_DOUBLE_TAP_GESTURE_VIBRATE, user)
                 && doubleTapGestureEnabled(user);
+    }
+
+    /**
+     * Whether a double tap that the touchscreen reports as KEYCODE_WAKEUP shows the ambient
+     * display. A device with a double tap sensor has {@link #doubleTapGestureEnabled} for that.
+     */
+    @Hide
+    public boolean pulseOnDoubleTapWakeKeyEnabled(int user) {
+        return Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.DOZE_TRIGGER_DOUBLETAP, 0, user) != 0
+                && pulseOnDoubleTapWakeKeyAvailable();
+    }
+
+    @Hide
+    public boolean pulseOnDoubleTapWakeKeyAvailable() {
+        return mContext.getResources().getBoolean(R.bool.config_supportDoubleTapWake)
+                && ambientDisplayAvailable()
+                && !doubleTapSensorAvailable();
     }
 
     @Hide

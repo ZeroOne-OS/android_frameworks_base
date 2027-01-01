@@ -125,11 +125,8 @@ final class DisplayPowerState {
     }
 
     public void setScreenStateAnimator(int screenOffStyle, int screenOnStyle) {
-        if (mColorFade == null || !(mColorFade instanceof ColorFade)) {
-            if (mColorFade != null) {
-                mColorFade.dismiss();
-            }
-            mColorFade = new ColorFade(Display.DEFAULT_DISPLAY, mContext);
+        if (mColorFade == null) {
+            mColorFade = new ZeroOneScreenAnimator(Display.DEFAULT_DISPLAY, mContext);
         }
         mColorFade.setAnimationStyles(screenOffStyle, screenOnStyle);
     }

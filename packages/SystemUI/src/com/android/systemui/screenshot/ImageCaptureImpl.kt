@@ -17,6 +17,7 @@
 package com.android.systemui.screenshot
 
 import android.app.IActivityTaskManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.IWindowManager
@@ -35,6 +36,7 @@ private const val TAG = "ImageCaptureImpl"
 open class ImageCaptureImpl
 @Inject
 constructor(
+    private val context: Context,
     private val windowManager: IWindowManager,
     private val atmService: IActivityTaskManager,
     @Background private val bgContext: CoroutineDispatcher,
@@ -48,6 +50,13 @@ constructor(
         val buffer = syncScreenCapture.getBuffer()
         return buffer?.asBitmap()
     }
+
+    override fun captureScreenshot(displayId: Int, exclusionMask: Int): Bitmap? =
+        captureDisplay(
+            displayId,
+            ZeroOneScreenshotOptions.cropOf(context, displayId),
+            exclusionMask,
+        )
 
     override suspend fun captureTask(taskId: Int): Bitmap? {
         val snapshot =

@@ -121,6 +121,7 @@ public class ImageWallpaper extends WallpaperService {
         static final int MIN_SURFACE_HEIGHT = 128;
         private Bitmap mBitmap;
         private boolean mWideColorGamut = false;
+        private WallpaperEffects mEffects;
 
         /*
          * Counter to unload the bitmap as soon as possible.
@@ -199,6 +200,7 @@ public class ImageWallpaper extends WallpaperService {
             getDisplayContext().getSystemService(DisplayManager.class)
                     .registerDisplayListener(this, null);
             getDisplaySizeAndUpdateColorExtractor();
+            mEffects = new WallpaperEffects(getDisplayContext(), this::redraw);
             Trace.endSection();
         }
 
@@ -210,6 +212,7 @@ public class ImageWallpaper extends WallpaperService {
                 if (displayManager != null) displayManager.unregisterDisplayListener(this);
             }
             mColorExtractor.cleanUp();
+            if (mEffects != null) mEffects.close();
         }
 
         @Override
@@ -265,6 +268,20 @@ public class ImageWallpaper extends WallpaperService {
             }
         }
 
+        /** Draws the same wallpaper again, with other effects. */
+        private void redraw() {
+            mLongExecutor.execute(() -> {
+                synchronized (mLock) {
+                    synchronized (mSurfaceLock) {
+                        // Without a surface it will be drawn anyway, once there is one
+                        if (mSurfaceHolder == null) return;
+                    }
+                    mDrawn = false;
+                    drawFrameInternal();
+                }
+            });
+        }
+
         private void drawFrameInternal() {
             // load the wallpaper if not already done
             if (!isBitmapLoaded()) {
@@ -298,7 +315,10 @@ public class ImageWallpaper extends WallpaperService {
             if (canvas != null) {
                 Rect dest = mSurfaceHolder.getSurfaceFrame();
                 try {
-                    canvas.drawBitmap(bitmap, null, dest, null);
+                    if (mEffects == null
+                            || !mEffects.draw(canvas, bitmap, dest, getWallpaperFlags())) {
+                        canvas.drawBitmap(bitmap, null, dest, null);
+                    }
                     mDrawn = true;
                 } finally {
                     surface.unlockCanvasAndPost(canvas);

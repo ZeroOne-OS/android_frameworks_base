@@ -22,5 +22,9 @@ interface ImageCapture {
 
     fun captureDisplay(displayId: Int, crop: Rect? = null, exclusionMask: Int = 0): Bitmap?
 
+    /** Captures what a screenshot shows of the display. */
+    fun captureScreenshot(displayId: Int, exclusionMask: Int): Bitmap? =
+        captureDisplay(displayId, exclusionMask = exclusionMask)
+
     suspend fun captureTask(taskId: Int): Bitmap?
 }

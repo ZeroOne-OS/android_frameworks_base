@@ -179,6 +179,18 @@
             android:padding="@*android:dimen/notification_margin"
             android:tint="@color/materialColorPrimary"/>
 
+        <!-- Force stops the app, if that is switched on -->
+        <ImageButton
+            android:id="@+id/force_stop"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            android:contentDescription="@string/notification_force_stop"
+            android:background="?android:attr/selectableItemBackground"
+            android:src="@drawable/ic_force_stop"
+            android:padding="@*android:dimen/notification_margin"
+            android:tint="@color/materialColorPrimary" />
+
         <!-- System notification settings -->
         <ImageButton
             android:id="@+id/info"

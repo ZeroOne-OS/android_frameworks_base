@@ -122,6 +122,7 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
     private boolean mLowQuality;
     private boolean mLongerDuration;
     private boolean mHEVC;
+    private ZeroOneRecordingExtras mExtras;
 
     @Inject
     public RecordingService(ScreenRecordUxController controller, @LongRunning Executor executor,
@@ -252,6 +253,8 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
                 if (startRecording()) {
                     updateState(true);
                     createRecordingNotification();
+                    mExtras = new ZeroOneRecordingExtras(this);
+                    mExtras.start(displayId, captureTarget == null);
                     mUiEventLogger.log(Events.ScreenRecordEvent.SCREEN_RECORD_START);
                 } else {
                     updateState(false);
@@ -355,6 +358,7 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
 
     @Override
     public void onDestroy() {
+        stopExtras();
         mController.removeCallback((ScreenRecordUxController.StateChangeCallback) mBinder);
         super.onDestroy();
     }
@@ -581,7 +585,15 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
                 getTag(), notificationIdForGroup, groupNotif, currentUser);
     }
 
+    private void stopExtras() {
+        if (mExtras != null) {
+            mExtras.stop();
+            mExtras = null;
+        }
+    }
+
     private void stopService(int userId, @StopReason int stopReason) {
+        stopExtras();
         if (userId == USER_ID_NOT_SPECIFIED) {
             userId = mUserContextTracker.getUserContext().getUserId();
             Log.w(getTag(), "Stopping service without specifying user! " + userId);

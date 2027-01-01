@@ -77,6 +77,12 @@ constructor(
             null,
             R.string.screenshot_open_in_folder_description,
         )
+    private val saveAppearance =
+        resolveIds(
+            R.drawable.ic_screenshot_save,
+            R.string.screenshot_save_label,
+            R.string.screenshot_save_label,
+        )
     private val shareAppearance =
         resolveIds(R.drawable.ic_screenshot_share, null, R.string.screenshot_share_description)
 
@@ -147,6 +153,15 @@ constructor(
                     Log.e(TAG, "Failed to create Intent for mediaStoreUri: ${result.uri} ")
                 }
             }
+        }
+
+    /** Whether the screenshot was only copied, so that it has to be saved by hand. */
+    fun offersSave(): Boolean = ZeroOneScreenshotOptions.clipboardOnly(context)
+
+    fun saveButton() =
+        ActionButton(saveAppearance) {
+            ZeroOneScreenshotClipboard.save(context, request)
+            actionExecutor.viewProxy.requestDismissal(null)
         }
 
     fun shareButton() =

@@ -64,7 +64,7 @@ constructor(
     private val statusBarStateController: StatusBarStateController,
     private val shadeLogger: ShadeLogger,
     private val dozeInteractor: DozeInteractor,
-    userTracker: UserTracker,
+    private val userTracker: UserTracker,
     tunerService: TunerService,
     dumpManager: DumpManager
 ) : GestureDetector.SimpleOnGestureListener(), Dumpable {
@@ -200,7 +200,13 @@ constructor(
         // checks MUST be on the ACTION_UP event.
         if (
             statusBarStateController.isDozing &&
-                (doubleTapEnabled || singleTapEnabled || doubleTapEnabledNative) &&
+                (doubleTapEnabled ||
+                    singleTapEnabled ||
+                    doubleTapEnabledNative ||
+                    // A double tap has shown this pulse, so the next one wakes the device.
+                    ambientDisplayConfiguration.pulseOnDoubleTapWakeKeyEnabled(
+                        userTracker.userId
+                    )) &&
                 !falsingManager.isProximityNear &&
                 !falsingManager.isFalseDoubleTap
         ) {

@@ -83,6 +83,9 @@ constructor(
 
     init {
         actionsCallback.providePreviewAction(actions.previewAction())
+        if (actions.offersSave()) {
+            actionsCallback.provideActionButton(actions.saveButton())
+        }
         actionsCallback.provideActionButton(actions.shareButton())
         if (screenCaptureRecordFeaturesInteractor.isLargeScreen) {
             actionsCallback.provideActionButton(actions.copyButton())
@@ -96,7 +99,10 @@ constructor(
             // thumbnail serves the same action.
             actionsCallback.provideActionButton(actions.editButton())
         }
-        actionsCallback.provideActionButton(actions.deleteButton(applicationScope))
+        if (!actions.offersSave()) {
+            // One that is only in the clipboard has no file to delete
+            actionsCallback.provideActionButton(actions.deleteButton(applicationScope))
+        }
 
         actionsCallback.provideActionButton(actions.lensButton())
     }

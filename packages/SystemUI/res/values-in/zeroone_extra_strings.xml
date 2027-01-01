@@ -203,4 +203,10 @@
     <string name="dynamic_island_alarm_in_hours">%1$d jam lagi</string>
     <string name="dynamic_island_alarm_in_hours_minutes">%1$d jam %2$d mnt lagi</string>
     <string name="dynamic_island_alarm_in_days">%1$d hari lagi</string>
+    <string name="screenshot_save_label">Simpan</string>
+    <string name="notification_force_stop">Paksa berhenti</string>
+    <string name="notification_force_stop_question">Paksa berhenti <xliff:g id="app" example="Mail">%1$s</xliff:g>?</string>
+    <string name="notification_force_stop_text">Aplikasi langsung ditutup dan tidak mengirim notifikasi sampai Anda membukanya lagi.</string>
+    <string name="screenrecord_camera_unavailable">Kamera selfie tidak tersedia. Perekaman tetap berjalan.</string>
+    <string name="screenrecord_camera_preview">Kamera selfie. Seret untuk memindahkannya.</string>
 </resources>

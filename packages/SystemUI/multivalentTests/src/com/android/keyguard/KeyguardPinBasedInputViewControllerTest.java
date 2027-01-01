@@ -146,6 +146,11 @@ public class KeyguardPinBasedInputViewControllerTest extends SysuiTestCase {
             public void onResume(int reason) {
                 super.onResume(reason);
             }
+
+            @Override
+            protected boolean isPinScrambled(int userId) {
+                return false;
+            }
         };
         mKeyguardPinViewController.init();
     }
