@@ -126,6 +126,7 @@ import com.android.systemui.user.domain.interactor.SelectedUserInteractor;
 import com.android.systemui.util.concurrency.DelayableExecutor;
 import com.android.systemui.util.concurrency.Execution;
 import com.android.systemui.util.time.SystemClock;
+import com.android.systemui.zeroone.FingerprintApps;
 
 import com.google.android.msdl.data.model.MSDLToken;
 import com.google.android.msdl.domain.MSDLPlayer;
@@ -759,8 +760,10 @@ public class PhoneUdfpsController implements UdfpsController {
         // Pilfer only once per gesture, don't pilfer for BP
         if (shouldPilfer && !mPointerPilfered
                 && getBiometricSessionType() != SESSION_BIOMETRIC_PROMPT) {
-            mInputManager.pilferPointers(
-                    mOverlay.getTouchOverlay().getViewRootImpl().getInputToken());
+            if (!FingerprintApps.takeTouches()) {
+                mInputManager.pilferPointers(
+                        mOverlay.getTouchOverlay().getViewRootImpl().getInputToken());
+            }
             mPointerPilfered = true;
         }
 

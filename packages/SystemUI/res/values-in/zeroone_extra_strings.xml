@@ -211,4 +211,6 @@
     <string name="screenrecord_camera_preview">Kamera selfie. Seret untuk memindahkannya.</string>
     <!-- Button next to copied text: copies the links in it again, without tracking codes -->
     <string name="clipboard_clean_link">Bersihkan tautan</string>
+    <!-- Above the apps around the fingerprint sensor, while no app is chosen yet [CHAR LIMIT=30] -->
+    <string name="fingerprint_apps_hint">Geser ke aplikasi</string>
 </resources>

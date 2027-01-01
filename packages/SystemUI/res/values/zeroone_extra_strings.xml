@@ -459,4 +459,6 @@
     <string name="screenrecord_camera_preview">Selfie camera. Drag it to move it.</string>
     <!-- Button next to copied text: copies the links in it again, without tracking codes -->
     <string name="clipboard_clean_link">Clean link</string>
+    <!-- Above the apps around the fingerprint sensor, while no app is chosen yet [CHAR LIMIT=30] -->
+    <string name="fingerprint_apps_hint">Slide to an app</string>
 </resources>

@@ -205,4 +205,6 @@
     <string name="dynamic_island_alarm_in_days">%1$d nap múlva</string>
     <!-- Button next to copied text: copies the links in it again, without tracking codes -->
     <string name="clipboard_clean_link">Link tisztítása</string>
+    <!-- Above the apps around the fingerprint sensor, while no app is chosen yet [CHAR LIMIT=30] -->
+    <string name="fingerprint_apps_hint">Csúsztasd az ujjad egy appra</string>
 </resources>
