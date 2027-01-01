@@ -300,6 +300,7 @@ public class NotificationInfo extends LinearLayout implements NotificationGuts.G
 
     @SuppressLint("WrongThread")
     private void bindHeader() {
+        NotificationForceStop.bind(this, mGutsContainer, mSbn);
         mPkgIcon = null;
         Notification notification = mSbn.getNotification();
         // filled in if missing during notification inflation, which must have happened if

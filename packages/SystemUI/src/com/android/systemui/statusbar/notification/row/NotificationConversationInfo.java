@@ -300,6 +300,7 @@ public class NotificationConversationInfo extends LinearLayout implements
     }
 
     private void bindHeader() {
+        NotificationForceStop.bind(this, mGutsContainer, mSbn);
         bindConversationDetails();
 
         // Delegate

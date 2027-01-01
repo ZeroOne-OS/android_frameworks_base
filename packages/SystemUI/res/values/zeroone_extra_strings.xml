@@ -449,4 +449,8 @@
     <string name="zeroone_island_slide_to_dim">Slide to dim</string>
     <!-- Button that saves a screenshot which is only in the clipboard yet [CHAR LIMIT=20] -->
     <string name="screenshot_save_label">Save</string>
+    <!-- Button behind a long press on a notification, and title of the question it asks -->
+    <string name="notification_force_stop">Force stop</string>
+    <string name="notification_force_stop_question">Force stop <xliff:g id="app" example="Mail">%1$s</xliff:g>?</string>
+    <string name="notification_force_stop_text">It closes at once and sends no notifications until you open it again.</string>
 </resources>
