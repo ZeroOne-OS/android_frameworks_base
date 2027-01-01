@@ -171,6 +171,11 @@ internal constructor(
         requestCallback: TakeScreenshotService.RequestCallback,
     ) {
         Assert.isMainThread()
+        screenshotHandler.defaultTimeoutMillis =
+            ZeroOneScreenshotOptions.previewTimeMs(
+                context,
+                SCREENSHOT_CORNER_DEFAULT_TIMEOUT_MILLIS,
+            )
         screenshotHandler.resetTimeout()
 
         packageLabel = runCatching {
@@ -562,6 +567,20 @@ internal constructor(
         finisher: Consumer<Uri?>,
         onResult: Consumer<ImageExporter.Result>,
     ) {
+        val bitmap = screenshot.bitmap
+        if (bitmap != null && ZeroOneScreenshotOptions.clipboardOnly(context)) {
+            ZeroOneScreenshotClipboard.copy(
+                context,
+                bitmap,
+                requestId,
+                bgExecutor,
+                mainExecutor,
+                finisher,
+                onResult,
+            )
+            return
+        }
+        ZeroOneScreenshotOptions.applyFormat(context, imageExporter)
         val future =
             imageExporter.export(
                 bgExecutor,

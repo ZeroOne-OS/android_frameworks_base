@@ -447,4 +447,6 @@
     <string name="zeroone_island_battery_low">Battery is low</string>
     <!-- Above the slider for how bright the flashlight is [CHAR LIMIT=40] -->
     <string name="zeroone_island_slide_to_dim">Slide to dim</string>
+    <!-- Button that saves a screenshot which is only in the clipboard yet [CHAR LIMIT=20] -->
+    <string name="screenshot_save_label">Save</string>
 </resources>

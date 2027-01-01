@@ -203,4 +203,5 @@
     <string name="dynamic_island_alarm_in_hours">%1$d jam lagi</string>
     <string name="dynamic_island_alarm_in_hours_minutes">%1$d jam %2$d mnt lagi</string>
     <string name="dynamic_island_alarm_in_days">%1$d hari lagi</string>
+    <string name="screenshot_save_label">Simpan</string>
 </resources>

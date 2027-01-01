@@ -21,6 +21,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display.DEFAULT_DISPLAY
 import android.view.GestureDetector
@@ -118,6 +119,7 @@ private constructor(
     private var gestureMoved = false
     private var pendingDoubleTap = false
     private var doubleTapObserverRegistered = false
+    private val tripleTap = StatusBarTripleTap(view.context)
 
     private val doubleTapToSleepObserver =
         object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -254,6 +256,7 @@ private constructor(
                 doubleTapToSleepObserver,
             )
             doubleTapObserverRegistered = true
+            tripleTap.attach()
             mView.setDoubleTapTouchListener { event -> onStatusBarTouchForDoubleTapToSleep(event) }
         } catch (t: RuntimeException) {
             Log.e(TAG, "Failed to set up status bar double-tap to sleep", t)
@@ -330,6 +333,7 @@ private constructor(
         if (doubleTapObserverRegistered) {
             context.contentResolver.unregisterContentObserver(doubleTapToSleepObserver)
             doubleTapObserverRegistered = false
+            tripleTap.detach()
         }
         mView.setDoubleTapTouchListener(null)
     }
@@ -353,7 +357,7 @@ private constructor(
      * from that tap can still expand the shade.
      */
     private fun onStatusBarTouchForDoubleTapToSleep(event: MotionEvent) {
-        if (!doubleTapToSleepEnabled) {
+        if (!doubleTapToSleepEnabled && !tripleTap.enabled) {
             return
         }
         when (event.actionMasked) {
@@ -373,17 +377,21 @@ private constructor(
                         abs(event.y - gestureDownY) > touchSlop
                 ) {
                     gestureMoved = true
+                    tripleTap.cancel()
                 }
             }
             MotionEvent.ACTION_UP -> {
-                if (!gestureMoved && pendingDoubleTap) {
+                if (!gestureMoved && tripleTap.onTap()) {
                     lastTapUpTime = 0L
                     pendingDoubleTap = false
-                    powerManager?.goToSleep(
-                        event.eventTime,
-                        PowerManager.GO_TO_SLEEP_REASON_POWER_BUTTON,
-                        0,
-                    )
+                } else if (!gestureMoved && pendingDoubleTap) {
+                    lastTapUpTime = 0L
+                    pendingDoubleTap = false
+                    if (tripleTap.enabled) {
+                        tripleTap.onDoubleTap { sleepOnDoubleTap(SystemClock.uptimeMillis()) }
+                    } else {
+                        sleepOnDoubleTap(event.eventTime)
+                    }
                 } else if (!gestureMoved) {
                     lastTapUpTime = event.eventTime
                     lastTapUpX = event.x
@@ -398,6 +406,12 @@ private constructor(
                 pendingDoubleTap = false
                 gestureMoved = true
             }
+        }
+    }
+
+    private fun sleepOnDoubleTap(eventTime: Long) {
+        if (doubleTapToSleepEnabled) {
+            powerManager?.goToSleep(eventTime, PowerManager.GO_TO_SLEEP_REASON_POWER_BUTTON, 0)
         }
     }
 

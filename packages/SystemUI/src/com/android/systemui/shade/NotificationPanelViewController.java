@@ -511,6 +511,7 @@ public final class NotificationPanelViewController implements
     private final NavigationBarController mNavigationBarController;
     private final int mDisplayId;
     private boolean mDoubleTapToSleepEnabled;
+    private boolean mStatusBarTripleTapEnabled;
     private GestureDetector mDoubleTapGesture;
     private boolean mBrightnessControl;
     private boolean mBrightnessControlLockscreen;
@@ -858,6 +859,8 @@ public final class NotificationPanelViewController implements
                         LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE,
                         mResources.getBoolean(org.lineageos.platform.internal.R.bool.
                                 config_dt2sGestureEnabledByDefault) ? 1 : 0) != 0;
+                mStatusBarTripleTapEnabled = Settings.System.getInt(mContentResolver,
+                        Settings.System.STATUS_BAR_TRIPLE_TAP_ACTION, 0) != 0;
             }
         };
         mBrightnessControlObserver = new ContentObserver(handler) {
@@ -3817,6 +3820,9 @@ public final class NotificationPanelViewController implements
             mContentResolver.registerContentObserver(LineageSettings.System.getUriFor(
                     LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE), false,
                     mDoubleTapToSleepObserver);
+            mContentResolver.registerContentObserver(Settings.System.getUriFor(
+                    Settings.System.STATUS_BAR_TRIPLE_TAP_ACTION), false,
+                    mDoubleTapToSleepObserver);
             mDoubleTapToSleepObserver.onChange(true);
             mContentResolver.registerContentObserver(Settings.System.getUriFor(
                     Settings.System.STATUS_BAR_BRIGHTNESS_CONTROL), false,
@@ -4232,7 +4238,9 @@ public final class NotificationPanelViewController implements
                 return false;
             }
 
-            if (mDoubleTapToSleepEnabled && !mPulsing && !mDozing) {
+            // A third tap may follow on the status bar: then StatusBarTripleTap decides
+            if (mDoubleTapToSleepEnabled && !mPulsing && !mDozing
+                    && !(mStatusBarTripleTapEnabled && mBarState == SHADE && isFullyCollapsed())) {
                 mDoubleTapGesture.onTouchEvent(event);
             }
 
