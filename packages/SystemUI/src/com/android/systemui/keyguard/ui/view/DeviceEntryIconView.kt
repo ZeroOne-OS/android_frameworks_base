@@ -91,10 +91,6 @@ constructor(
 
     private val fingerprintDrawable: UdfpsIconDrawable = UdfpsFpIconDrawable(context)
 
-    private val packageInstalled = com.android.internal.util.zeroone.zeroUtils.isPackageInstalled(
-        context, "org.derpfest.udfps.icons"
-    )
-
     private val udfpsIconObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
             rebuildIconDrawable()
@@ -122,12 +118,18 @@ constructor(
             udfpsIconObserver,
             UserHandle.USER_CURRENT,
         )
-        context.contentResolver.registerContentObserver(
-            Settings.System.getUriFor(Settings.System.UDFPS_ICON),
-            false,
-            udfpsIconObserver,
-            UserHandle.USER_CURRENT
-        )
+        for (key in listOf(
+            Settings.System.UDFPS_ICON,
+            Settings.System.UDFPS_ICON_PICTURE,
+            Settings.System.UDFPS_ICON_AOD,
+        )) {
+            context.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(key),
+                false,
+                udfpsIconObserver,
+                UserHandle.USER_CURRENT
+            )
+        }
         rebuildIconDrawable()
     }
 
@@ -306,9 +308,7 @@ constructor(
      * - Drawable properties can be updated using ImageView properties like imageTintList.
      */
     private fun setupIconStates() {
-        val customUdfpsIcon = packageInstalled && (Settings.System.getIntForUser(
-            mContext.contentResolver, Settings.System.UDFPS_ICON, 0, UserHandle.USER_CURRENT
-        ) != 0)
+        val customUdfpsIcon = fingerprintDrawable.load()
 
         // Lockscreen States
         // LOCK
@@ -358,7 +358,10 @@ constructor(
         ) != 0
         ambientRingDrawable =
             if (showRing) context.getDrawable(R.drawable.ic_udfps_ambient_ring) else null
-        val aodIcon = ambientRingDrawable ?: run {
+        val customAodIcon = customUdfpsIcon && Settings.System.getIntForUser(
+            context.contentResolver, Settings.System.UDFPS_ICON_AOD, 0, UserHandle.USER_CURRENT,
+        ) != 0
+        val aodIcon = ambientRingDrawable ?: if (customAodIcon) fingerprintDrawable else run {
             LottieCompositionFactory.fromRawRes(mContext, R.raw.udfps_aod_fp).addListener { result ->
                 aodFpDrawable.setComposition(result)
             }
