@@ -186,6 +186,25 @@ constructor(
                 )
                 .build()
 
+        val deleteAction: Notification.Action =
+            Notification.Action.Builder(
+                    Icon.createWithResource(context, R.drawable.ic_screenshot_delete),
+                    context.getString(R.string.delete),
+                    PendingIntent.getService(
+                        context,
+                        notificationId,
+                        Intent(context, ScreenRecordingService::class.java)
+                            .setAction(ScreenRecordingService.ACTION_DELETE)
+                            .putExtra(ScreenRecordingService.EXTRA_PATH, savedRecording.uri)
+                            .putExtra(
+                                ScreenRecordingService.EXTRA_NOTIFICATION_ID,
+                                notificationId,
+                            ),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                )
+                .build()
+
         val builder: Notification.Builder =
             Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_screenrecord)
@@ -200,6 +219,7 @@ constructor(
                     )
                 )
                 .addAction(shareAction)
+                .addAction(deleteAction)
                 .setAutoCancel(true)
                 .setGroup(GROUP_KEY_SAVED)
                 .addExtras(

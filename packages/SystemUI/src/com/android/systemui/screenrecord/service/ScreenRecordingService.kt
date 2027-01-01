@@ -109,6 +109,35 @@ open class ScreenRecordingService : ComponentService() {
                         intent.getIntExtra(EXTRA_STOP_REASON, StopReason.STOP_UNKNOWN),
                     )
                 }
+            ACTION_DELETE -> {
+                val deleteUri = intent.getParcelableExtra(EXTRA_PATH, Uri::class.java)
+                val notifId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
+                if (notifId != -1) {
+                    notificationInteractor.cancel(notifId)
+                }
+                closeSystemDialogs()
+                coroutineScope.launch {
+                    try {
+                        val deleted =
+                            withContext(backgroundContext) {
+                                if (deleteUri != null) {
+                                    contentResolver.delete(deleteUri, null, null)
+                                } else {
+                                    0
+                                }
+                            }
+                        if (deleted > 0) {
+                            showToast(R.string.screen_record_video_deleted)
+                        }
+                    } catch (e: Exception) {
+                        Slog.e(tag, "Error deleting screen recording", e)
+                    } finally {
+                        if (recordingContext == null) {
+                            stopSelf(startId)
+                        }
+                    }
+                }
+            }
         }
         return START_NOT_STICKY
     }
@@ -266,8 +295,14 @@ open class ScreenRecordingService : ComponentService() {
 
         const val ACTION_STOP =
             "com.android.systemui.screenrecord.ScreenRecordingService.ACTION_STOP"
+        const val ACTION_DELETE =
+            "com.android.systemui.screenrecord.ScreenRecordingService.ACTION_DELETE"
         const val EXTRA_STOP_REASON =
             "com.android.systemui.screenrecord.ScreenRecordingService.EXTRA_STOP_REASON"
+        const val EXTRA_PATH =
+            "com.android.systemui.screenrecord.ScreenRecordingService.EXTRA_PATH"
+        const val EXTRA_NOTIFICATION_ID =
+            "com.android.systemui.screenrecord.ScreenRecordingService.EXTRA_NOTIFICATION_ID"
     }
 }
 

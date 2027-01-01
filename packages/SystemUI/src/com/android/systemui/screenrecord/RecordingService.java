@@ -97,6 +97,7 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
     protected static final String ACTION_STOP_NOTIF =
             "com.android.systemui.screenrecord.STOP_FROM_NOTIF";
     protected static final String ACTION_SHARE = "com.android.systemui.screenrecord.SHARE";
+    protected static final String ACTION_DELETE = "com.android.systemui.screenrecord.DELETE";
     private static final String ACTION_SHOW_DIALOG = "com.android.systemui.screenrecord.SHOW_DIALOG";
     private static final String PERMISSION_SELF = "com.android.systemui.permission.SELF";
     protected static final String EXTRA_NOTIFICATION_ID = "notification_id";
@@ -297,6 +298,41 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
                 // Close quick shade
                 closeSystemDialogs();
                 break;
+            case ACTION_DELETE:
+                Uri deleteUri = intent.getParcelableExtra(EXTRA_PATH, Uri.class);
+                int deleteNotifId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, mNotificationId);
+                int deleteUserId = intent.getIntExtra(Intent.EXTRA_USER_HANDLE, currentUserId);
+                UserHandle deleteUser = UserHandle.of(deleteUserId);
+
+                mKeyguardDismissUtil.executeWhenUnlocked(() -> {
+                    mNotificationManager.cancelAsUser(null, deleteNotifId, deleteUser);
+                    mLongExecutor.execute(() -> {
+                        int deleted = 0;
+                        if (deleteUri != null) {
+                            try {
+                                deleted = getContentResolver().delete(deleteUri, null, null);
+                            } catch (Exception e) {
+                                Log.e(getTag(), "Error deleting screen recording", e);
+                            }
+                        }
+                        final boolean showDeleted = deleted > 0;
+                        mMainHandler.post(() -> {
+                            if (showDeleted) {
+                                Toast.makeText(
+                                        this,
+                                        R.string.screen_record_video_deleted,
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                            if (!mController.isRecording()) {
+                                stopSelf(startId);
+                            }
+                        });
+                    });
+                    return false;
+                }, false, false);
+
+                closeSystemDialogs();
+                break;
             case ACTION_SHOW_DIALOG:
                 if (mController != null) {
                     mController.createScreenRecordDialog(/* onStartRecordingClicked= */ null).show();
@@ -492,6 +528,19 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
                 .setGroup(GROUP_KEY_SAVED)
                 .addExtras(extras);
 
+        if (uri != null && getClass() == RecordingService.class) {
+            Notification.Action deleteAction = new Notification.Action.Builder(
+                    Icon.createWithResource(this, R.drawable.ic_screenshot_delete),
+                    getString(R.string.delete),
+                    PendingIntent.getService(
+                            this,
+                            mNotificationId,
+                            getDeleteIntent(this, uri),
+                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+                    .build();
+            builder.addAction(deleteAction);
+        }
+
         // Add thumbnail if available
         Icon thumbnail = recording != null ? recording.getThumbnail() : null;
         if (thumbnail != null) {
@@ -661,6 +710,14 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
         return new Intent(context, this.getClass()).setAction(ACTION_SHARE)
                 .putExtra(EXTRA_PATH, path)
                 .putExtra(EXTRA_NOTIFICATION_ID, mNotificationId);
+    }
+
+    private Intent getDeleteIntent(Context context, Uri path) {
+        return new Intent(context, this.getClass()).setAction(ACTION_DELETE)
+                .putExtra(EXTRA_PATH, path)
+                .putExtra(EXTRA_NOTIFICATION_ID, mNotificationId)
+                .putExtra(Intent.EXTRA_USER_HANDLE,
+                        mUserContextTracker.getUserContext().getUserId());
     }
 
     @Override
