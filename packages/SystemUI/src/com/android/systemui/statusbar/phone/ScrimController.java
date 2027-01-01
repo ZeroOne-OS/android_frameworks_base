@@ -1336,7 +1336,10 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             // Blur the notification scrim as needed. The blur is needed only when we show the
             // expanded shade behind the bouncer. Without it, the notification scrim outline is
             // visible behind the bouncer.
-            mNotificationsScrim.setBlurRadius(mState.getNotifBlurRadius());
+            mNotificationsScrim.setBlurRadius(
+                    com.android.systemui.statusbar.SurfaceBlurSettings.isHideNotificationScrim()
+                            ? 0
+                            : mState.getNotifBlurRadius());
         }
 
         // We also want to hide FLAG_SHOW_WHEN_LOCKED activities under the scrim.
@@ -1357,6 +1360,10 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                 && (mState == ScrimState.KEYGUARD || mState == ScrimState.SHADE_LOCKED)) {
             mBehindAlpha = 0;
             mNotificationsAlpha = 0;
+        }
+
+        if (com.android.systemui.statusbar.SurfaceBlurSettings.isHideNotificationScrim()) {
+            mNotificationsAlpha = 0f;
         }
 
         setScrimAlpha(mScrimInFront, mInFrontAlpha);

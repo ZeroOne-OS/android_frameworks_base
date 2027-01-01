@@ -62,6 +62,9 @@ object ShadeColors {
 
     @JvmStatic
     fun notificationScrim(context: Context, blurSupported: Boolean): Int {
+        if (SurfaceBlurSettings.isHideNotificationScrim()) {
+            return Color.TRANSPARENT
+        }
         return if (blurSupported) {
             notificationScrimStandard(context)
         } else {

@@ -321,6 +321,7 @@ public class SystemSettingsValidators {
                 new InclusiveIntegerRangeValidator(10, 90));
         VALIDATORS.put(System.SHADE_BLUR_OPACITY,
                 new InclusiveIntegerRangeValidator(-1, 100));
+        VALIDATORS.put(System.SHADE_HIDE_NOTIFICATION_SCRIM, BOOLEAN_VALIDATOR);
         VALIDATORS.put(System.HEADS_UP_BLUR, BOOLEAN_VALIDATOR);
         VALIDATORS.put(System.HEADS_UP_BLUR_INTENSITY,
                 new InclusiveIntegerRangeValidator(0, 200));
