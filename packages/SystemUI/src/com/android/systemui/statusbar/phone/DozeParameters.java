@@ -42,6 +42,7 @@ import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.doze.AlwaysOnDisplayPolicy;
 import com.android.systemui.doze.DozeScreenState;
 import com.android.systemui.dump.DumpManager;
+import com.android.systemui.edgelight.EdgeLightViewController;
 import com.android.systemui.keyguard.domain.interactor.DozeInteractor;
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor;
 import com.android.systemui.keyguard.shared.model.KeyguardState;
@@ -213,7 +214,8 @@ public class DozeParameters implements
     }
 
     public boolean getDozeSuspendDisplayStateSupported() {
-        return mResources.getBoolean(R.bool.doze_suspend_display_state_supported);
+        return mResources.getBoolean(R.bool.doze_suspend_display_state_supported)
+                && !EdgeLightViewController.animatesAlwaysOnDisplay();
     }
 
     public int getPulseDuration() {
