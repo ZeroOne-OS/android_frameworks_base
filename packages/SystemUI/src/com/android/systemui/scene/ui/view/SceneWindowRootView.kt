@@ -21,6 +21,7 @@ import com.android.systemui.shade.TouchLogger
 import com.android.systemui.statusbar.notification.stack.ui.view.SharedNotificationContainer
 import com.android.systemui.statusbar.notification.stack.ui.viewbinder.SharedNotificationContainerBinderNotifier
 import com.android.systemui.statusbar.phone.ui.TintedIconManager
+import com.android.systemui.zeroone.FingerprintApps
 import com.android.tunable.TunableRegistry
 import kotlin.coroutines.CoroutineContext
 
@@ -112,7 +113,8 @@ class SceneWindowRootView(context: Context, attrs: AttributeSet?) : WindowRootVi
         }
 
         motionEventHandler?.onMotionEvent(ev)
-        val stealForBrightness = statusBarBrightnessTouchHandler?.invoke(ev) == true
+        val stealForBrightness =
+            FingerprintApps.blocksScene(ev) || statusBarBrightnessTouchHandler?.invoke(ev) == true
         val handled =
             if (stealForBrightness) {
                 if (!brightnessCancelledSceneGesture) {

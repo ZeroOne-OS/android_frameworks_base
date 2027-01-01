@@ -461,4 +461,6 @@
     <string name="clipboard_clean_link">Clean link</string>
     <!-- Quick settings tile: dots at the edges that move with the vehicle, against travel sickness -->
     <string name="quick_settings_motion_cues_label">Motion cues</string>
+    <!-- Above the apps around the fingerprint sensor, while no app is chosen yet [CHAR LIMIT=30] -->
+    <string name="fingerprint_apps_hint">Slide to an app</string>
 </resources>
