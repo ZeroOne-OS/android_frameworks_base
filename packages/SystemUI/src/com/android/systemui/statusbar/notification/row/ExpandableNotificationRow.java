@@ -5606,7 +5606,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     protected int adjustTransparentBgColor(int color) {
         return isShownAsHeadsUp()
                 ? SurfaceBlurSettings.applyOpacity(color, SurfaceBlurSettings.getHeadsUpOpacity())
-                : color;
+                : super.adjustTransparentBgColor(color);
     }
 
     /**
