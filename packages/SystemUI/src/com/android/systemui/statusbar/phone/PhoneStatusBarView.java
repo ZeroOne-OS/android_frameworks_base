@@ -91,6 +91,8 @@ public class PhoneStatusBarView extends FrameLayout {
     private final Rect mDynamicIslandBounds = new Rect();
     private final int[] mContentsLocation = new int[2];
 
+    private final StatusBarMargins mMargins = new StatusBarMargins(this, this::updatePaddings);
+
     public PhoneStatusBarView(Context context, AttributeSet attrs) {
         super(context, attrs);
     }
@@ -375,9 +377,11 @@ public class PhoneStatusBarView extends FrameLayout {
                 R.dimen.status_bar_padding_start);
 
         mStatusBarContents.setPaddingRelative(
-                statusBarPaddingStart,
-                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_top),
-                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_end),
+                statusBarPaddingStart + mMargins.getStart(),
+                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_top)
+                        + mMargins.getTop(),
+                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_end)
+                        + mMargins.getEnd(),
                 0);
 
         findViewById(R.id.notification_lights_out)

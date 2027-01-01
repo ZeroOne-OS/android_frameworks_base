@@ -128,6 +128,11 @@ public class KeyguardStatusBarView extends RelativeLayout {
     private final Rect mClipRect = new Rect(0, 0, 0, 0);
     private boolean mIsUserSwitcherEnabled;
 
+    private final StatusBarMargins mMargins = new StatusBarMargins(this, () -> {
+        updateSubviewsPadding();
+        updateFirstStartSideItemMargin();
+    });
+
     public KeyguardStatusBarView(Context context, AttributeSet attrs) {
         super(context, attrs);
     }
@@ -161,6 +166,7 @@ public class KeyguardStatusBarView extends RelativeLayout {
                 StatusBarHeadline.isEnabled()
                         ? 0
                         : getResources().getDimensionPixelSize(R.dimen.status_bar_padding_top);
+        statusBarPaddingTop += mMargins.getTop();
         int iconPaddingTop =
                 StatusBarHeadline.isEnabled()
                         ? 0
@@ -170,7 +176,7 @@ public class KeyguardStatusBarView extends RelativeLayout {
         mStatusIconArea.setPaddingRelative(
                 mStatusIconArea.getPaddingStart(),
                 statusBarPaddingTop,
-                mStatusIconArea.getPaddingEnd(),
+                mMargins.getEnd(),
                 mStatusIconArea.getPaddingBottom());
 
         if (mSystemIcons != null) {
@@ -224,7 +230,8 @@ public class KeyguardStatusBarView extends RelativeLayout {
         // mCarrierLabel
         mCarrierLabel.setPaddingRelative(
                 mCarrierLabel.getPaddingStart(),
-                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_top),
+                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_top)
+                        + mMargins.getTop(),
                 mCarrierLabel.getPaddingEnd(),
                 mCarrierLabel.getPaddingBottom()
         );
@@ -285,7 +292,8 @@ public class KeyguardStatusBarView extends RelativeLayout {
         // Same start alignment as the clock in PhoneStatusBarView: both views have the same insets
         // as padding, and the contents start status_bar_padding_start after them.
         lp.setMarginStart(
-                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_start));
+                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_start)
+                        + mMargins.getStart());
         firstStartSideItem.setLayoutParams(lp);
     }
 
