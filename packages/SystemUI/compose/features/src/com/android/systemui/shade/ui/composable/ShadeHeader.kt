@@ -18,6 +18,7 @@
 package com.android.systemui.shade.ui.composable
 
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
+import android.provider.Settings
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.Button
 import androidx.annotation.ColorInt
@@ -60,7 +61,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -117,6 +120,7 @@ import com.android.systemui.privacy.AbstractOngoingPrivacyChip
 import com.android.systemui.privacy.OngoingPrivacyChip
 import com.android.systemui.privacy.PrivacyItem
 import com.android.systemui.privacy.ui.view.ComposeOngoingPrivacyChip
+import com.android.systemui.qs.ui.compose.rememberQsSystemBoolSetting
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.model.DualShadeEducationElement
 import com.android.systemui.scene.shared.model.Scenes
@@ -202,6 +206,7 @@ object ShadeHeader {
 }
 
 /** The status bar that appears above the Shade scene */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ContentScope.CollapsedShadeHeader(
     viewModel: ShadeHeaderViewModel,
@@ -236,6 +241,13 @@ fun ContentScope.CollapsedShadeHeader(
         }
 
     val textColor = ShadeHeader.Colors.textColor
+    val hideScrim =
+        rememberQsSystemBoolSetting(Settings.System.SHADE_HIDE_NOTIFICATION_SCRIM, false)
+    val textShadow = rememberShadeHeaderTextShadow(hideScrim)
+    val dateTextStyle =
+        MaterialTheme.typography.bodyMediumEmphasized.let {
+            if (textShadow != null) it.copy(shadow = textShadow) else it
+        }
 
     // This layout assumes it is globally positioned at (0, 0) and is the same size as the screen.
     CutoutAwareShadeHeader(
@@ -257,6 +269,7 @@ fun ContentScope.CollapsedShadeHeader(
                     viewModel = viewModel,
                     onClick = viewModel::onClockClicked,
                     textColor = textColor,
+                    textShadow = textShadow,
                     modifier =
                         Modifier.sysuiResTag("expanded_header_clock")
                             .defaultMinSize(minHeight = 48.dp)
@@ -266,6 +279,7 @@ fun ContentScope.CollapsedShadeHeader(
                     longerDateText = viewModel.clockViewModel.dateTexts.longerDateText,
                     shorterDateText = viewModel.clockViewModel.dateTexts.shorterDateText,
                     textColor = textColor,
+                    textStyle = dateTextStyle,
                     modifier =
                         Modifier.element(ShadeHeader.Elements.CollapsedContentStart)
                             .then(holdIdleWindowX()),
@@ -332,6 +346,7 @@ fun ContentScope.CollapsedShadeHeader(
 }
 
 /** The status bar that appears above the Quick Settings scene on small screens. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ContentScope.ExpandedShadeHeader(
     viewModel: ShadeHeaderViewModel,
@@ -340,6 +355,14 @@ fun ContentScope.ExpandedShadeHeader(
     val useExpandedFormat by remember { derivedStateOf { shouldUseExpandedFormat(layoutState) } }
 
     val textColor = ShadeHeader.Colors.textColor
+    val hideScrim =
+        rememberQsSystemBoolSetting(Settings.System.SHADE_HIDE_NOTIFICATION_SCRIM, false)
+    val clockShadow = rememberShadeHeaderTextShadow(hideScrim, scale = ExpandedClockScale)
+    val dateShadow = rememberShadeHeaderTextShadow(hideScrim)
+    val dateTextStyle =
+        MaterialTheme.typography.bodyMediumEmphasized.let {
+            if (dateShadow != null) it.copy(shadow = dateShadow) else it
+        }
     val statusBarHeight = viewModel.statusBarHeightPx.toDp(LocalContext.current).dp
     val density = LocalDensity.current
     // Same side inset as the collapsed header.
@@ -382,6 +405,7 @@ fun ContentScope.ExpandedShadeHeader(
                         onClick = viewModel::onClockClicked,
                         scale = ExpandedClockScale,
                         textColor = textColor,
+                        textShadow = clockShadow,
                         modifier =
                             Modifier.sysuiResTag("expanded_header_clock")
                                 .wrapContentSize(Alignment.CenterStart),
@@ -439,6 +463,7 @@ fun ContentScope.ExpandedShadeHeader(
                     longerDateText = viewModel.clockViewModel.dateTexts.longerDateText,
                     shorterDateText = viewModel.clockViewModel.dateTexts.shorterDateText,
                     textColor = textColor,
+                    textStyle = dateTextStyle,
                     modifier = Modifier.sysuiResTag("expanded_shade_header_day_date"),
                 )
                 ShadeHighlightChip(isClickable = false) {
@@ -728,6 +753,23 @@ object ShadeHeaderMotionTestKeys {
     val Alpha = MotionTestValueKey<Float>("alpha")
 }
 
+@Composable
+private fun rememberShadeHeaderTextShadow(
+    hideScrim: Boolean,
+    scale: Float = 1f,
+): Shadow? {
+    if (!hideScrim) return null
+    val isDark = isSystemInDarkTheme()
+    val haloColor = ShadeHeader.Colors.inverseTextColor.copy(alpha = if (isDark) 0.55f else 0.7f)
+    val density = LocalDensity.current
+    val safeScale = scale.coerceAtLeast(1f)
+    return remember(haloColor, density, safeScale, isDark) {
+        val blurPx = with(density) { 4.dp.toPx() } / safeScale
+        val offsetY = if (isDark) with(density) { 0.75.dp.toPx() } / safeScale else 0f
+        Shadow(color = haloColor, offset = Offset(0f, offsetY), blurRadius = blurPx)
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ContentScope.Clock(
@@ -736,11 +778,15 @@ private fun ContentScope.Clock(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     scale: Float = 1f,
+    textShadow: Shadow? = null,
     onUnscaledSizeChanged: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     // Shared with the date so the two can never drift apart in weight or size.
-    val textStyle = MaterialTheme.typography.bodyMediumEmphasized
+    val textStyle =
+        MaterialTheme.typography.bodyMediumEmphasized.let {
+            if (textShadow != null) it.copy(shadow = textShadow) else it
+        }
     // Lookahead placement of this shared element sits a few pixels to the right of the idle
     // layout. The gap depends on the current time and on interruption rounding, so it only shows
     // up on some pulls. Hold the drawn clock on the idle x for the shade expand/collapse.

@@ -116,6 +116,17 @@ fun ClockLegacy(
                 view.typeface = resolvedTypeface as? Typeface
             }
             letterSpacingEm?.let { view.letterSpacing = it }
+            val shadow = textStyle?.shadow
+            if (shadow != null) {
+                view.setShadowLayer(
+                    shadow.blurRadius,
+                    shadow.offset.x,
+                    shadow.offset.y,
+                    shadow.color.toArgb(),
+                )
+            } else {
+                view.setShadowLayer(0f, 0f, 0f, 0)
+            }
         },
         modifier = modifier.thenIf(onClick != null) { Modifier.clickable { onClick?.invoke() } },
     )
