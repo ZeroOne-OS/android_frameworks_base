@@ -17,17 +17,22 @@
 package com.android.systemui.qs.panels.ui.compose
 
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement.spacedBy
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding as composePadding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -46,8 +52,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.modifiers.padding
+import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.systemui.Prefs
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.compose.modifiers.sysuiResTag
@@ -260,6 +268,18 @@ private fun ContentScope.FooterBar(
 ) {
     val showEditButton =
         rememberQsSystemBoolSetting(Settings.System.QS_SHOW_EDIT_BUTTON, true)
+    val hideScrim =
+        rememberQsSystemBoolSetting(Settings.System.SHADE_HIDE_NOTIFICATION_SCRIM, false)
+    val pillBg = LocalAndroidColorScheme.current.surfaceEffect1
+
+    val buildNumberViewModel =
+        rememberViewModel(traceName = "BuildNumber") { buildNumberViewModelFactory.create() }
+    val dataUsageText =
+        dataUsageViewModel?.dataUsageText?.collectAsStateWithLifecycle()?.value
+    val isDataUsageVisible =
+        dataUsageViewModel?.isVisible?.collectAsStateWithLifecycle()?.value ?: false
+    val hasStartLabel =
+        (isDataUsageVisible && dataUsageText != null) || buildNumberViewModel.buildNumber != null
 
     // Use requiredHeight so it won't be squished if the view doesn't quite fit. As this is
     // expected to be inside a scrollable container, this should not be an issue.
@@ -277,29 +297,89 @@ private fun ContentScope.FooterBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = spacedBy(8.dp),
     ) {
-        Row(Modifier.weight(1f)) {
-            BuildNumber(
-                viewModelFactory = buildNumberViewModelFactory,
-                dataUsageViewModel = dataUsageViewModel
-            )
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (hideScrim && hasStartLabel) {
+                Box(
+                    modifier =
+                        Modifier.composePadding(vertical = 8.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(pillBg)
+                            .composePadding(start = 2.dp, end = 10.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    BuildNumber(
+                        viewModel = buildNumberViewModel,
+                        textColor = MaterialTheme.colorScheme.onSurface,
+                        dataUsageViewModel = dataUsageViewModel,
+                    )
+                }
+            } else {
+                BuildNumber(
+                    viewModel = buildNumberViewModel,
+                    dataUsageViewModel = dataUsageViewModel,
+                )
+            }
             Spacer(modifier = Modifier.weight(1f))
         }
-        PagerDots(
-            pagerState = pagerState,
-            activeColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            nonActiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .5f),
-            modifier = Modifier.wrapContentWidth(),
-            showArrows = showArrowsInPager,
-            clickToCyclePages = !showArrowsInPager,
-        )
-        Row(Modifier.weight(1f)) {
+        val activeDotColor =
+            if (hideScrim) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        val inactiveDotColor =
+            if (hideScrim) MaterialTheme.colorScheme.onSurface.copy(alpha = .40f)
+            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .5f)
+        if (hideScrim && pagerState.pageCount > 1) {
+            Box(
+                modifier =
+                    Modifier.clip(RoundedCornerShape(12.dp))
+                        .background(pillBg)
+                        .composePadding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                PagerDots(
+                    pagerState = pagerState,
+                    activeColor = activeDotColor,
+                    nonActiveColor = inactiveDotColor,
+                    modifier = Modifier.wrapContentWidth(),
+                    showArrows = showArrowsInPager,
+                    clickToCyclePages = !showArrowsInPager,
+                )
+            }
+        } else {
+            PagerDots(
+                pagerState = pagerState,
+                activeColor = activeDotColor,
+                nonActiveColor = inactiveDotColor,
+                modifier = Modifier.wrapContentWidth(),
+                showArrows = showArrowsInPager,
+                clickToCyclePages = !showArrowsInPager,
+            )
+        }
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Spacer(modifier = Modifier.weight(1f))
             if (showEditButton) {
                 val editButtonViewModel =
                     rememberViewModel(traceName = "PaginatedGridLayout-editButtonViewModel") {
                         editButtonViewModelFactory.create()
                     }
-                EditModeButton(viewModel = editButtonViewModel, isVisible = isVisible())
+                if (hideScrim && editButtonViewModel.isEditButtonVisible) {
+                    Box(
+                        modifier =
+                            Modifier.composePadding(vertical = 4.dp)
+                                .clip(CircleShape)
+                                .background(pillBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EditModeButton(viewModel = editButtonViewModel, isVisible = isVisible())
+                    }
+                } else {
+                    EditModeButton(viewModel = editButtonViewModel, isVisible = isVisible())
+                }
             }
         }
     }

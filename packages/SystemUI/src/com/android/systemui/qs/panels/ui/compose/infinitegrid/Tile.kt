@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
@@ -788,15 +789,27 @@ private object TileDefaults {
     @Composable
     @ReadOnlyComposable
     fun unavailableTileColors(): TileColors {
-        val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = .18f)
-        val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .38f)
+        val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        val surfaceColor =
+            if (isLight) {
+                val frosted = LocalAndroidColorScheme.current.surfaceEffect1
+                frosted.copy(alpha = (frosted.alpha * 0.72f).coerceIn(0.45f, 0.72f))
+            } else {
+                MaterialTheme.colorScheme.surface.copy(alpha = .24f)
+            }
+        val contentColor =
+            if (isLight) {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = .46f)
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .46f)
+            }
         return TileColors(
             background = surfaceColor,
             iconBackground = surfaceColor,
-            label = onSurfaceVariantColor,
-            secondaryLabel = onSurfaceVariantColor,
-            icon = onSurfaceVariantColor,
-            outline = onSurfaceVariantColor,
+            label = contentColor,
+            secondaryLabel = contentColor,
+            icon = contentColor,
+            outline = contentColor,
         )
     }
 
