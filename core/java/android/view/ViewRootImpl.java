@@ -1356,6 +1356,7 @@ public final class ViewRootImpl implements ViewParent,
 
     private CornerRadii mCornerRadii = new CornerRadii();
     private boolean mCornerRadiiDirty = false;
+    private volatile int mCornerRadiiGeneration = 0;
     private RectF mLastSetClientDrawnRadiiBounds = new RectF();
 
     /*
@@ -1416,8 +1417,18 @@ public final class ViewRootImpl implements ViewParent,
                     if (!setClientDrawnCornerRadii()) {
                         return;
                     }
+                    final int generation = mCornerRadiiGeneration;
                     // Post to main thread
                     mHandler.post(() -> {
+                        if (generation != mCornerRadiiGeneration || !mSurfaceControl.isValid()) {
+                            return;
+                        }
+                        if (mCornerRadii.topLeft == cornerRadii[0]
+                                && mCornerRadii.topRight == cornerRadii[1]
+                                && mCornerRadii.bottomLeft == cornerRadii[2]
+                                && mCornerRadii.bottomRight == cornerRadii[3]) {
+                            return;
+                        }
                         CornerRadii newCornerRadii = new CornerRadii();
                         newCornerRadii.topLeft = cornerRadii[0];
                         newCornerRadii.topRight = cornerRadii[1];
@@ -2214,6 +2225,7 @@ public final class ViewRootImpl implements ViewParent,
                 return;
             }
             renderer.destroyHardwareResources(mView);
+            resetCornerRadii();
             renderer.setCornerRadiiCallback(null);
             renderer.setWaitForBufferReleaseCallback(null);
             renderer.destroy();
@@ -2288,7 +2300,21 @@ public final class ViewRootImpl implements ViewParent,
         }
     }
 
+  private void resetCornerRadii() {
+      mCornerRadiiGeneration++;
+      if (!mCornerRadii.isEmpty() || mCornerRadiiDirty
+              || !mLastSetClientDrawnRadiiBounds.isEmpty()) {
+          mCornerRadii = new CornerRadii();
+          mCornerRadiiDirty = false;
+          mLastSetClientDrawnRadiiBounds.setEmpty();
+          if (mAttachInfo.mThreadedRenderer != null) {
+              mAttachInfo.mThreadedRenderer.setCornerRadius(mCornerRadii);
+          }
+      }
+  }
+
   private void updateRendererSurfaceControlAndBbq(SurfaceControl sc, BLASTBufferQueue bq) {
+      resetCornerRadii();
       if (mAttachInfo.mThreadedRenderer == null) { return; }
       mAttachInfo.mThreadedRenderer.setSurfaceControl(sc, bq);
       mAttachInfo.mThreadedRenderer.setCornerRadiiCallback(mHardwareRendererCornerRadiiCallback);
@@ -4767,6 +4793,7 @@ public final class ViewRootImpl implements ViewParent,
                         mScroller.abortAnimation();
                     }
                     // Our surface is gone
+                    resetCornerRadii();
                     if (isHardwareEnabled()) {
                         mAttachInfo.mThreadedRenderer.setCornerRadiiCallback(null);
                         mAttachInfo.mThreadedRenderer.setWaitForBufferReleaseCallback(null);
@@ -5643,9 +5670,12 @@ public final class ViewRootImpl implements ViewParent,
         }
         RectF bounds = threadedRenderer.setCornerRadius(mCornerRadii);
         if (mCornerRadiiDirty || !mLastSetClientDrawnRadiiBounds.equals(bounds)) {
-            // Reset opacity if we are expecting clipping and surface was opaque before.
+            // Reset opacity if we are expecting clipping and surface was opaque before,
+            // or re-evaluate opacity when client-drawn corners clear back to empty.
             if (!mCornerRadii.isEmpty() && mIsSurfaceOpaque) {
                 applyOpacity(false);
+            } else if (mCornerRadii.isEmpty() && !mIsSurfaceOpaque) {
+                updateOpacity(mWindowAttributes, mDragResizing, false /* forceUpdate */);
             }
             // We should update the SurfaceControl only if the corner radii or bounds have
             // changed. Otherwise, SurfaceFlinger will continue using the previous

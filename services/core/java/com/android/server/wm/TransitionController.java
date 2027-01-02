@@ -76,6 +76,7 @@ import com.android.window.flags.Flags;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
@@ -320,11 +321,17 @@ class TransitionController {
             return;
         }
 
-        for (Task task: mRoundedCornerOptTasks) {
-            if (task == null || isCollecting(task)
-                             || isParticipantOfPlayingTransition(task)) {
+        final Iterator<Task> it = mRoundedCornerOptTasks.iterator();
+        while (it.hasNext()) {
+            final Task task = it.next();
+            if (task == null) {
+                it.remove();
                 continue;
             }
+            if (isCollecting(task) || isParticipantOfPlayingTransition(task)) {
+                continue;
+            }
+            it.remove();
 
             SurfaceControl sc = task.getSurfaceControl();
             if (sc == null || !sc.isValid()) continue;
@@ -332,7 +339,6 @@ class TransitionController {
             SurfaceControl.Transaction t = task.getSyncTransaction();
             t.toggleClientDrawnRoundedCornersOpt(sc, !task.inPinnedWindowingMode());
         }
-        mRoundedCornerOptTasks.clear();
     }
 
     void onRoundedCornerOptDisabled(Task task) {
