@@ -789,7 +789,9 @@ constructor(
                             Element(Elements.VolumeSlider, sliderSquishModifier) {
                                 QsVolumeSliderRow(
                                     viewModel = volumeSliderViewModel,
-                                    onSettingsClicked = {},
+                                    onSettingsClicked = {
+                                        viewModel.containerViewModel.onVolumeSettingsClicked()
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -988,12 +990,7 @@ constructor(
                                         QsVolumeSliderRow(
                                             viewModel = volumeSliderViewModel,
                                             onSettingsClicked = {
-                                                containerViewModel.detailsViewModel
-                                                    .onVolumeSettingsButtonClicked(
-                                                        containerViewModel
-                                                            .audioDetailsViewModelFactory
-                                                            .create()
-                                                    )
+                                                containerViewModel.onVolumeSettingsClicked()
                                             },
                                         )
                                     }
@@ -1064,12 +1061,7 @@ constructor(
                                     mediaViewModelFactory = viewModel.mediaViewModelFactory,
                                     mediaUiBehavior = viewModel.qsMediaUiBehavior,
                                     onVolumeSettingsClicked = {
-                                        containerViewModel.detailsViewModel
-                                            .onVolumeSettingsButtonClicked(
-                                                containerViewModel
-                                                    .audioDetailsViewModelFactory
-                                                    .create()
-                                            )
+                                        containerViewModel.onVolumeSettingsClicked()
                                     },
                                     qsMediaHost = viewModel.qsMediaHost,
                                     qsMediaVisible = viewModel.qsMediaVisible,

@@ -151,11 +151,7 @@ fun ContentScope.QuickSettingsContent(
                     Element(modifier = Modifier, key = Elements.VolumeSlider) {
                         QsVolumeSliderRow(
                             viewModel = volumeSliderViewModel,
-                            onSettingsClicked = {
-                                viewModel.detailsViewModel.onVolumeSettingsButtonClicked(
-                                    viewModel.audioDetailsViewModelFactory.create()
-                                )
-                            },
+                            onSettingsClicked = { viewModel.onVolumeSettingsClicked() },
                         )
                     }
                 }

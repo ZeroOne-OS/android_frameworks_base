@@ -29,6 +29,7 @@ import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaCarouselVisibility
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.notifications.ui.viewmodel.NotificationScrimViewModel
+import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.domain.interactor.QsBrightnessSliderVisibilityInteractor
 import com.android.systemui.qs.panels.domain.interactor.QsVolumeSliderVisibilityInteractor
 import com.android.systemui.qs.panels.ui.model.QsSliderVisibility
@@ -43,6 +44,8 @@ import com.android.systemui.shade.ui.viewmodel.ShadeHeaderViewModel
 import com.android.systemui.volume.dialog.domain.interactor.ExpandedAudioTileDetailsFeatureInteractor
 import com.android.systemui.volume.panel.component.volume.domain.model.SliderType
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
+import com.android.systemui.volume.panel.domain.interactor.VolumePanelGlobalStateInteractor
+import com.android.systemui.volume.panel.shared.model.VolumePanelGlobalStateChangedSource
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -72,6 +75,7 @@ constructor(
     private val audioStreamSliderViewModelFactory: AudioStreamSliderViewModel.Factory,
     val audioDetailsViewModelFactory: AudioDetailsViewModel.Factory,
     expandedAudioTileDetailsFeatureInteractor: ExpandedAudioTileDetailsFeatureInteractor,
+    private val volumePanelGlobalStateInteractor: VolumePanelGlobalStateInteractor,
 ) : HydratedActivatable() {
 
     val isBrightnessSliderAvailable by
@@ -133,7 +137,7 @@ constructor(
     val showMediaInRow: Boolean
         get() = showMedia && qsMediaInRowViewModel.shouldMediaShowInRow
 
-    val showVolumeSlider: Boolean = expandedAudioTileDetailsFeatureInteractor.isEnabled()
+    val showVolumeSlider: Boolean = true
 
     fun createVolumeSliderViewModel(coroutineScope: CoroutineScope): AudioStreamSliderViewModel? {
         if (!showVolumeSlider) {
@@ -145,6 +149,17 @@ constructor(
             ),
             coroutineScope,
         )
+    }
+
+    fun onVolumeSettingsClicked() {
+        if (QsDetailedView.isEnabled) {
+            detailsViewModel.onVolumeSettingsButtonClicked(audioDetailsViewModelFactory.create())
+        } else {
+            volumePanelGlobalStateInteractor.setVisible(
+                true,
+                VolumePanelGlobalStateChangedSource.SETTINGS_BUTTON,
+            )
+        }
     }
 
     fun onMediaSwipeToDismiss() = mediaCarouselInteractor.onSwipeToDismiss()

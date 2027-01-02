@@ -754,7 +754,9 @@ private fun ContentScope.SingleShade(
                             ) {
                                 QsVolumeSliderRow(
                                     viewModel = volumeSliderViewModel,
-                                    onSettingsClicked = {},
+                                    onSettingsClicked = {
+                                        qsContainerViewModel.onVolumeSettingsClicked()
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }

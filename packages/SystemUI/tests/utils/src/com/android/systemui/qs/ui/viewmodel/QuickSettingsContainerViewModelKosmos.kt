@@ -36,6 +36,7 @@ import com.android.systemui.qs.tiles.dialog.audioDetailsViewModelFactory
 import com.android.systemui.shade.ui.viewmodel.shadeHeaderViewModelFactory
 import com.android.systemui.volume.dialog.domain.interactor.expandedAudioTileDetailsFeatureInteractor
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.audioStreamSliderViewModelFactory
+import com.android.systemui.volume.panel.domain.interactor.volumePanelGlobalStateInteractor
 
 val Kosmos.quickSettingsContainerViewModelFactory by
     Kosmos.Fixture {
@@ -65,6 +66,7 @@ val Kosmos.quickSettingsContainerViewModelFactory by
                     audioDetailsViewModelFactory = audioDetailsViewModelFactory,
                     expandedAudioTileDetailsFeatureInteractor =
                         expandedAudioTileDetailsFeatureInteractor,
+                    volumePanelGlobalStateInteractor = volumePanelGlobalStateInteractor,
                 )
             }
         }

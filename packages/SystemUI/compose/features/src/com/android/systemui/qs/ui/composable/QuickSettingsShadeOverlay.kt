@@ -567,9 +567,7 @@ private fun ContentScope.QuickSettingsLayout(
                     mediaViewModelFactory = qsContainerViewModel.mediaViewModelFactory,
                     mediaUiBehavior = QuickSettingsContainerViewModel.mediaUiBehavior,
                     onVolumeSettingsClicked = {
-                        qsContainerViewModel.detailsViewModel.onVolumeSettingsButtonClicked(
-                            audioDetailsViewModelFactory.create()
-                        )
+                        qsContainerViewModel.onVolumeSettingsClicked()
                     },
                     isEditButtonAllowed = zeroOnePreset == ZeroOneQsPreset.HYPER_OS,
                     listening = { isAlwaysComposedContentVisible() },
@@ -642,10 +640,7 @@ private fun ContentScope.QuickSettingsLayout(
                             QsVolumeSliderRow(
                                 viewModel = volumeSliderViewModel,
                                 onSettingsClicked = {
-                                    qsContainerViewModel.detailsViewModel
-                                        .onVolumeSettingsButtonClicked(
-                                            audioDetailsViewModelFactory.create()
-                                        )
+                                    qsContainerViewModel.onVolumeSettingsClicked()
                                 },
                                 dimensions = QuickSettingsShade.Dimensions.VolumeSliderDimensions,
                             )

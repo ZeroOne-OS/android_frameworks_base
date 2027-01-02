@@ -197,7 +197,7 @@ constructor(
         }
     }
 
-    private val showVolumeSlider = expandedAudioTileDetailsFeatureInteractor.isEnabled()
+    private val showVolumeSlider = true
 
     val volumeSliderViewModel =
         if (showVolumeSlider && volumeSliderCoroutineScope != null) {
